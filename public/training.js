@@ -1267,30 +1267,32 @@
       })
       .join('');
     const status = course.feedbackSubmitted ? '反馈已提交' : '反馈问卷将在下课后开放。';
+    const schedule = `<section class="training-panel" aria-labelledby="training-schedule-heading">
+      <header class="training-section-heading"><h2 id="training-schedule-heading">上课安排</h2>${
+        canEdit ? button('编辑上课安排', 'id="training-edit-session"') : ''
+      }</header>${courseFacts(course)}</section>`;
+    const resources = `<section class="training-panel"><header class="training-section-heading"><h2>课程资料</h2>${
+      canEdit ? button('添加资料', 'id="training-add-material"') : ''
+    }</header>${
+      materials
+        ? `<ul class="training-stack training-materials">${materials}</ul>`
+        : empty('暂无课程资料。')
+    }</section>`;
+    const feedback = `<section class="training-panel" id="training-feedback"><h2>课程反馈</h2>${
+      manage || (course.feedbackOpen && !course.feedbackSubmitted) ? '' : `<p>${status}</p>`
+    }<div class="training-actions">${
+      !manage && course.feedbackOpen && !course.feedbackSubmitted
+        ? button('填写反馈问卷', 'id="training-write-feedback"', 'primary')
+        : ''
+    }${canEdit ? button('查看反馈统计', 'id="training-stats"') : ''}${
+      canEditFeedback ? button('设置反馈问卷', 'id="training-edit-feedback"') : ''
+    }</div>${errorField}</section>`;
     setPage(
       course.title,
-      `<section class="training-panel" aria-label="上课安排">${courseFacts(course)}${
-        canEdit
-          ? `<div class="training-actions">${button(
-              '编辑上课安排',
-              'id="training-edit-session"',
-            )}</div>`
-          : ''
-      }</section>${groupQr}<section class="training-panel"><header class="training-section-heading"><h2>课程资料</h2>${
-        canEdit ? button('添加资料', 'id="training-add-material"') : ''
-      }</header>${
-        materials
-          ? `<ul class="training-stack training-materials">${materials}</ul>`
-          : empty('暂无课程资料。')
-      }</section><section class="training-panel" id="training-feedback"><h2>课程反馈</h2>${
-        manage || (course.feedbackOpen && !course.feedbackSubmitted) ? '' : `<p>${status}</p>`
-      }<div class="training-actions">${
-        !manage && course.feedbackOpen && !course.feedbackSubmitted
-          ? button('填写反馈问卷', 'id="training-write-feedback"', 'primary')
-          : ''
-      }${canEdit ? button('查看反馈统计', 'id="training-stats"') : ''}${
-        canEditFeedback ? button('设置反馈问卷', 'id="training-edit-feedback"') : ''
-      }</div>${errorField}</section>`,
+      `<div class="training-course-layout">
+        <div class="training-course-column">${schedule}${groupQr}</div>
+        <div class="training-course-column">${resources}${feedback}</div>
+      </div>`,
       course.batchTitle,
       !manage && course.canEdit && !course.canEditTeacher
         ? link('管理本课程', coursePage(course.id, true))

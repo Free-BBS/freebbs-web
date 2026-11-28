@@ -23,8 +23,28 @@ body.training-page .training-main {
 }
 
 .training-content[data-view='course'] {
-  max-width: 860px;
+  max-width: 1240px;
   margin-inline: 0 auto;
+  container-type: inline-size;
+}
+
+.training-course-layout,
+.training-course-column {
+  display: grid;
+  align-content: start;
+  gap: clamp(16px, 2vw, 24px);
+  min-width: 0;
+}
+
+.training-course-layout h2 {
+  --text-title: 1.125rem;
+}
+
+@container (min-width: 780px) {
+  .training-course-layout {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-items: start;
+  }
 }
 
 .training-content[data-view='application'] {
@@ -83,7 +103,18 @@ body.training-page .training-main {
 }
 
 .training-batch-courses .training-card {
+  gap: 8px;
   padding: 12px;
+}
+
+.training-batch-courses .training-card h3 {
+  --text-title: var(--text-body);
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.training-batch-courses .training-facts {
+  --text-body: var(--text-secondary);
 }
 
 .training-batch-menu {
@@ -683,7 +714,14 @@ body.training-page .training-content .training-entry .training-button:disabled {
 }
 
 @media (min-width: 901px) {
-  body.training-page .training-main:has(.training-content:is([data-view='management'], [data-view='application'])) {
+  body.training-page
+    .training-main:has(
+      .training-content:is(
+        [data-view='management'],
+        [data-view='application'],
+        [data-view='course']
+      )
+    ) {
     width: 100% !important;
     max-width: none !important;
   }
