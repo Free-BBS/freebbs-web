@@ -1,9 +1,5 @@
 (() => {
-  const escape = (value) =>
-    String(value ?? '').replace(
-      /[&<>"']/g,
-      (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char],
-    );
+  const escape = globalThis.FreeBbsHtml.escapeHtml;
   function create(container, callbacks) {
     const model = globalThis.FreeBbsCircuitAnnotations;
     let result = null;

@@ -1,11 +1,10 @@
+const { readAppSource } = require('./helpers/app-source');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const test = require('node:test');
-const vm = require('node:vm');
+const vm = require('./helpers/frontend-vm');
 const requests = require('../public/shell/request-runtime');
 
-const source = fs.readFileSync(path.join(__dirname, '../public/shell/app.js'), 'utf8');
+const source = readAppSource();
 const start = source.indexOf('async function callApi(');
 const end = source.indexOf('\n}', start) + 2;
 function api(response, globals = {}) {

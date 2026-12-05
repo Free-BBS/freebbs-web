@@ -1,13 +1,9 @@
+const { appFunction } = require('./helpers/app-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const vm = require('node:vm');
 
-const app = fs.readFileSync('public/shell/app.js', 'utf8');
-const source = app.slice(
-  app.indexOf('async function restoreSession()'),
-  app.indexOf('\nasync function loadFortuneConfig()'),
-);
+const source = appFunction('restoreSession');
 async function run(status, changed = false) {
   let stored = 'saved-token';
   let cleared = false;

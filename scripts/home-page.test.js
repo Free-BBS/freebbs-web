@@ -1,10 +1,11 @@
+const { readAppSource } = require('./helpers/app-source');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
 const test = require('node:test');
 const { readRecentRoute, installHomeResume } = require('../public/features/home/home-page');
-const { createHomePreviewServer, patchScript } = require('./preview-home');
+const { createHomePreviewServer } = require('./preview-home');
 const { servedPage } = require('./helpers/served-page');
 
 const root = path.resolve(__dirname, '..');
@@ -57,12 +58,12 @@ test('homepage retains all original data hooks, with each id unique', () => {
     'user-name',
   ])
     assert.ok(ids.includes(id), id);
-  assert.ok(html.indexOf('src="/shell/app.js"') < html.indexOf('src="/features/home/home-page.js"'));
+  assert.ok(html.indexOf('src="/shell/app-boot.js"') < html.indexOf('src="/features/home/home-page.js"'));
   assert.ok(html.indexOf('href="/features/home/home.css"') > html.indexOf('href="/shell/layout-fixes.css"'));
 });
 
 test('homepage loads the top ten heat users in a five-row scrollable viewport', () => {
-  const app = fs.readFileSync(path.join(root, 'public/shell/app.js'), 'utf8');
+  const app = readAppSource();
   assert.match(app, /leaderboard\/heat\?limit=10/);
   assert.match(html, /热力榜前十/);
   assert.match(html, /aria-label="热力榜前十，每次显示五人，可上下滚动"/);
@@ -262,15 +263,6 @@ test('session change revalidates access and ignores the previous in-flight sessi
   assert.equal(h.elements.get('home-learning-link').href, '/world');
 });
 
-test('preview patches fail closed if the application API declaration changes', () => {
-  for (const name of ['shell/app.js', 'shell/notifications.js', 'shell/username-guard.js']) {
-    const original = fs.readFileSync(path.join(root, 'public', name), 'utf8');
-    const patched = patchScript(original, `/${name}`);
-    assert.match(patched, /const (?:API_BASE_URL|apiBase|api) = '\/api';/);
-    assert.throws(() => patchScript('// declaration missing', `/${name}`));
-  }
-});
-
 test('isolated preview serves labelled mocks and forbids writes, remote hosts and private files', async (t) => {
   const server = createHomePreviewServer();
   await new Promise((resolve) => {
@@ -287,9 +279,15 @@ test('isolated preview serves labelled mocks and forbids writes, remote hosts an
   const homepage = await fetch(`${base}/`);
   assert.equal(homepage.status, 200);
   assert.match(homepage.headers.get('content-security-policy'), /connect-src 'self'/);
-  assert.match(await homepage.text(), /动态与数字均为演示数据/);
+  const page = await homepage.text();
+  assert.match(page, /动态与数字均为演示数据/);
+  assert.ok(page.indexOf('src="/__home-preview.js"') < page.indexOf('src="/shared/api.js"'));
+  const bootstrap = await (await fetch(base + '/__home-preview.js')).text();
+  assert.match(bootstrap, /window\.FREEBBS_API_BASE = '\/api'/);
   for (const route of [
-    '/shell/app.js',
+    '/shared/api.js',
+    '/shell/app-core.js',
+    '/shell/app-boot.js',
     '/features/home/home-page.js',
     '/features/home/home.css',
     '/features/site-info/site-info.css',

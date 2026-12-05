@@ -1,5 +1,9 @@
 /* Public course uploads are resources, not private learning records or completion evidence. */
 (function exposeLearningResources(root) {
+  const FreeBbsApi =
+    typeof module !== 'undefined' && module.exports
+      ? require('../../shared/api')
+      : globalThis.FreeBbsApi;
   const LIMIT = 200;
   const FILE_ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
   const NODE_ID = /^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+$/;
@@ -248,7 +252,7 @@
       load();
     });
     browser.addEventListener('storage', (event) => {
-      if (event.key !== 'free_bbs_auth_token' && event.key !== null) return;
+      if (event.key !== FreeBbsApi.TOKEN_KEY && event.key !== null) return;
       generation += 1;
       requests.clear();
       stale = true;

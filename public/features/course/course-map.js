@@ -73,14 +73,7 @@
   let readerEdgeTimer = 0;
   let readerEdgeTooltip = null;
 
-  function escapeHtml(value) {
-    return String(value || '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#039;');
-  }
+  const escapeHtml = globalThis.FreeBbsHtml.escapeHtml;
 
   function setStatus(message, isError = false) {
     if (!status) {
@@ -2242,7 +2235,7 @@
   function personalContextIsCurrent() {
     const user = app?.userState;
     try {
-      const token = localStorage.getItem('free_bbs_auth_token');
+      const token = localStorage.getItem(globalThis.FreeBbsApi.TOKEN_KEY);
       if (user?.isLoggedIn === true) return Boolean(user.uid && user.token && token === user.token);
       return user?.isLoggedIn === false && !token;
     } catch {
@@ -2276,7 +2269,7 @@
     refreshPersonalContext();
   });
   window.addEventListener('storage', (event) => {
-    if (event.key === 'free_bbs_auth_token' || event.key === null) {
+    if (event.key === globalThis.FreeBbsApi.TOKEN_KEY || event.key === null) {
       refreshPersonalContext({ clear: true });
       return;
     }

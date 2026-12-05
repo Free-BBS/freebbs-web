@@ -1,3 +1,4 @@
+const { readAppSource } = require('./helpers/app-source');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -89,7 +90,7 @@ function knowledgeChatHarness(stream, { goal = 'practice' } = {}) {
 }
 
 test('Info 内置消息页面并代理异步任务', () => {
-  const appSource = fs.readFileSync(path.join(root, 'public', 'shell/app.js'), 'utf8');
+  const appSource = readAppSource();
   const backendSource = fs.readFileSync(path.join(root, 'backend', 'server.js'), 'utf8');
 
   assert.match(appSource, /function renderMaxSubagentResult/);
@@ -102,7 +103,7 @@ test('Info 内置消息页面并代理异步任务', () => {
 });
 
 test('课程知识页调用真正的 RAG Agent', () => {
-  const appSource = fs.readFileSync(path.join(root, 'public', 'shell/app.js'), 'utf8');
+  const appSource = readAppSource();
   const backendSource = fs.readFileSync(path.join(root, 'backend', 'server.js'), 'utf8');
   assert.match(appSource, /function streamKnowledgeRagResponse/);
   assert.match(appSource, /'\/ai\/knowledge\/chat'/);

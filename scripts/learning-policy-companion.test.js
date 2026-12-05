@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
-const vm = require('node:vm');
+const vm = require('./helpers/frontend-vm');
 const policy = require('../public/features/learning/learning-policy');
 const {
   loadCompanionContext,

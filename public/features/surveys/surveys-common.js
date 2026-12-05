@@ -1,11 +1,10 @@
 window.SurveyUI = (() => {
-  const base = '/api';
-  window.FREEBBS_API_BASE = base;
+  const base = globalThis.FreeBbsApi.getApiBase(window);
   async function api(path, method = 'GET', body = undefined) {
     const headers = { 'Content-Type': 'application/json' };
     let token = window.freeBbsApp?.userState?.token || '';
     try {
-      token = localStorage.getItem('free_bbs_auth_token') || '';
+      token = localStorage.getItem(globalThis.FreeBbsApi.TOKEN_KEY) || '';
     } catch {
       // An active in-memory session remains usable when browser storage is blocked.
     }

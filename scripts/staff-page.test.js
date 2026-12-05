@@ -1122,7 +1122,7 @@ test('staff entry retains shared shell and every local asset exists', async () =
   assert.doesNotMatch(html, /建设中|暂未开放|development-construction/);
   assert.match(html, /class="mobile-nav"/);
   assert.match(html, /id="user-panel"/);
-  assert.match(html, /src="\/shell\/app\.js"/);
+  assert.match(html, /src="\/shell\/app-boot\.js"/);
   assert.match(html, /href="\/features\/site-info\/staff\.css"/);
   assert.match(html, /src="\/features\/site-info\/staff\.js"/);
   assert.match(html, /id="staff-course-section" hidden/);

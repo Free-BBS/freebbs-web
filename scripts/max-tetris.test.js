@@ -1,3 +1,4 @@
+const { readAppSource } = require('./helpers/app-source');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const test = require('node:test');
@@ -71,7 +72,7 @@ test('blocked spawn ends the game without overwriting settled blocks', () => {
 
 test('image placeholder has keyboard, touch, result replacement, and actual-image phase wiring', () => {
   const imageResults = fs.readFileSync(require.resolve('../public/features/max/max-image-results'), 'utf8');
-  const app = fs.readFileSync(require.resolve('../public/shell/app'), 'utf8');
+  const app = readAppSource();
   const server = fs.readFileSync(require.resolve('../backend/server'), 'utf8');
   assert.match(imageResults, /max-image-placeholder-activate/);
   assert.match(imageResults, /FreeBbsMaxTetris\?\.mount/);

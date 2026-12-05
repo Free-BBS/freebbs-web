@@ -4,12 +4,12 @@ const TOPICS = [
   [
     /登录|注册|密码|掉线|账号|认证/,
     ['auth', 'session', 'login', 'registration'],
-    ['public/features/auth/auth.js', 'public/shell/app.js', 'backend/server.js'],
+    ['public/features/auth/auth.js', 'public/shell/app-core.js', 'public/auth.js', 'public/app.js', 'backend/server.js'],
   ],
   [
     /发帖|评论|回复|讨论|帖子|匿名/,
     ['discussion', 'comment', 'publish'],
-    ['public/shell/app.js', 'backend/server.js'],
+    ['public/features/discussion/discussion.js', 'public/app.js', 'backend/server.js'],
   ],
   [
     /max|助手|模型|rag|知识库|对话/i,
@@ -20,7 +20,7 @@ const TOPICS = [
   [
     /手机|导航|菜单|底栏|主题|明亮|黑暗/,
     ['mobile-shell', 'theme', 'layout'],
-    ['public/shell/mobile-shell.js', 'public/shell/mobile-shell.css'],
+    ['public/shell/mobile-shell.js', 'public/shell/mobile-shell.css', 'public/mobile-shell.js', 'public/mobile-shell.css'],
   ],
   [/通知|公告|消息/, ['notification', 'announcement'], []],
   [/课程|学习世界|知识点|地图/, ['course', 'knowledge', 'world'], []],

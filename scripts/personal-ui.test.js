@@ -1,3 +1,4 @@
+const { readAppSource } = require('./helpers/app-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -23,18 +24,18 @@ test('laboratory offers circuits, tools and four working language runtimes', () 
   assert.doesNotMatch(html, /href="\/code-lab"/);
   assert.match(html, /GNU Octave/);
   assert.match(read('public/shell/mobile-shell.js'), /\['\/laboratory', 'circuit', '实验室'\]/);
-  assert.match(read('public/shell/app.js'), /href: '\/laboratory', icon: 'circuit', label: '实验室'/);
+  assert.match(readAppSource(), /href: '\/laboratory', icon: 'circuit', label: '实验室'/);
 });
 test('shared shell preserves mobile breakpoints, original elements and privileged navigation', () => {
   assert.match(read('public/shell/desktop-shell.js'), /marker\.replaceWith\(element\)/);
   assert.match(read('public/shell/desktop-shell.css'), /@media \(min-width: 901px\)/);
   assert.match(read('public/shell/personal-polish.css'), /@media \(min-width: 901px\)/);
   assert.match(
-    read('public/shell/app.js'),
+    readAppSource(),
     /label: '管理员端',[\s\S]*?className: 'system-settings-link hidden'/,
   );
   assert.match(read('public/shell/site-search.js'), /classList\.contains\('desktop-shell-active'\)/);
-  assert.doesNotMatch(read('public/shell/app.js'), /Absoulute/);
+  assert.doesNotMatch(readAppSource(), /Absoulute/);
 });
 test('live shop and guide descriptions match random wool growth, not the former fixed counter', () => {
   const shop = read('public/data/shop-items.json');

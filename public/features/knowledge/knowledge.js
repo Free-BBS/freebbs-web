@@ -60,14 +60,7 @@
     minute: '2-digit',
   });
 
-  function escapeHtml(value) {
-    return String(value || '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#039;');
-  }
+  const escapeHtml = globalThis.FreeBbsHtml.escapeHtml;
 
   function knowledgeHref(nextNodeId) {
     const query = new URLSearchParams({ course: courseSlug, point: nextNodeId });
@@ -357,7 +350,7 @@
     );
   });
   window.addEventListener('storage', (event) => {
-    if (event.key !== 'free_bbs_auth_token' && event.key !== null) return;
+    if (event.key !== globalThis.FreeBbsApi.TOKEN_KEY && event.key !== null) return;
     state.tags = { important: false, learned: false, consolidated: false };
     document.querySelectorAll('[data-knowledge-tag]').forEach((button) => {
       button.disabled = true;
@@ -945,7 +938,7 @@
       if (!initialConfirmation) clear();
     });
     window.addEventListener('storage', (event) => {
-      if (event.key === 'free_bbs_auth_token' || event.key === null) clear();
+      if (event.key === globalThis.FreeBbsApi.TOKEN_KEY || event.key === null) clear();
     });
     window.addEventListener('learning:start-change', () => {
       // currentPreference itself enforces owner/session validity. The old URL
@@ -1358,7 +1351,7 @@
     });
   });
   window.addEventListener('storage', (event) => {
-    if (event.key !== 'free_bbs_auth_token' && event.key !== null) return;
+    if (event.key !== globalThis.FreeBbsApi.TOKEN_KEY && event.key !== null) return;
     clearChatForSession();
     setChatSending(true, '账号已在其他页面变更，请刷新后继续对话');
   });

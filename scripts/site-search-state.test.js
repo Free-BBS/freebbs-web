@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const test = require('node:test');
-const vm = require('node:vm');
+const vm = require('./helpers/frontend-vm');
 const runtime = require('../public/shell/request-runtime');
 const ui = require('../public/shell/ui-state');
 

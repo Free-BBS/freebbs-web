@@ -1,3 +1,4 @@
+const { readAppSource } = require('./helpers/app-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -135,7 +136,7 @@ test('personal preview shows the language lab and blocks old compiler resources'
 });
 
 test('the existing authenticated Max sandbox route is not redirected to the paused lab', () => {
-  const app = read('public/shell/app.js');
+  const app = readAppSource();
   assert.match(app, /callApi\('\/code\/run'/);
   const backend = read('backend/server.js');
   assert.match(backend, /app.post\('\/api\/code\/run'/);

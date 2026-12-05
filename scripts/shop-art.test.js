@@ -1,3 +1,4 @@
+const { readAppSource } = require('./helpers/app-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -34,7 +35,7 @@ test('old vector assets remain available; new images load lazily without changin
   for (const name of ['max-sheep', 'fish', 'rubber-rod', 'battery', 'frame_orbit', 'laser']) {
     assert.ok(fs.existsSync(path.join(publicDir, `assets/icons/${name}.svg`)));
   }
-  const app = fs.readFileSync(path.join(publicDir, 'shell/app.js'), 'utf8');
+  const app = readAppSource();
   const image = app.slice(
     app.indexOf('function renderShopItemMedia('),
     app.indexOf('function ensureShopInspectModal('),

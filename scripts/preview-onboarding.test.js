@@ -1,9 +1,10 @@
+const { readAppSource } = require('./helpers/app-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
+const vm = require('./helpers/frontend-vm');
 const http = require('node:http');
 const express = require('express');
 const sharp = require('sharp');
@@ -499,7 +500,7 @@ test('onboarding preview uses real local pages, account progress and transaction
 
       // Follow the URL used by the real discussion create button, whose editor
       // now lives on a separate page rather than inside the discussion list.
-      const client = fs.readFileSync(path.join(__dirname, '../public/shell/app.js'), 'utf8');
+      const client = readAppSource();
       const createButton = client.slice(
         client.indexOf('async function handleDiscussionCreateToggle()'),
         client.indexOf('async function handleDiscussionComposeSubmit('),

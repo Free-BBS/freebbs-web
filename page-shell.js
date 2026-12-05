@@ -10,10 +10,10 @@
 //                                             styles.css
 //   <!-- shell:header -->                     optional attributes: class="…" brand="off" mobile-nav="off";
 //                                             <template data-shell-slot="topbar-start|brand-end"> before it
-//   <!-- shell:scripts -->                    shared runtime, then app.js and notifications.js
-//   <!-- shell:app -->                        optional: app.js goes here instead, for pages whose own
-//                                             scripts must load between the runtime and app.js
-// Navigation links are not written here: app.js fills the empty skeleton from its navItems list.
+//   <!-- shell:scripts -->                    shared runtime, then the page app and notifications.js
+//   <!-- shell:app -->                        optional: the page app goes here instead, for pages whose own
+//                                             scripts must load between the runtime and the page app
+// Navigation links are not written here: app-core.js fills the empty skeleton from its navItems list.
 
 const FONT_STYLESHEET =
   'https://fonts.googleapis.com/css2?family=Syne:wght@500;600;700;800&family=Noto+Serif+SC:wght@400;500;600;700&display=swap';
@@ -31,8 +31,19 @@ const HEAD_TAGS = (typography) =>
     `<link href="${FONT_STYLESHEET}" rel="stylesheet" />`,
   ].filter(Boolean);
 
-// What each kind of page shares. Order matters: base styles precede the page's own styles,
-// ui-system.css follows them, and the site-wide layers below follow everything.
+// Pages request feature names in data-app-features on their html element.
+const APP_FEATURE_SCRIPTS = {
+  discussion: '/features/discussion/discussion.js',
+  aichat: '/features/aichat/aichat-page.js',
+  admin: '/features/admin/admin-users.js',
+  economy: '/features/economy/economy.js',
+  settings: '/features/settings/settings.js',
+  profile: '/features/profile/profile.js',
+  home: '/features/home/home.js',
+  workbench: '/features/workbench/workbench-dashboard.js',
+};
+
+// Base styles precede the page's own styles, followed by ui-system and the site-wide layers.
 const PROFILES = {
   // Pages with the full site chrome (header, account panel, notifications).
   app: {
@@ -46,9 +57,9 @@ const PROFILES = {
       '/shell/layout-fixes.css',
     ],
     scripts: ['/shell/typography.js', '/shell/username-guard.js', '/shell/request-runtime.js', '/shell/ui-state.js'],
-    app: ['/shell/app.js', '/shell/notifications.js'],
+    app: ['/shell/app-core.js', '/shell/markdown.js', '/shell/max-client.js', '/shell/app-boot.js', '/shell/notifications.js'],
   },
-  // Login, registration and password reset (auth.js instead of app.js).
+  // Login, registration and password reset (auth.js for the auth pages).
   auth: {
     head: true,
     typography: true,
@@ -159,7 +170,12 @@ function expandShellMarkers(source) {
     },
   );
   html = html.replace('<!-- shell:head-end -->', () =>
-    PROFILE_END_STYLES.map(stylesheet).join('\n    '),
+    [
+      script('/shared/api.js'),
+      ...(profileName === 'app' ? [script('/shared/html.js')] : []),
+      ...(['app', 'auth'].includes(profileName) ? [script('/shell/theme-controls.js')] : []),
+      ...PROFILE_END_STYLES.map(stylesheet),
+    ].join('\n    '),
   );
   html = html.replace(
     /((?:\s*<template data-shell-slot="[\w-]+">[\s\S]*?<\/template>)*)\s*<!-- shell:header((?:\s+[\w-]+="[^"]*")*) -->/,
@@ -186,11 +202,17 @@ function expandShellMarkers(source) {
       .filter((src) => !without.has(src.split('/').pop().replace(/\.js$/, '')))
       .map(script)
       .join('\n    ');
+  const featureNames = source.match(/<html\b[^>]*\bdata-app-features="([^"]*)"/)?.[1] || '';
+  const features = [...new Set(featureNames.split(/\s+/).filter(Boolean))].map((name) => {
+    if (!Object.hasOwn(APP_FEATURE_SCRIPTS, name)) throw new Error('Unknown app feature: ' + name);
+    return APP_FEATURE_SCRIPTS[name];
+  });
+  const appScripts = profile.app.flatMap((src) => src === '/shell/app-boot.js' ? [...features, src] : [src]);
   const ownAppMarker = html.includes('<!-- shell:app -->');
   html = html.replace('<!-- shell:scripts -->', () =>
-    tags(ownAppMarker ? profile.scripts : profile.scripts.concat(profile.app)),
+    tags(ownAppMarker ? profile.scripts : profile.scripts.concat(appScripts)),
   );
-  if (ownAppMarker) html = html.replace('<!-- shell:app -->', () => tags(profile.app));
+  if (ownAppMarker) html = html.replace('<!-- shell:app -->', () => tags(appScripts));
   return html;
 }
 
@@ -233,17 +255,20 @@ function preparePageShell(input) {
     html = html.replace('</head>', '<link rel="stylesheet" href="/shell/site-footer.css"></head>');
   if (!html.includes('href="/features/privacy/privacy-policy.css"'))
     html = html.replace('</head>', '<link rel="stylesheet" href="/features/privacy/privacy-policy.css"></head>');
+  // Generated pages also receive search and privacy controls, including pages without markers.
+  if (!html.includes('src="/shared/api.js"'))
+    html = html.replace(/(<head\b[^>]*>)/, '$1' + script('/shared/api.js'));
   if (!html.includes('src="/shell/privacy-consent.js"'))
     html = html.replace('</head>', '<script src="/shell/privacy-consent.js" defer></script></head>');
-  if (html.includes('src="/shell/app.js"') && !html.includes('src="/shell/identity-badges.js"')) {
+  if (html.includes('src="/shell/app-core.js"') && !html.includes('src="/shell/identity-badges.js"')) {
     html = html.replace(
-      '<script src="/shell/app.js">',
-      '<script src="/shell/identity-badges.js"></script>\n<script src="/shell/app.js">',
+      '<script src="/shell/app-core.js">',
+      '<script src="/shell/identity-badges.js"></script>\n<script src="/shell/app-core.js">',
     );
     html = html.replace('</head>', '<link rel="stylesheet" href="/shell/identity-badges.css"></head>');
   }
   // Apply saved font size and theme before any page content can paint. The same
-  // preference module still executes once, before app.js, including on auth pages.
+  // preference module still executes once, before app boot, including on auth pages.
   const typography = /<script\b[^>]*src=["']\/shell\/typography\.js["'][^>]*>\s*<\/script>/;
   if (
     typography.test(html) &&
@@ -310,6 +335,7 @@ function preparePageShell(input) {
 module.exports = {
   SITE_FOOTER,
   PROFILES,
+  APP_FEATURE_SCRIPTS,
   SITE_STYLES,
   SITE_SCRIPTS,
   expandShellMarkers,

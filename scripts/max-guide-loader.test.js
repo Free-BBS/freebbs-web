@@ -1,10 +1,8 @@
+const { appFunction } = require('./helpers/app-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const vm = require('node:vm');
 
-const source = fs.readFileSync(path.join(__dirname, '../public/shell/app.js'), 'utf8');
 function fixture() {
   const scripts = [];
   const timers = new Map();
@@ -26,13 +24,7 @@ function fixture() {
     clearTimeout: (id) => timers.delete(id),
   };
   vm.createContext(context);
-  vm.runInContext(
-    source.slice(
-      source.indexOf('async function loadMaxGuide()'),
-      source.indexOf('loadMaxGuide().catch('),
-    ),
-    context,
-  );
+  vm.runInContext(appFunction('loadMaxGuide'), context);
   return { context, scripts, timers };
 }
 test('independent guide dependencies download in parallel before loading the controller', async () => {

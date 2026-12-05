@@ -1,3 +1,4 @@
+const { readAppSource } = require('./helpers/app-source');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -6,7 +7,7 @@ const { servedPage } = require('./helpers/served-page');
 
 const root = path.join(__dirname, '..');
 const html = servedPage(path.join(root, 'public', 'pages/workbench.html'));
-const app = fs.readFileSync(path.join(root, 'public', 'shell/app.js'), 'utf8');
+const app = readAppSource();
 const controller = fs.readFileSync(path.join(root, 'public', 'features/workbench/workbench.js'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'public', 'features/workbench/workbench.css'), 'utf8');
 

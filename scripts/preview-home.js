@@ -2,6 +2,7 @@
 const fs = require('node:fs/promises');
 const http = require('node:http');
 const path = require('node:path');
+const { preparePageShell } = require('../page-shell');
 
 const publicRoot = path.resolve(__dirname, '../public');
 const PORT = Number(process.env.HOME_PREVIEW_PORT || 3107);
@@ -62,22 +63,8 @@ const users = ['demo_alpha', 'demo_beta', 'demo_gamma', 'demo_delta', 'demo_epsi
   }),
 );
 
-function patchScript(source, pathname) {
-  const pattern =
-    pathname === '/shell/app.js'
-      ? /^const API_BASE_URL = \(\(\) => \{[\s\S]*?\r?\n\}\)\(\);/
-      : new RegExp(
-          `^  const ${pathname === '/shell/notifications.js' ? 'apiBase' : 'api'} =\\s*window\\.FREEBBS_API_BASE \\|\\|[^;]+;`,
-          'm',
-        );
-  if (!pattern.test(source))
-    throw new Error('Preview API patch no longer matches; refusing to serve script');
-  const name =
-    pathname === '/shell/app.js' ? 'API_BASE_URL' : pathname === '/shell/notifications.js' ? 'apiBase' : 'api';
-  return source.replace(pattern, `const ${name} = '/api';`);
-}
-
 function previewBootstrap() {
+  window.FREEBBS_API_BASE = '/api';
   const params = new URLSearchParams(window.location.search);
   // Preview uses its own origin. Never copy a real token or user into the lab.
   localStorage.removeItem('free_bbs_auth_token');
@@ -204,21 +191,12 @@ function createHomePreviewServer() {
       if (ext === '.html') {
         content = preparePageShell(content.toString())
           .replace(/<link\b[^>]*https:\/\/fonts\.[\s\S]*?>/g, '')
-          .replace(
-            '</head>',
-            '<link rel="stylesheet" href="/shell/site-search.css"><link rel="stylesheet" href="/shell/mobile-shell.css"><link rel="stylesheet" href="/shell/desktop-elegant.css"><link rel="stylesheet" href="/shell/page-transitions.css"><link rel="stylesheet" href="/shell/desktop-shell.css"><link rel="stylesheet" href="/shell/personal-polish.css"><script src="/__home-preview.js"></script></head>',
-          )
-          .replace(
-            '</body>',
-            '<script src="/shell/site-search.js" defer></script><script src="/shell/mobile-shell.js" defer></script><script src="/shell/page-transitions.js" defer></script><script src="/shell/desktop-shell.js" defer></script></body>',
-          )
+          .replace('<head>', '<head><script src="/__home-preview.js"></script>')
           .replace(
             '</body>',
             '<details data-preview-notice style="position:relative;margin:16px;padding:12px;border:1px solid #ccd7ce;border-radius:12px;background:#edf2ec;color:#25473e;font:13px/1.8 system-ui"><summary>本地首页预览 · 动态与数字均为演示数据 · 不连接线上</summary><nav aria-label="预览场景"><a href="/?resume=yes&session=member">有浏览记录</a> · <a href="/?resume=no">新访客</a> · <a href="/?theme=light">浅色</a> · <a href="/?theme=dark">深色</a> · <a href="/?case=empty">空数据</a> · <a href="/?case=error">加载失败</a></nav></details></body>',
           );
       }
-      if (['/shell/app.js', '/shell/notifications.js', '/shell/username-guard.js'].includes(pathname))
-        content = patchScript(content.toString(), pathname);
       return send(200, content, mime[ext]);
     } catch (error) {
       return send(error.code === 'ENOENT' ? 404 : 400, { message: 'Preview request unavailable' });
@@ -237,5 +215,4 @@ if (require.main === module) {
   );
 }
 
-module.exports = { createHomePreviewServer, patchScript };
-const { preparePageShell } = require('../page-shell');
+module.exports = { createHomePreviewServer };

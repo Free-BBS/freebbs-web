@@ -229,7 +229,7 @@
     if (identity !== currentIdentity()) reset();
   });
   window.addEventListener('storage', (event) => {
-    if (event.key === 'free_bbs_auth_token' || event.key === null) reset();
+    if (event.key === globalThis.FreeBbsApi.TOKEN_KEY || event.key === null) reset();
   });
   app.sessionReady.then(() => {
     identity = currentIdentity();

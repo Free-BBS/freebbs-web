@@ -3,11 +3,7 @@
   const plot = window.FreeBbsCircuitPlot;
   const renderer = window.FreeBbsCircuitRenderer;
   const editor = () => window.FreeBbsCircuitEditor;
-  const escape = (s) =>
-    String(s ?? '').replace(
-      /[&<>"']/g,
-      (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
-    );
+  const escape = globalThis.FreeBbsHtml.escapeHtml;
   const clone = (s) => JSON.parse(JSON.stringify(s));
   const status = (node, text) => {
     node.textContent = text;

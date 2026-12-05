@@ -1,3 +1,4 @@
+const { readAppSource } = require('./helpers/app-source');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const test = require('node:test');
@@ -38,7 +39,7 @@ test('image generation status uses clear progressive copy', () => {
 });
 
 test('Ask Max and discussions load and use the image result UI', () => {
-  const app = fs.readFileSync(require.resolve('../public/shell/app'), 'utf8');
+  const app = readAppSource();
   const chat = fs.readFileSync(require.resolve('../public/pages/aichat.html'), 'utf8');
   const discussion = fs.readFileSync(require.resolve('../public/pages/discussion.html'), 'utf8');
   assert.match(chat, /max-image-results\.js/);

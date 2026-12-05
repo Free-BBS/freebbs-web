@@ -151,12 +151,7 @@
     shortcuts: null,
   };
 
-  function escapeHtml(value) {
-    return String(value ?? '').replace(
-      /[&<>"']/g,
-      (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char],
-    );
-  }
+  const escapeHtml = globalThis.FreeBbsHtml.escapeHtml;
 
   function setStatus(message, tone = '', target = 'status') {
     const element = $(target);

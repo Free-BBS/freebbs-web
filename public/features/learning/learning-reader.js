@@ -1,5 +1,9 @@
 /* A reading bookmark is a local convenience, never assessment or time-on-task evidence. */
 (function exposeLearningReader(root) {
+  const FreeBbsApi =
+    typeof module !== 'undefined' && module.exports
+      ? require('../../shared/api')
+      : globalThis.FreeBbsApi;
   const BASE = 'free_bbs_reading_bookmark_v1';
   const BLOCKS = 'h2,h3,h4,h5,p,li,pre,table,figure,blockquote';
   const text = (value) =>
@@ -307,7 +311,7 @@
     page.addEventListener('knowledge:before-view-change', () => capture());
     browser.addEventListener('freebbs:session-change', () => reset());
     browser.addEventListener('storage', (event) => {
-      if (event.key !== 'free_bbs_auth_token' && event.key !== null) return;
+      if (event.key !== FreeBbsApi.TOKEN_KEY && event.key !== null) return;
       generation += 1;
       stale = true;
       bookmark = null;

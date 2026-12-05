@@ -1,3 +1,4 @@
+const { readAppSource } = require('./helpers/app-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -19,7 +20,7 @@ test('header button and span balances share font family, size, weight and number
   assert.match(css, /\.user-economy-stack \.currency-value\s*\{[^}]*line-height:\s*1;/);
   assert.match(css, /--header-currency-font-size:\s*0\.9rem/);
   assert.match(css, /--header-currency-font-size:\s*0\.84rem/);
-  const source = read('shell/app.js');
+  const source = readAppSource();
   const renderer = source.slice(
     source.indexOf('function renderCurrency('),
     source.indexOf('function formatDateTime('),

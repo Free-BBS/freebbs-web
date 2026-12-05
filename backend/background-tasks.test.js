@@ -1,3 +1,4 @@
+const { readAppSource } = require('../scripts/helpers/app-source');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -62,7 +63,7 @@ test('background task schema is durable, user-bound and indexed for recovery', (
 });
 
 test('browser integrations leave tasks running and guard stale circuit actions', () => {
-  const app = fs.readFileSync(path.join(__dirname, '../public/shell/app.js'), 'utf8');
+  const app = readAppSource();
   const circuit = fs.readFileSync(path.join(__dirname, '../public/features/circuit/circuit-assistant.js'), 'utf8');
   assert.match(app, /startAiBackgroundTask\('max'/);
   assert.match(app, /leaveAiBackgroundTask\(aiChatState\.backgroundTaskId\)/);

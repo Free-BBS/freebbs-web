@@ -1,30 +1,26 @@
 ((root) => {
+  const FreeBbsApi =
+    typeof module !== 'undefined' && module.exports
+      ? require('../../shared/api')
+      : globalThis.FreeBbsApi;
   const privateImages = new Map();
   let imageSession = 0;
   const token = () => {
     try {
-      return root.localStorage?.getItem('free_bbs_auth_token') || '';
+      return root.localStorage?.getItem(FreeBbsApi.TOKEN_KEY) || '';
     } catch {
       return '';
     }
   };
   function imageApiRoot() {
-    return String(
-      root.FREEBBS_API_BASE ||
-        (root.location?.protocol === 'file:'
-          ? 'http://127.0.0.1:3001/api'
-          : `${root.location?.origin || 'https://free-bbs.cn'}/api`),
-    ).replace(/\/api\/?$/, '');
+    return FreeBbsApi.getApiRoot(root);
   }
   function generatedSource(source) {
     try {
-      const url = new URL(source, root.location?.origin || 'https://free-bbs.cn');
-      if (
-        ![new URL(imageApiRoot()).origin, root.location?.origin || 'https://free-bbs.cn'].includes(
-          url.origin,
-        )
-      )
-        return '';
+      const pageOrigin = root.location?.origin || 'https://free-bbs.cn';
+      const url = new URL(source, pageOrigin);
+      const apiOrigin = new URL(imageApiRoot() || '/', pageOrigin).origin;
+      if (url.origin !== apiOrigin && url.origin !== pageOrigin) return '';
       return /^\/(?:uploads|api\/ai\/images)\/max-image-[1-9]\d*-\d{10,16}-[a-f0-9]{16}\.webp$/.test(
         url.pathname,
       )
@@ -83,7 +79,7 @@
   }
   root.addEventListener?.('freebbs:session-change', clearPrivateImages);
   root.addEventListener?.('storage', (event) => {
-    if (!event.key || event.key === 'free_bbs_auth_token') clearPrivateImages();
+    if (!event.key || event.key === FreeBbsApi.TOKEN_KEY) clearPrivateImages();
   });
   root.addEventListener?.('pagehide', clearPrivateImages);
   const imageRequestPattern =

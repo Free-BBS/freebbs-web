@@ -1,4 +1,8 @@
 (() => {
+  const FreeBbsApi =
+    typeof module !== 'undefined' && module.exports
+      ? require('../../shared/api')
+      : globalThis.FreeBbsApi;
   const isPending = (item) => !['submitted', 'graded'].includes(item.status);
   function deadline(item) {
     const time = item.dueAt && !item.deadlineUnverified ? Date.parse(item.dueAt) : NaN;
@@ -304,7 +308,7 @@
   });
   window.addEventListener('freebbs:campus-disconnected', clear);
   window.addEventListener('storage', (event) => {
-    if (event.key === 'free_bbs_auth_token' || event.key === null) clear();
+    if (event.key === FreeBbsApi.TOKEN_KEY || event.key === null) clear();
   });
   course.addEventListener('change', render);
   filter.addEventListener('change', render);

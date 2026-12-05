@@ -24,7 +24,7 @@
   let cloverCount = 0;
   let lastSnapshot = 0;
   const viewerUid = () => window.freeBbsApp?.userState?.uid || '';
-  const baseUrl = () => window.freeBbsApp?.apiBaseUrl || window.FREEBBS_API_BASE || '/api';
+  const baseUrl = () => globalThis.FreeBbsApi.getApiBase(window);
   function renderClover(time) {
     const clover = state?.events?.find(
       (event) => event.kind === 'clover' && time < event.start + event.duration,

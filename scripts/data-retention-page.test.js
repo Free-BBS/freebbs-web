@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
-const vm = require('node:vm');
+const vm = require('./helpers/frontend-vm');
 
 const source = fs.readFileSync(path.join(__dirname, '../public/features/admin/data-retention.js'), 'utf8');
 const flush = () =>

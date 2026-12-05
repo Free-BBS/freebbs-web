@@ -1,4 +1,8 @@
 (() => {
+  const FreeBbsApi =
+    typeof module !== 'undefined' && module.exports
+      ? require('../shared/api')
+      : globalThis.FreeBbsApi;
   const EDUCATIONS = { undergraduate: '本科生', master: '硕士研究生', doctor: '博士研究生' };
   function slotFor(value) {
     if (value?.type === 'company' || value?.type === 'teacher') return value.type;
@@ -281,7 +285,7 @@
         load({ preserveDraft: true });
     });
     host.addEventListener('storage', (event) => {
-      if (event.key === 'free_bbs_auth_token' || event.key === null) {
+      if (event.key === FreeBbsApi.TOKEN_KEY || event.key === null) {
         externalChange = true;
         sync();
       }

@@ -1,3 +1,4 @@
+const { readAppSource, appFunction } = require('./helpers/app-source');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const fs = require('node:fs');
@@ -235,7 +236,7 @@ for (const action of ['load', 'submit']) {
 
 test('settings makes the real name readonly and removes it from ordinary save requests', () => {
   const html = fs.readFileSync(path.join(__dirname, '../public/pages/settings.html'), 'utf8');
-  const source = fs.readFileSync(path.join(__dirname, '../public/shell/app.js'), 'utf8');
+  const source = readAppSource();
   assert.match(html, /<input\s+id="settings-full-name"[^>]*readonly/);
   const start = source.indexOf('async function handleSettingsSubmit(');
   const end = source.indexOf('async function handleSettingsPasswordSubmit(', start);
@@ -244,30 +245,31 @@ test('settings makes the real name readonly and removes it from ordinary save re
 });
 
 test('nickname and email session refresh preserve unsaved bio and website', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../public/shell/app.js'), 'utf8');
-  const start = source.indexOf('function handleAccountIdentityUpdated(');
-  const end = source.indexOf("window.addEventListener('storage'", start);
-  assert.ok(start > 0 && end > start);
-  const settingsBio = { value: '未保存的简介' };
-  const settingsWebsiteUrl = { value: 'https://draft.example/' };
-  const callbacks = {};
-  vm.runInNewContext(source.slice(start, end), {
-    window: {
-      addEventListener: (name, handler) => {
-        callbacks[name] = handler;
-      },
-    },
-    settingsForm: {},
-    settingsBio,
-    settingsWebsiteUrl,
-    userState: { token: 'unchanged-token' },
-    saveSession: () => {
-      settingsBio.value = 'saved';
-      settingsWebsiteUrl.value = '';
-    },
+  const window = Object.assign(new EventTarget(), { FreeBbsFeatures: {} });
+  const fields = new Map(['form', 'full-name', 'bio', 'website-url', 'avatar-image'].map((key) => [
+    'settings-' + key, element(),
+  ]));
+  const state = { token: 'old-token' };
+  const context = vm.createContext({
+    window, CustomEvent, userState: state,
+    document: { getElementById: (id) => fields.get(id) || null },
+    localStorage: { getItem: () => state.token, setItem() {} },
+    STORAGE_KEY: 'token', getAvatarUrl: () => '', renderUser() {}, renderAccountNavigation() {},
   });
-  callbacks['freebbs:username-updated']({ detail: { token: 'new-token', user: {} } });
-  callbacks['freebbs:identity-updated']({ detail: { user: {} } });
-  assert.equal(settingsBio.value, '未保存的简介');
-  assert.equal(settingsWebsiteUrl.value, 'https://draft.example/');
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../public/features/settings/settings.js'), 'utf8'), context);
+  const boot = fs.readFileSync(path.join(__dirname, '../public/shell/app-boot.js'), 'utf8');
+  const listeners = boot.match(/^window\.addEventListener\('freebbs:(?:username|identity)-updated', handleAccountIdentityUpdated\);/gm);
+  assert.equal(listeners?.length, 2);
+  vm.runInContext([appFunction('saveSession'), appFunction('handleAccountIdentityUpdated'), ...listeners].join('\n'), context);
+  fields.get('settings-bio').value = '未保存的简介';
+  fields.get('settings-website-url').value = 'https://draft.example/';
+  for (const type of ['freebbs:username-updated', 'freebbs:identity-updated']) {
+    const detail = { user: { uid: 'owner', fullName: type, bio: 'saved', websiteUrl: '' } };
+    if (type === 'freebbs:username-updated') detail.token = 'new-token';
+    window.dispatchEvent(new CustomEvent(type, { detail }));
+    assert.equal(state.token, 'new-token');
+    assert.equal(fields.get('settings-full-name').value, type);
+    assert.equal(fields.get('settings-bio').value, '未保存的简介');
+    assert.equal(fields.get('settings-website-url').value, 'https://draft.example/');
+  }
 });

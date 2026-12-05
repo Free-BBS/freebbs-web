@@ -30,7 +30,6 @@ const {
   createLearningStarService,
   createMemoryLearningStarStore,
 } = require('../backend/learning-stars');
-const { patchScript } = require('./preview-home');
 const { preparePageShell } = require('../page-shell');
 const { parse } = require('../docs/course-authoring/tools/整理知识点.cjs');
 const { check } = require('../docs/course-authoring/tools/检查课程包.cjs');
@@ -499,13 +498,10 @@ function createLearningPreview({
     let html = preparePageShell(await fs.readFile(path.join(publicRoot, file), 'utf8'));
     html = html
       .replace(/<link\b[^>]*href=["']https?:[^>]*>/gi, '')
-      .replace(
-        '</head>',
-        '<script src="/__learning-bootstrap.js"></script><link rel="stylesheet" href="/shell/site-search.css"><link rel="stylesheet" href="/shell/mobile-shell.css"><link rel="stylesheet" href="/shell/desktop-elegant.css"><link rel="stylesheet" href="/shell/page-transitions.css"><link rel="stylesheet" href="/shell/desktop-shell.css"><link rel="stylesheet" href="/shell/personal-polish.css"></head>',
-      )
+      .replace('<head>', '<head><script src="/__learning-bootstrap.js"></script>')
       .replace(
         '</body>',
-        '<script src="/shell/site-search.js" defer></script><script src="/shell/mobile-shell.js" defer></script><script src="/shell/page-transitions.js" defer></script><script src="/shell/desktop-shell.js" defer></script><details data-learning-preview style="margin:12px;padding:12px;background:#edf5f5;color:#173e46;font:14px/1.5 system-ui"><summary>本地学习区验收 · 模拟 AI、内存记录，不连接真实账号</summary><p><a href="/course?course=signals">章节目录</a> · <a href="/knowledge?course=signals&point=SS-01-00&view=reading">章网络图</a> · <a href="/knowledge?course=signals&point=SS-01-01&as=student">同学</a> · <a href="/knowledge?course=signals&point=SS-01-01&as=other&tool=notes">另一账号</a> · <a href="/knowledge?course=signals&point=SS-01-01&as=manager&tool=contribute">课程组</a> · <a href="/knowledge?course=signals&point=SS-01-01&as=guest">访客</a></p></details></body>',
+        '<details data-learning-preview style="margin:12px;padding:12px;background:#edf5f5;color:#173e46;font:14px/1.5 system-ui"><summary>本地学习区验收 · 模拟 AI、内存记录，不连接真实账号</summary><p><a href="/course?course=signals">章节目录</a> · <a href="/knowledge?course=signals&point=SS-01-00&view=reading">章网络图</a> · <a href="/knowledge?course=signals&point=SS-01-01&as=student">同学</a> · <a href="/knowledge?course=signals&point=SS-01-01&as=other&tool=notes">另一账号</a> · <a href="/knowledge?course=signals&point=SS-01-01&as=manager&tool=contribute">课程组</a> · <a href="/knowledge?course=signals&point=SS-01-01&as=guest">访客</a></p></details></body>',
       );
     if (mapNodes !== nodes)
       html = html.replace(
@@ -514,13 +510,6 @@ function createLearningPreview({
       );
     res.type('html').send(html);
   });
-  app.get(['/shell/app.js', '/shell/notifications.js', '/shell/username-guard.js'], async (req, res) =>
-    res
-      .type('js')
-      .send(
-        patchScript(await fs.readFile(path.join(publicRoot, req.path.slice(1)), 'utf8'), req.path),
-      ),
-  );
   app.use(
     '/vendor',
     express.static(path.join(root, 'node_modules'), { index: false, dotfiles: 'deny' }),

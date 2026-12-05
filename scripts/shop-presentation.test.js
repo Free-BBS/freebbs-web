@@ -1,3 +1,4 @@
+const { readAppSource } = require('./helpers/app-source');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -7,7 +8,7 @@ const vm = require('node:vm');
 const publicDir = path.join(__dirname, '../public');
 const html = fs.readFileSync(path.join(publicDir, 'pages/electromagnetic.html'), 'utf8');
 const css = fs.readFileSync(path.join(publicDir, 'features/economy/shop-presentation.css'), 'utf8');
-const app = fs.readFileSync(path.join(publicDir, 'shell/app.js'), 'utf8');
+const app = readAppSource();
 const hero = html.match(/<header class="economy-header shop-hero">([\s\S]*?)<\/header>/)[1];
 const navigation = html.match(/<nav class="shop-category-nav"[^>]*>([\s\S]*?)<\/nav>/)[1];
 

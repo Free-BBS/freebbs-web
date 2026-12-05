@@ -1,6 +1,7 @@
+const { readAppSource } = require('./helpers/app-source');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const vm = require('node:vm');
+const vm = require('./helpers/frontend-vm');
 const test = require('node:test');
 const requestRuntime = require('../public/shell/request-runtime');
 const { servedPage } = require('./helpers/served-page');
@@ -31,20 +32,19 @@ test('activity requests use same-origin API on local, HTTPS and custom-port site
     });
     await window.SurveyUI.api('/surveys');
     await window.SurveyUI.api('/surveys/test/entries', 'POST', { answers: {} });
-    assert.equal(requests[0].url, '/api/surveys');
-    assert.equal(requests[1].url, '/api/surveys/test/entries');
+    assert.equal(requests[0].url, `${origin}/api/surveys`);
+    assert.equal(requests[1].url, `${origin}/api/surveys/test/entries`);
     assert.equal(requests[1].options.headers.Authorization, 'Bearer session-token');
-    assert.equal(window.FREEBBS_API_BASE, '/api');
   }
 });
 test('activities are visible in shared navigation and both pages reuse the site shell', () => {
-  const app = fs.readFileSync('public/shell/app.js', 'utf8');
+  const app = readAppSource();
   assert.match(app, /\{ href: '\/surveys', icon: 'calendar', label: '活动报名（试用）' \}/);
   for (const file of ['public/pages/surveys.html', 'public/pages/system-settings-surveys.html']) {
     const html = servedPage(file);
     assert.match(html, /class="nav-actions"/);
     assert.match(html, /class="mobile-nav"/);
-    assert.match(html, /\/app.js/);
+    assert.match(html, /src="\/shell\/app-boot\.js"/);
     assert.match(html, /\/styles.css/);
     assert.match(html, /activities-main/);
   }

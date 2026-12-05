@@ -1,3 +1,4 @@
+const { readAppSource } = require('./helpers/app-source');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -207,7 +208,7 @@ test('private, mismatched, oversized and failed tool responses never create an i
 });
 
 test('discussion Markdown and workshop previews use the shared embed integration', () => {
-  const app = fs.readFileSync(path.join(__dirname, '../public/shell/app.js'), 'utf8');
+  const app = readAppSource();
   assert.match(app, /enhanceToolReferences\(root\);/);
   assert.match(app, /script.src = '\/features\/tools\/tool-embeds\.js'/);
   assert.match(app, /FreeBbsToolEmbeds.enhance\(root, \{ apiBase: API_BASE_URL \}\)/);

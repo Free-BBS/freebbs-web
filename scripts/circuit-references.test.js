@@ -1,7 +1,6 @@
+const { appFunction, readAppSource } = require('./helpers/app-source');
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const fs = require('node:fs');
-const path = require('node:path');
 const { parseReference } = require('../public/features/circuit/circuit-embeds');
 const { getPins, formatValue } = require('../public/features/circuit/circuit-renderer');
 
@@ -72,11 +71,8 @@ test('instrument readings display SI prefixes without inventing nonfinite measur
 });
 
 test('the common Markdown enhancement enables references for posts, replies and knowledge content', () => {
-  const source = fs.readFileSync(path.join(__dirname, '..', 'public/shell/app.js'), 'utf8');
-  const functionBody = source.slice(
-    source.indexOf('function enhanceMarkdownContent'),
-    source.indexOf('\nfunction setAiChatStatus'),
-  );
+  const source = readAppSource();
+  const functionBody = appFunction('enhanceMarkdownContent');
   assert.match(functionBody, /enhanceCircuitReferences\(root\)/);
   assert.match(source, /script\.src = '\/features\/circuit\/circuit-embeds\.js'/);
   assert.match(source, /'\/circuits': '电路实验室'/);

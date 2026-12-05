@@ -39,7 +39,7 @@
       app.userState.isAdmin &&
       app.userState.uid === owner &&
       app.userState.token === token &&
-      localStorage.getItem('free_bbs_auth_token') === token;
+      localStorage.getItem(globalThis.FreeBbsApi.TOKEN_KEY) === token;
     const close = () => {
       if (!busy) dialog.close();
     };

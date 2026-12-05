@@ -59,28 +59,11 @@ function catalogFor(scenario) {
   return items.items;
 }
 
-function patchAppForPreview(source) {
-  const initialization = /^const API_BASE_URL = \(\(\) => \{[\s\S]*?\r?\n\}\)\(\);/;
-  if (!initialization.test(source))
-    throw new Error('API initializer changed; preview fails closed');
-  return source.replace(initialization, "const API_BASE_URL = '/api';");
-}
-
-function patchSharedApiForPreview(source, pathname) {
-  const variable = pathname === '/shell/notifications.js' ? 'apiBase' : 'api';
-  const initialization = new RegExp(
-    `^  const ${variable} =\\s*window\\.FREEBBS_API_BASE \\|\\|[^;]+;`,
-    'm',
-  );
-  if (!initialization.test(source))
-    throw new Error('Shared API initializer changed; preview fails closed');
-  return source.replace(initialization, `  const ${variable} = '/api';`);
-}
-
 function bootstrapPreview() {
   if (window.location.hostname !== '127.0.0.1' || window.location.port !== '3106') {
     throw new Error('QA bootstrap only runs on 127.0.0.1:3106');
   }
+  window.FREEBBS_API_BASE = '/api';
   localStorage.setItem('free_bbs_auth_token', 'qa-only-3106-not-a-real-token');
   if (!localStorage.getItem('free_bbs_theme_mode')) {
     localStorage.setItem('free_bbs_theme_mode', 'light');
@@ -175,7 +158,7 @@ function installPreviewPanel() {
 function prepareHtml(source) {
   return expandShellMarkers(source)
     .replace(/<link\b[^>]*href=["']https?:\/\/[^>]*>/gi, '')
-    .replace('</head>', `<script>(${bootstrapPreview.toString()})();</script></head>`)
+    .replace('<head>', `<head><script>(${bootstrapPreview.toString()})();</script>`)
     .replace('</body>', '<script src="/__qa/panel.js"></script></body>');
 }
 
@@ -353,10 +336,6 @@ function createPreviewServer() {
       }
       let content = await fs.promises.readFile(realFile);
       if (path.extname(realFile) === '.html') content = prepareHtml(content.toString('utf8'));
-      if (pathname === '/shell/app.js') content = patchAppForPreview(content.toString('utf8'));
-      if (pathname === '/shell/notifications.js' || pathname === '/shell/username-guard.js') {
-        content = patchSharedApiForPreview(content.toString('utf8'), pathname);
-      }
       send(200, content, MIME[path.extname(realFile)]);
     } catch (error) {
       send(error.status || 400, { message: error.message || 'Preview request failed' });
@@ -378,4 +357,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createPreviewServer, patchAppForPreview, catalogFor, prepareHtml };
+module.exports = { createPreviewServer, catalogFor, prepareHtml };

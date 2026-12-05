@@ -1,9 +1,7 @@
 (() => {
-  const escape = (value) =>
-    String(value ?? '').replace(
-      /[&<>"']/g,
-      (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char],
-    );
+  const escape = (
+    typeof module !== 'undefined' && module.exports ? require('../../shared/html') : globalThis.FreeBbsHtml
+  ).escapeHtml;
   const names = {
     c: 'C',
     cpp: 'C++',
@@ -130,7 +128,7 @@
     link.href = '/features/labs/lab-results.css';
     document.head.append(link);
   }
-  async function load(id, apiBase = '/api') {
+  async function load(id, apiBase = globalThis.FreeBbsApi.getApiBase(window)) {
     const response = await fetch(`${apiBase}/labs/experiments/${id}`, {
       credentials: 'omit',
       signal: AbortSignal.timeout(15000),

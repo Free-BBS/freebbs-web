@@ -3,18 +3,9 @@
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.FreeBbsIdentityBadges = api;
 })(typeof window === 'undefined' ? globalThis : window, () => {
-  const escape = (value) =>
-    String(value).replace(
-      /[&<>"']/g,
-      (char) =>
-        ({
-          '&': '&amp;',
-          '<': '&lt;',
-          '>': '&gt;',
-          '"': '&quot;',
-          "'": '&#39;',
-        })[char],
-    );
+  const escape = (
+    typeof module !== 'undefined' && module.exports ? require('../shared/html') : globalThis.FreeBbsHtml
+  ).escapeHtml;
 
   function badges(person) {
     if (!person || person.isAnonymous || person.isDeleted) return [];

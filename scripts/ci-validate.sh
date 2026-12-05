@@ -57,7 +57,9 @@ node --test backend/development-integration.test.js backend/platform-authority.t
 node --check backend/background-tasks.js
 node --check backend/workbench-schedule-planner.js
 node --test backend/background-tasks.test.js
-node --check public/shell/app.js
+for script in public/shell/*.js public/features/*/*.js public/shared/*.js; do
+  node --check "$script"
+done
 node --test scripts/workbench-calendar.test.js
 node --test backend/ranch-bicycle-refund.test.js
 node --check public/features/auth/auth.js

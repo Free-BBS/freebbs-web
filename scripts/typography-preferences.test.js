@@ -1,3 +1,4 @@
+const { appFunction } = require('./helpers/app-source');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -131,7 +132,7 @@ function createHarness({ raw, storage = new Map(), failReads = false, failWrites
       storage.set(key, value);
     },
   };
-  const window = {
+  const window = Object.assign(new EventTarget(), {
     document,
     localStorage,
     location: {
@@ -143,8 +144,10 @@ function createHarness({ raw, storage = new Map(), failReads = false, failWrites
     alert() {},
     clearInterval() {},
     setInterval() {},
-  };
+    FreeBbsFeatures: {},
+  });
   const context = vm.createContext({
+    CustomEvent,
     URL,
     URLSearchParams,
     document,
@@ -251,23 +254,21 @@ test('missing font data keeps theme and settings usable without altering saved p
 });
 
 function runAppControls(harness) {
-  const appSource = readPublic('shell/app.js');
-  const start = appSource.indexOf('function getStoredTypographyPreferences(');
-  const end = appSource.indexOf('function createThemeToggleButton(', start);
-  assert.ok(start >= 0 && end > start, 'app typography controller block is missing');
   const fontControl = createElement();
   const scaleControl = createElement();
   const preview = createElement();
+  harness.elements.set('settings-font-preset', fontControl);
+  harness.elements.set('settings-type-scale', scaleControl);
+  harness.elements.set('settings-typography-preview', preview);
   Object.assign(harness.context, {
-    settingsFontPreset: fontControl,
-    settingsTypeScale: scaleControl,
-    settingsTypographyPreview: preview,
     TYPOGRAPHY_PRESETS: harness.window.freeBbsTypography.presets,
     TYPE_SCALE_PRESETS: harness.window.freeBbsTypography.typeScalePresets,
   });
-  vm.runInContext(appSource.slice(start, end), harness.context, {
-    filename: 'app.js typography controls',
-  });
+  vm.runInContext(
+    [appFunction('applyTypographyPreferences'), appFunction('initializeTypographyPreferences')].join('\n'),
+    harness.context,
+  );
+  vm.runInContext(readPublic('features/settings/settings.js'), harness.context);
   harness.context.initializeTypographyPreferences();
   return { fontControl, scaleControl, preview };
 }
@@ -413,7 +414,7 @@ test('every app and authentication entry loads shared typography once before its
   let checked = 0;
   for (const file of pages) {
     const scripts = pageScripts(readPublic(file));
-    const controllerIndex = scripts.findIndex(({ src }) => src === 'shell/app.js' || src === 'features/auth/auth.js');
+    const controllerIndex = scripts.findIndex(({ src }) => src === 'shell/app-core.js' || src === 'features/auth/auth.js');
     if (controllerIndex === -1) continue;
     checked += 1;
     const shared = scripts.filter(({ src }) => src === 'shell/typography.js');
@@ -496,7 +497,7 @@ for (const [file, mode, endpoint] of [
       };
     }
     for (const { src } of pageScripts(page)) {
-      if (['shell/typography-preferences.js', 'shell/typography.js', 'features/auth/auth.js'].includes(src)) {
+      if (['shared/api.js', 'shell/theme-controls.js', 'shell/typography-preferences.js', 'shell/typography.js', 'features/auth/auth.js'].includes(src)) {
         vm.runInContext(readPublic(src), harness.context, { filename: src });
       }
     }

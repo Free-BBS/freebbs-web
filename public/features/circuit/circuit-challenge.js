@@ -75,13 +75,7 @@
     busy: false,
   };
 
-  function escapeHtml(value) {
-    return String(value ?? '').replace(
-      /[&<>"']/g,
-      (character) =>
-        ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character],
-    );
-  }
+  const escapeHtml = globalThis.FreeBbsHtml.escapeHtml;
 
   function baseDocument() {
     const component = (id, type, x, y, params = {}, rotation = 0) => ({

@@ -1,10 +1,11 @@
+const { readAppSource } = require('./helpers/app-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const source = fs.readFileSync(path.join(__dirname, '../public/shell/app.js'), 'utf8');
+const source = readAppSource();
 const html = fs.readFileSync(path.join(__dirname, '../public/pages/discussion.html'), 'utf8');
 const css = fs.readFileSync(path.join(__dirname, '../public/features/discussion/discussion.css'), 'utf8');
 

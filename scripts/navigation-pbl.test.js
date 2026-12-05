@@ -1,3 +1,4 @@
+const { readAppSource } = require('./helpers/app-source');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -28,7 +29,7 @@ test('runtime labels reflect the current server contract, not syntax-highlightin
 });
 
 test('regular navigation retains the agreed eight entries, followed by trial activities and privileged tools', () => {
-  const app = read('public/shell/app.js');
+  const app = readAppSource();
   const items = app.split('const navItems = [')[1].split('];')[0];
   const hrefs = [...items.matchAll(/href: '([^']+)'/g)].map((m) => m[1]);
   assert.deepEqual(hrefs, [

@@ -306,7 +306,7 @@
     state.controller = controller;
     const timeout = window.setTimeout(() => controller.abort(), 12000);
     try {
-      const base = window.FREEBBS_API_BASE || '/api';
+      const base = globalThis.FreeBbsApi.getApiBase(window);
       const response = await fetch(`${base}/circuits/${cid}?revision=${revision}`, {
         signal: controller.signal,
         credentials: 'omit',

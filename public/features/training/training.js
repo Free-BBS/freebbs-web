@@ -1128,10 +1128,10 @@
     if (!event.detail.user && initialToken) resetPage();
   });
   window.addEventListener('storage', (event) => {
-    if (event.key === 'free_bbs_auth_token' && event.newValue !== initialToken) resetPage();
+    if (event.key === globalThis.FreeBbsApi.TOKEN_KEY && event.newValue !== initialToken) resetPage();
   });
   window.addEventListener('pageshow', (event) => {
-    if (event.persisted && (localStorage.getItem('free_bbs_auth_token') || '') !== initialToken) {
+    if (event.persisted && (localStorage.getItem(globalThis.FreeBbsApi.TOKEN_KEY) || '') !== initialToken) {
       resetPage();
     }
   });

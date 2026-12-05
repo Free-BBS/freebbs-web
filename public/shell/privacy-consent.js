@@ -1,6 +1,6 @@
 (function initializePrivacyConsent() {
-  const tokenKey = 'free_bbs_auth_token';
-  const apiBase = window.FREEBBS_API_BASE || `${window.location.origin}/api`;
+  const tokenKey = globalThis.FreeBbsApi.TOKEN_KEY;
+  const apiBase = globalThis.FreeBbsApi.getApiBase(window);
   let pending = null;
   let pendingToken = null;
 

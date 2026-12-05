@@ -1,10 +1,11 @@
+const { readAppSource } = require('./helpers/app-source');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 
 const projectRoot = path.resolve(__dirname, '..');
-const appSource = fs.readFileSync(path.join(projectRoot, 'public', 'shell/app.js'), 'utf8');
+const appSource = readAppSource();
 const serverSource = fs.readFileSync(path.join(projectRoot, 'server.js'), 'utf8');
 const developmentPagePath = path.join(projectRoot, 'public', 'pages/development.html');
 test('shared navigation places development immediately before settings', () => {

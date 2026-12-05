@@ -50,7 +50,7 @@ test('ranch state showcase is loopback-only, read-only, and leaves all demo acco
   assert.match(html, /src="\/features\/max\/max-ranch.js"/);
   assert.doesNotMatch(
     html,
-    /localStorage|sessionStorage|fetch\(|free_bbs_auth_token|src="\/shell\/app.js"/,
+    /localStorage|sessionStorage|fetch\(|free_bbs_auth_token|src="\/shell\/app-boot.js"/,
   );
   assert.equal(
     (await requestPreview(server, '/preview/ranch-states', { method: 'HEAD' })).status,

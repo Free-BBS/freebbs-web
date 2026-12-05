@@ -27,15 +27,15 @@ test('ranch paints theme and public scenery before its loading placeholder, with
 
 test('versioned request consumers receive the shared runtime once and in order', () => {
   const source =
-    '<html><head></head><body><script src="/shell/app.js?v=calendar-1"></script><script src="/shell/notifications.js?v=2"></script></body></html>';
+    '<html><head></head><body><script src="/shell/app-core.js?v=calendar-1"></script><script src="/shell/notifications.js?v=2"></script></body></html>';
   const result = preparePageShell(source);
   assert.equal(result.split('src="/shell/request-runtime.js"').length - 1, 1);
   assert.ok(
-    result.indexOf('src="/shell/request-runtime.js"') < result.indexOf('src="/shell/app.js?v=calendar-1"'),
+    result.indexOf('src="/shell/request-runtime.js"') < result.indexOf('src="/shell/app-core.js?v=calendar-1"'),
   );
   assert.equal(preparePageShell(result), result);
   assert.equal(result.split('src="/shell/ui-state.js"').length - 1, 1);
-  assert.ok(result.indexOf('src="/shell/ui-state.js"') < result.indexOf('src="/shell/app.js?v=calendar-1"'));
+  assert.ok(result.indexOf('src="/shell/ui-state.js"') < result.indexOf('src="/shell/app-core.js?v=calendar-1"'));
 });
 
 test("a page's base layer loads right after styles.css, under the shared polish layers", () => {
@@ -106,15 +106,15 @@ for (const filename of fs
       before('src="/shell/typography-preferences.js"', 'src="/shell/typography.js"');
       assert.match(result, /<body[^>]*>\s*<script src="\/shell\/typography.js"><\/script>/);
     }
-    if (result.includes('src="/shell/app.js"')) {
+    if (result.includes('src="/shell/app-core.js"')) {
       // The shared runtime loads once, in order, before the app and its consumers.
-      for (const src of ['/shell/username-guard.js', '/shell/request-runtime.js', '/shell/ui-state.js', '/shell/app.js'])
+      for (const src of ['/shell/username-guard.js', '/shell/request-runtime.js', '/shell/ui-state.js', '/shell/app-core.js'])
         once(`src="${src}"`);
       before('src="/shell/typography.js"', 'src="/shell/request-runtime.js"');
       before('src="/shell/request-runtime.js"', 'src="/shell/ui-state.js"');
-      before('src="/shell/ui-state.js"', 'src="/shell/app.js"');
+      before('src="/shell/ui-state.js"', 'src="/shell/app-core.js"');
       if (result.includes('src="/shell/notifications.js"'))
-        before('src="/shell/app.js"', 'src="/shell/notifications.js"');
+        before('src="/shell/app-core.js"', 'src="/shell/notifications.js"');
       // The header skeleton the app fills in.
       const header = result.match(/<header class="topbar[\s\S]*?<\/header>/)[0];
       for (const id of ['user-panel', 'user-name', 'user-status'])

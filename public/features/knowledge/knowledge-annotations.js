@@ -1,5 +1,9 @@
 /* Private annotations are overlays; the course Markdown remains the source of truth. */
 (function (root, factory) {
+  const FreeBbsApi =
+    typeof module !== 'undefined' && module.exports
+      ? require('../../shared/api')
+      : globalThis.FreeBbsApi;
   const api = factory(root);
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FreeBbsKnowledgeAnnotations = api;
@@ -1678,7 +1682,7 @@
         clearSession();
     });
     root.addEventListener('storage', (event) => {
-      if (event.key === 'free_bbs_auth_token' || event.key === null) clearSession();
+      if (event.key === FreeBbsApi.TOKEN_KEY || event.key === null) clearSession();
     });
     showToolbar();
     message('');

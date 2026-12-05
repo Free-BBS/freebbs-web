@@ -33,7 +33,7 @@
   };
   function storedToken() {
     try {
-      return localStorage.getItem('free_bbs_auth_token') || '';
+      return localStorage.getItem(globalThis.FreeBbsApi.TOKEN_KEY) || '';
     } catch {
       return '';
     }
@@ -619,7 +619,7 @@
     }
   });
   window.addEventListener('storage', (event) => {
-    if (event.key === 'free_bbs_auth_token' || event.key === null) {
+    if (event.key === globalThis.FreeBbsApi.TOKEN_KEY || event.key === null) {
       state.generation += 1;
       state.record = null;
       state.plan = null;

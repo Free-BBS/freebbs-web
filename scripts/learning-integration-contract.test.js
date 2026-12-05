@@ -385,7 +385,7 @@ test('user administration retains current certification controls alongside learn
     '/features/learning/learning-research.js',
   ]) {
     assert.equal(scripts.filter((source) => source === script).length, 1);
-    assertBefore(scripts, '/shell/app.js', script);
+    assertBefore(scripts, '/shell/app-boot.js', script);
     assert.ok(read(`public${script}`).trim());
   }
   assert.match(html, /id="admin-student-requests"/);
@@ -417,7 +417,7 @@ test('CI retains teacher account and learning regression suites after synchroniz
 
 test('course and knowledge pages load shared structure and content helpers before their consumers', () => {
   const course = scriptOrder(read('public/pages/course.html'));
-  assertBefore(course, '/shell/app.js', '/features/course/course-map.js');
+  assertBefore(course, '/shell/app-boot.js', '/features/course/course-map.js');
   assertBefore(course, '/features/learning/learning-progress.js', '/features/course/course-map.js');
   assertBefore(course, '/features/knowledge/knowledge-overview.js', '/features/course/course-structure.js');
   assertBefore(course, '/features/course/course-navigation.js', '/features/knowledge/knowledge-overview.js');
@@ -429,7 +429,7 @@ test('course and knowledge pages load shared structure and content helpers befor
   assertBefore(course, '/features/learning/learning-graph-layout.js', '/features/learning/learning-content.js');
   assertBefore(course, '/features/course/course-structure.js', '/features/course/course-map.js');
   const knowledge = scriptOrder(read('public/pages/knowledge.html'));
-  assertBefore(knowledge, '/shell/app.js', '/features/knowledge/knowledge.js');
+  assertBefore(knowledge, '/shell/app-boot.js', '/features/knowledge/knowledge.js');
   assertBefore(knowledge, '/features/learning/learning-policy.js', '/features/learning/learning-strategies.js');
   assertBefore(knowledge, '/features/learning/learning-workflow.js', '/features/knowledge/knowledge-workspace.js');
   assertBefore(knowledge, '/features/learning/learning-workflow-panel.js', '/features/knowledge/knowledge-workspace.js');

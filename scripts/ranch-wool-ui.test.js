@@ -1,8 +1,9 @@
+const { readAppSource } = require('./helpers/app-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
+const vm = require('./helpers/frontend-vm');
 const { randomUUID } = require('node:crypto');
 
 function fixture(
@@ -309,7 +310,7 @@ test('unrelated storage preferences neither abort requests nor block actions', a
 });
 
 test('app wallet synchronization rejects stale cross-tab responses and resumes only with an established session', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../public/shell/app.js'), 'utf8');
+  const source = readAppSource();
   const start = source.indexOf('  syncWallet: (() => {');
   const end = source.indexOf('  toggleThemeMode,', start);
   assert.ok(start > 0 && end > start);

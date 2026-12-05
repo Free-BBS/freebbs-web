@@ -22,7 +22,7 @@ test('raw economy preview entries load the shared request runtime before authent
     const runtime = html.indexOf('src="/shell/request-runtime.js"');
     assert.equal(html.split('src="/shell/request-runtime.js"').length - 1, 1);
     assert.ok(html.indexOf('src="/shell/typography.js"') < runtime);
-    assert.ok(runtime < html.indexOf('src="/shell/app.js"'));
+    assert.ok(runtime < html.indexOf('src="/shell/app-core.js"'));
     assert.ok(runtime < html.indexOf('src="/shell/notifications.js"'));
   }
   const runtime = await fetch(`${origin}/shell/request-runtime.js`);

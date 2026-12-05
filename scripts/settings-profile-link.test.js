@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
+const vm = require('./helpers/frontend-vm');
 const {
   settingsProfileHref,
   createSettingsProfileLink,
@@ -98,7 +98,7 @@ test('settings keeps its real editors and account controls while exposing one si
     'settings-password-form',
   ])
     assert.ok(html.includes(`id="${id}"`), `preserves ${id}`);
-  assert.ok(html.indexOf('/features/settings/settings-profile-link.js') > html.indexOf('/shell/app.js'));
+  assert.ok(html.indexOf('/features/settings/settings-profile-link.js') > html.indexOf('/shell/app-boot.js'));
   assert.match(
     css,
     /body\.settings-page \.settings-shell\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\)/,

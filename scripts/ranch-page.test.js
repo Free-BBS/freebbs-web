@@ -1,3 +1,4 @@
+const { readAppSource } = require('./helpers/app-source');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -141,7 +142,7 @@ test('standalone ranch preserves existing data and purchases while the profile i
   assert.match(source, /data-item-key="rubber_rod"/);
   assert.match(source, /data-item-key="max_pet"/);
   assert.doesNotMatch(source, /\/purchase|POST/);
-  const app = read('public/shell/app.js');
+  const app = readAppSource();
   assert.match(app, /isCurrentPath\('\/profile'\) \|\| isCurrentPath\('\/ranch'\)/);
   assert.match(app, /\(!isElectromagneticPage\(\) && !isCurrentPath\('\/ranch'\)\)/);
 });

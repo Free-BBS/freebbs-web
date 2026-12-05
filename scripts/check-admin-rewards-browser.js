@@ -91,8 +91,8 @@ const {
     page.on('pageerror', (error) => errors.push(error.message));
     let userId = 1;
     let loseResponse = true;
-    // Replace the preview bootstrap token immediately before app.js starts.
-    await page.route('**/shell/app.js', async (route) => {
+    // Replace the preview bootstrap token immediately before the app core starts.
+    await page.route('**/shell/app-core.js', async (route) => {
       const response = await route.fetch();
       const source = await response.text();
       await route.fulfill({

@@ -1,3 +1,4 @@
+const { readAppSource } = require('./helpers/app-source');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -6,7 +7,7 @@ const { servedPage } = require('./helpers/served-page');
 
 const root = path.resolve(__dirname, '..');
 const page = servedPage(path.join(root, 'public', 'pages/adminusers.html'));
-const controller = fs.readFileSync(path.join(root, 'public', 'shell/app.js'), 'utf8');
+const controller = readAppSource();
 const styles = fs.readFileSync(path.join(root, 'public', 'features/admin/adminusers.css'), 'utf8');
 const backend = fs.readFileSync(path.join(root, 'backend', 'server.js'), 'utf8');
 const exportRouter = fs.readFileSync(

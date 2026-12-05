@@ -1,3 +1,4 @@
+const { readAppSource } = require('./helpers/app-source');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -8,7 +9,7 @@ const { fragmentOffer } = require('../backend/economy-shop');
 const { servedPage } = require('./helpers/served-page');
 
 const publicDir = path.join(__dirname, '..', 'public');
-const source = fs.readFileSync(path.join(publicDir, 'shell/app.js'), 'utf8');
+const source = readAppSource();
 const item = {
   key: 'differential_converter',
   assetKey: 'differential_converter',

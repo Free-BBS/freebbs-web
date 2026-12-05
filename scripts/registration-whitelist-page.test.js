@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const { createRequire } = require('node:module');
 const path = require('node:path');
 const test = require('node:test');
-const vm = require('node:vm');
+const vm = require('./helpers/frontend-vm');
 
 const root = path.resolve(__dirname, '..');
 const developmentRequire = createRequire(path.join(root, 'development', 'package.json'));
@@ -122,7 +122,7 @@ test('the static admin page exposes an expanded whitelist entry before learning 
   const sections = [...document.querySelectorAll('section')];
   assert.ok(sections.indexOf(panel) < sections.indexOf(learning));
   const scripts = [...document.querySelectorAll('script[src]')];
-  const appIndex = scripts.findIndex((script) => new URL(script.src).pathname === '/shell/app.js');
+  const appIndex = scripts.findIndex((script) => new URL(script.src).pathname === '/shell/app-boot.js');
   const whitelistIndex = scripts.findIndex(
     (script) => new URL(script.src).pathname === '/features/admin/registration-whitelist.js',
   );

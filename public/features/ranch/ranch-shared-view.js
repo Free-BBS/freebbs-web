@@ -31,7 +31,7 @@
       stream?.close();
       stream = null;
       if (stopped || document.hidden) return;
-      const base = window.freeBbsApp?.apiBaseUrl || window.FREEBBS_API_BASE || '/api';
+      const base = globalThis.FreeBbsApi.getApiBase(window);
       stream = new EventSource(`${base}/ranch-world/stream`);
       stream.addEventListener('world', (event) => {
         try {

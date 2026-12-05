@@ -196,7 +196,7 @@
     if (dialog.open) dialog.close();
   });
   window.addEventListener('storage', (event) => {
-    if (event.key !== 'free_bbs_auth_token' && event.key !== null) return;
+    if (event.key !== globalThis.FreeBbsApi.TOKEN_KEY && event.key !== null) return;
     clear();
     if (dialog.open) dialog.close();
   });

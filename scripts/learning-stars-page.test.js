@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
+const vm = require('./helpers/frontend-vm');
 const { displayModel } = require('../public/features/learning/learning-stars');
 
 test('ordinary nodes show independent stars without exposing pending deep mastery', () => {

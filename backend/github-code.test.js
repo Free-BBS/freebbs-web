@@ -12,7 +12,7 @@ test('repository retrieval selects safe relevant source and excludes secrets and
   const tree = [
     'public/features/auth/auth.js',
     'backend/server.js',
-    'public/shell/app.js',
+    'public/shell/app-core.js',
     'README.md',
     '.env',
     'uploads/private.js',
@@ -25,7 +25,15 @@ test('repository retrieval selects safe relevant source and excludes secrets and
     selectFiles(tree, '网站登录失败')
       .map((x) => x.path)
       .sort(),
-    ['README.md', 'backend/server.js', 'public/shell/app.js', 'public/features/auth/auth.js'].sort(),
+    ['README.md', 'backend/server.js', 'public/shell/app-core.js', 'public/features/auth/auth.js'].sort(),
+  );
+  const upstreamTree = tree.map((item) => ({
+    ...item,
+    path: item.path.replace('shell/app-core.js', 'app.js').replace('features/auth/', ''),
+  }));
+  assert.deepEqual(
+    selectFiles(upstreamTree, '网站登录失败').map((item) => item.path).sort(),
+    ['README.md', 'backend/server.js', 'public/app.js', 'public/auth.js'].sort(),
   );
   assert.equal(safePath('.env'), false);
   assert.equal(wantsWebsiteCode('讲解牛顿第二定律'), false);

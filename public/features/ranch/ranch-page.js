@@ -230,7 +230,7 @@
     }
   });
   window.addEventListener('storage', (event) => {
-    if (event.key === 'free_bbs_auth_token' || event.key === null) openPanel = null;
+    if (event.key === globalThis.FreeBbsApi.TOKEN_KEY || event.key === null) openPanel = null;
     if (event.key === environment.storageKey || event.key === null) {
       currentScene = environment.validScene(event.newValue);
       refreshEnvironment();

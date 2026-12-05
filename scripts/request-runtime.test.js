@@ -1,11 +1,12 @@
+const { readAppSource, appFunction } = require('./helpers/app-source');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
-const vm = require('node:vm');
+const vm = require('./helpers/frontend-vm');
 
 const runtimeSource = fs.readFileSync(path.join(__dirname, '../public/shell/request-runtime.js'), 'utf8');
-const appSource = fs.readFileSync(path.join(__dirname, '../public/shell/app.js'), 'utf8');
+const appSource = readAppSource();
 const notificationSource = fs.readFileSync(
   path.join(__dirname, '../public/shell/notifications.js'),
   'utf8',
@@ -230,6 +231,7 @@ test('pending auth restoration settles sessionReady and preserves saved credenti
     localStorage: { getItem: () => 'saved-token' },
     getStoredAuthToken: () => 'saved-token',
     window: {
+      dispatchEvent: (event) => assert.equal(event.type, 'freebbs:session-restored'),
       freeBbsRequests: {
         request: (url, options, consume) => runtime.request(url, options, consume, never),
       },
@@ -243,19 +245,14 @@ test('pending auth restoration settles sessionReady and preserves saved credenti
     isSettingsPage: () => false,
     isAdminManagementPage: () => false,
     renderUser: () => {},
-    renderAdminSection: () => {},
+    CustomEvent,
+    renderAccountNavigation: () => {},
     loadCheckinShortcutState: () => {},
-    loadElectromagneticPage: () => {},
-    loadInventoryPage: () => {},
     sessionRestored: false,
   });
-  const start = appSource.indexOf('async function callApi(');
-  const end = appSource.indexOf('\nasync function loadFortuneConfig()', start);
-  const startup = appSource.slice(appSource.indexOf('sessionReady = restoreSession().finally('));
-  vm.runInContext(
-    `${appSource.slice(start, end)}\n${startup.slice(0, startup.indexOf('\nrenderAdminSection();'))}`,
-    context,
-  );
+  const startup = appSource.match(/^sessionReady = restoreSession\(\)\.finally\([\s\S]*?^}\);/m);
+  assert.ok(startup, 'the boot script must settle sessionReady after the auth lookup');
+  vm.runInContext([appFunction('callApi'), appFunction('restoreSession'), startup[0]].join('\n'), context);
   await flush();
   assert.equal(context.sessionRestored, false);
   tick(8000);
@@ -277,9 +274,7 @@ test('blocked credential storage permits guest startup and missing user-name mar
       },
     },
   });
-  const start = appSource.indexOf('function getStoredAuthToken(');
-  const end = appSource.indexOf('\nconst TYPOGRAPHY_PRESETS', start);
-  vm.runInContext(appSource.slice(start, end), context);
+  vm.runInContext(appFunction('getStoredAuthToken'), context);
   assert.equal(context.getStoredAuthToken(), '');
   Object.assign(context, {
     API_BASE_URL: 'https://example.test/api',
@@ -294,11 +289,7 @@ test('blocked credential storage permits guest startup and missing user-name mar
     isSettingsPage: () => false,
     isAdminManagementPage: () => false,
   });
-  const apiStart = appSource.indexOf('async function callApi(');
-  vm.runInContext(
-    appSource.slice(apiStart, appSource.indexOf('\nasync function loadFortuneConfig()', apiStart)),
-    context,
-  );
+  vm.runInContext([appFunction('callApi'), appFunction('restoreSession')].join('\n'), context);
   const pending = context.restoreSession();
   await flush();
   tick(8000);

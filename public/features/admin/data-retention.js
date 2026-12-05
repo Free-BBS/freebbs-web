@@ -13,7 +13,7 @@
     if (blocked || !app.userState.isLoggedIn || !app.userState.isAdmin) return '';
     const token = app.userState.token;
     try {
-      if (!token || window.localStorage.getItem('free_bbs_auth_token') !== token) return '';
+      if (!token || window.localStorage.getItem(globalThis.FreeBbsApi.TOKEN_KEY) !== token) return '';
     } catch {
       return '';
     }
@@ -136,7 +136,7 @@
     load();
   });
   window.addEventListener('storage', (event) => {
-    if (event.key === 'free_bbs_auth_token' || event.key === null) {
+    if (event.key === globalThis.FreeBbsApi.TOKEN_KEY || event.key === null) {
       blocked = true;
       clear();
     }

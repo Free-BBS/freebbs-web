@@ -1,3 +1,4 @@
+const { readAppSource } = require('./helpers/app-source');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -53,7 +54,7 @@ test('Max shop sample shares the real sheep and all four static limbs without mo
 });
 
 test('shop, inventory and detail all use the same preview resolver and load the shared sheep first', () => {
-  const app = fs.readFileSync(path.join(root, 'shell/app.js'), 'utf8');
+  const app = readAppSource();
   assert.equal([...app.matchAll(/renderShopItemMedia\(/g)].length, 5);
   for (const file of ['pages/electromagnetic.html', 'pages/inventory.html']) {
     const html = fs.readFileSync(path.join(root, file), 'utf8');

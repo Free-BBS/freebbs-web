@@ -1,3 +1,4 @@
+const { readAppSource } = require('./helpers/app-source');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -6,7 +7,7 @@ const { servedPage } = require('./helpers/served-page');
 
 const root = path.join(__dirname, '..');
 const html = servedPage(path.join(root, 'public', 'pages/workbench.html'));
-const appController = fs.readFileSync(path.join(root, 'public', 'shell/app.js'), 'utf8');
+const appController = readAppSource();
 const backendServer = fs.readFileSync(path.join(root, 'backend', 'server.js'), 'utf8');
 const controller = fs.readFileSync(path.join(root, 'public', 'features/workbench/workbench-connectors.js'), 'utf8');
 const workbenchController = fs.readFileSync(path.join(root, 'public', 'features/workbench/workbench.js'), 'utf8');
@@ -26,7 +27,7 @@ test('workbench exposes a distinct campus account status card', () => {
     /id="workbench-campus-credential-expiry"[\s\S]*?aria-live="polite"[\s\S]*?hidden/,
   );
   assert.match(html, /src="\/features\/workbench\/workbench-connectors\.js"/);
-  assert.match(html, /src="\/shell\/app\.js"/);
+  assert.match(html, /src="\/shell\/app-boot\.js"/);
   assert.match(html, /href="\/features\/workbench\/workbench-connectors\.css"/);
   const fingerprintVendorIndex = html.indexOf('src="/assets/vendor/fingerprint2-1.5.1.min.js"');
   const fingerprintWrapperIndex = html.indexOf('src="/features/auth/tsinghua-cas-fingerprint.js"');

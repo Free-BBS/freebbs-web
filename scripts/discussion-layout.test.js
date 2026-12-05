@@ -1,3 +1,4 @@
+const { readAppSource } = require('./helpers/app-source');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -9,7 +10,7 @@ const html = servedPage(path.join(root, 'public/pages/discussion.html'));
 const css = fs.readFileSync(path.join(root, 'public/features/discussion/discussion.css'), 'utf8');
 const desktopCss = fs.readFileSync(path.join(root, 'public/shell/desktop-elegant.css'), 'utf8');
 const postReaderCss = fs.readFileSync(path.join(root, 'public/features/discussion/post-reader.css'), 'utf8');
-const appSource = fs.readFileSync(path.join(root, 'public/shell/app.js'), 'utf8');
+const appSource = readAppSource();
 
 test('mobile header backdrop is outside the scrolling content and discussion boards stay fixed below it', () => {
   const shell = fs.readFileSync(path.join(root, 'public/shell/mobile-shell.js'), 'utf8');

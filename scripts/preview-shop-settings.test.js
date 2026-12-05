@@ -3,21 +3,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const sharp = require('sharp');
-const { createPreviewServer, patchAppForPreview, prepareHtml } = require('./preview-shop-settings');
+const { createPreviewServer, prepareHtml } = require('./preview-shop-settings');
 const { servedPage } = require('./helpers/served-page');
-
-test('preview rewrites only the in-memory API initializer and fails closed after contract changes', () => {
-  const file = path.join(__dirname, '../public/shell/app.js');
-  const source = fs.readFileSync(file, 'utf8');
-  const patched = patchAppForPreview(source);
-  assert.ok(patched.startsWith("const API_BASE_URL = '/api';"));
-  assert.equal(
-    patched.slice(patched.indexOf('const API_ROOT')),
-    source.slice(source.indexOf('const API_ROOT')),
-  );
-  assert.equal(fs.readFileSync(file, 'utf8'), source);
-  assert.throws(() => patchAppForPreview('const API_BASE_URL = unknown;'));
-});
 
 test('preview HTML removes external font links and confines the mock bootstrap to port 3106', () => {
   const source = servedPage(path.join(__dirname, '../public/pages/settings.html'));
@@ -25,9 +12,11 @@ test('preview HTML removes external font links and confines the mock bootstrap t
   assert.doesNotMatch(html, /<link\b[^>]*href=["']https?:\/\//i);
   assert.match(html, /window.location.port !== '3106'/);
   assert.match(html, /qa-only-3106-not-a-real-token/);
+  const bootstrap = html.indexOf("window.FREEBBS_API_BASE = '/api'");
+  assert.ok(bootstrap >= 0 && bootstrap < html.indexOf('src="/shared/api.js"'));
   assert.match(html, /src="\/__qa\/panel.js"/);
   assert.equal(html.split('src="/shell/request-runtime.js"').length - 1, 1);
-  assert.ok(html.indexOf('src="/shell/request-runtime.js"') < html.indexOf('src="/shell/app.js"'));
+  assert.ok(html.indexOf('src="/shell/request-runtime.js"') < html.indexOf('src="/shell/app-boot.js"'));
 });
 
 test('isolated preview serves mock APIs and processes avatars only in memory', async (t) => {
@@ -54,21 +43,15 @@ test('isolated preview serves mock APIs and processes avatars only in memory', a
       assert.equal(response.status, 200);
       assert.match(response.headers.get('content-security-policy'), /connect-src 'self'/);
       assert.match(await response.text(), /id="settings-avatar-input"/);
-      assert.ok((await (await get('/shell/app.js')).text()).startsWith("const API_BASE_URL = '/api';"));
       assert.equal((await (await get('/api/auth/me')).json()).user.uid, 'QA-LOCAL-ONLY');
       assert.match(
         (await (await get('/api/auth/me')).json()).user.username,
         /^[A-Za-z0-9_]{3,64}$/,
       );
-      for (const [file, variable] of [
-        ['shell/notifications.js', 'apiBase'],
-        ['shell/username-guard.js', 'api'],
-      ]) {
-        const source = fs.readFileSync(path.join(__dirname, '../public', file), 'utf8');
-        const script = await (await get(`/${file}`)).text();
-        assert.match(script, new RegExp(`const ${variable} = '/api';`));
-        assert.doesNotMatch(script, /:3001\/api/);
-        assert.equal(fs.readFileSync(path.join(__dirname, '../public', file), 'utf8'), source);
+      for (const file of ['shared/api.js', 'shell/app-core.js', 'shell/notifications.js', 'shell/username-guard.js']) {
+        const response = await get(`/${file}`);
+        assert.equal(response.status, 200, file);
+        assert.equal(await response.text(), fs.readFileSync(path.join(__dirname, '../public', file), 'utf8'));
       }
       assert.equal((await (await get('/api/notifications/unread-count')).json()).unreadCount, 0);
       assert.match(await (await get('/shell/request-runtime.js')).text(), /function requestRuntime/);
@@ -87,9 +70,7 @@ test('isolated preview serves mock APIs and processes avatars only in memory', a
       assert.match(html, /href="\/features\/world\/world-course-directory\.css"/);
       assert.match(html, /qa-only-3106-not-a-real-token/);
       assert.doesNotMatch(html, /<link\b[^>]*href=["']https?:\/\//i);
-      assert.ok(
-        (await (await get('/shell/app.js', '/world')).text()).startsWith("const API_BASE_URL = '/api';"),
-      );
+      assert.match(html, /window\.FREEBBS_API_BASE = '\/api'/);
       assert.equal((await (await get('/api/auth/me', '/world')).json()).user.uid, 'QA-LOCAL-ONLY');
       assert.equal((await get('/features/world/world.js', '/world')).status, 200);
       const directoryStyles = await get('/features/world/world-course-directory.css', '/world');

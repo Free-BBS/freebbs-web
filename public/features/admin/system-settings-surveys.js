@@ -1,7 +1,7 @@
 (() => {
   const { api, el, message, date, status, download } = window.SurveyUI;
   function token() {
-    return localStorage.getItem('free_bbs_auth_token') || '';
+    return localStorage.getItem(globalThis.FreeBbsApi.TOKEN_KEY) || '';
   }
   let activeToken = token();
   let epoch = 0;
@@ -442,7 +442,7 @@
     }
   });
   window.addEventListener('storage', (event) => {
-    if (event.key === 'free_bbs_auth_token' || event.key === null) {
+    if (event.key === globalThis.FreeBbsApi.TOKEN_KEY || event.key === null) {
       clearAdmin();
       activeToken = token();
       if (activeToken) load(0).catch(report);

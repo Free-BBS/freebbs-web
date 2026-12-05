@@ -311,7 +311,7 @@
     }
   });
   window.addEventListener('storage', (event) => {
-    if (event.key === 'free_bbs_auth_token' || event.key === null) {
+    if (event.key === globalThis.FreeBbsApi.TOKEN_KEY || event.key === null) {
       storageBlocked = true;
       invalidate();
     }

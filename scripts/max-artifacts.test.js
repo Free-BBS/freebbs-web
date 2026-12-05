@@ -1,3 +1,4 @@
+const { readAppSource } = require('./helpers/app-source');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const test = require('node:test');
@@ -129,7 +130,7 @@ test('failed or cancelled generation never returns a partial artifact and restor
 });
 
 test('chat save, history, and destination pages retain artifacts with independent circuit drafts', () => {
-  const app = fs.readFileSync(require.resolve('../public/shell/app'), 'utf8');
+  const app = readAppSource();
   const server = fs.readFileSync(require.resolve('../backend/server'), 'utf8');
   assert.match(server, /normalizedMessage.artifact = normalizeMaxArtifact/);
   assert.match(app, /mount\(article, message.artifact\)/);

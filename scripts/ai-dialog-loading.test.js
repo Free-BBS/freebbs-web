@@ -1,11 +1,10 @@
+const { readAppSource } = require('./helpers/app-source');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 const uiState = require('../public/shell/ui-state');
 
-const source = fs.readFileSync(path.join(__dirname, '../public/shell/app.js'), 'utf8');
+const source = readAppSource();
 function extract(start, end) {
   const from = source.indexOf(start);
   const to = source.indexOf(end, from + start.length);

@@ -1,5 +1,9 @@
 /* Voluntary platform research is separate from default process records and formal grades. */
 (() => {
+  const FreeBbsApi =
+    typeof module !== 'undefined' && module.exports
+      ? require('../../shared/api')
+      : globalThis.FreeBbsApi;
   const MODULES = {
     learning: '学习世界',
     discussion: '讨论区',
@@ -1163,7 +1167,7 @@
     }
   });
   window.addEventListener('storage', (event) => {
-    if (event.key === 'free_bbs_auth_token' || event.key === null) {
+    if (event.key === FreeBbsApi.TOKEN_KEY || event.key === null) {
       state.generation += 1;
       state.stale = true;
       [personal, admin].forEach((host) => {

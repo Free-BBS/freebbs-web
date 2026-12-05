@@ -108,26 +108,19 @@ test('shared startup restores a theme and renders matching controls without stor
   assert.equal(h.writes.length, 0);
 });
 
-for (const [file, boundary] of [
-  ['features/auth/auth.js', 'function initializeThemeMode('],
-  ['shell/app.js', 'function getStoredTypographyPreferences('],
-]) {
-  test(`${file} theme switching remains usable when storage reads and writes are blocked`, () => {
-    const h = harness({ failReads: true, failWrites: true });
-    const source = fs.readFileSync(path.join(publicDir, file), 'utf8');
-    const start = source.indexOf('function getStoredThemeMode(');
-    const end = source.indexOf(boundary, start);
-    vm.runInContext(source.slice(start, end), h.context);
-    assert.equal(h.context.getStoredThemeMode(), 'dark');
-    h.context.toggleThemeMode({ currentTarget: h.controls[0] });
-    assert.equal(h.theme.getCurrentMode(), 'light');
-    assert.equal(h.theme.getStoredMode(), 'light');
-    assert.equal(h.document.body.classList.contains('theme-light'), true);
-    assert.equal(h.controls[0].attributes['aria-pressed'], 'true');
-    assert.equal(h.theme.saveMode('light'), false);
-    assert.equal(h.writes.length, 0);
-  });
-}
+test('shared account theme switching works when storage reads and writes are blocked', () => {
+  const h = harness({ failReads: true, failWrites: true });
+  const source = fs.readFileSync(path.join(publicDir, 'shell/theme-controls.js'), 'utf8');
+  vm.runInContext(source, h.context);
+  assert.equal(h.context.FreeBbsThemeControls.getStoredThemeMode(), 'dark');
+  h.context.FreeBbsThemeControls.toggleThemeMode({ currentTarget: h.controls[0] });
+  assert.equal(h.theme.getCurrentMode(), 'light');
+  assert.equal(h.theme.getStoredMode(), 'light');
+  assert.equal(h.document.body.classList.contains('theme-light'), true);
+  assert.equal(h.controls[0].attributes['aria-pressed'], 'true');
+  assert.equal(h.theme.saveMode('light'), false);
+  assert.equal(h.writes.length, 0);
+});
 
 test('cross-tab changes, removal and storage clearing refresh theme and controls without echo writes', () => {
   const h = harness();

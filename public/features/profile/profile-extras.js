@@ -615,7 +615,7 @@
     }
   });
   window.addEventListener('storage', (event) => {
-    if (event.key !== 'free_bbs_auth_token' && event.key !== null) return;
+    if (event.key !== globalThis.FreeBbsApi.TOKEN_KEY && event.key !== null) return;
     invalidateSession(true);
     if (profileData) {
       renderRanch(profileData);

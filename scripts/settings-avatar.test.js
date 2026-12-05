@@ -1,5 +1,5 @@
+const { appFunction } = require('./helpers/app-source');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
@@ -211,16 +211,13 @@ test('re-selecting the same file works and uses the native accessible choose but
 });
 
 test('settings integration preserves unsaved profile fields and never persists auth token', async () => {
-  const source = fs.readFileSync(path.join(__dirname, '../public/shell/app.js'), 'utf8');
-  const start = source.indexOf('function initializeAvatarUpload()');
-  const end = source.indexOf('\nasync function handleAdminUsersClick', start);
-  assert.ok(start !== -1 && end > start);
+  const source = appFunction('initializeAvatarUpload');
   let options;
   let rendered = false;
   const draft = { name: '未保存姓名', bio: '未保存简介', website: 'https://example.invalid/draft' };
   const userState = { token: 'local-test-token', avatarPath: '/old.webp', fullName: '已保存姓名' };
   const requests = [];
-  vm.runInNewContext(`${source.slice(start, end)}\ninitializeAvatarUpload();`, {
+  vm.runInNewContext(`${source}\ninitializeAvatarUpload();`, {
     document: { getElementById: () => ({}) },
     window: {
       freeBbsAvatar: {
@@ -258,12 +255,12 @@ test('settings integration preserves unsaved profile fields and never persists a
     bio: '未保存简介',
     website: 'https://example.invalid/draft',
   });
-  assert.doesNotMatch(source.slice(start, end), /saveSession\(|renderSettingsForm\(|localStorage/);
+  assert.doesNotMatch(source, /saveSession\(|renderSettingsForm\(|localStorage/);
 });
 
 test('production settings loads controller before app and exposes local live feedback', () => {
   const html = servedPage(path.join(__dirname, '../public/pages/settings.html'));
-  assert.ok(html.indexOf('/features/settings/settings-avatar.js') < html.indexOf('/shell/app.js'));
+  assert.ok(html.indexOf('/features/settings/settings-avatar.js') < html.indexOf('/shell/app-boot.js'));
   for (const sharedAsset of [
     'shell/username-guard.js',
     'shell/notifications.js',
@@ -272,8 +269,8 @@ test('production settings loads controller before app and exposes local live fee
   ]) {
     assert.ok(html.includes(`/${sharedAsset}`), `settings keeps ${sharedAsset}`);
   }
-  assert.ok(html.indexOf('/shell/username-guard.js') < html.indexOf('/shell/app.js'));
-  assert.ok(html.indexOf('/features/course/course-upload.js') > html.indexOf('/shell/app.js'));
+  assert.ok(html.indexOf('/shell/username-guard.js') < html.indexOf('/shell/app-boot.js'));
+  assert.ok(html.indexOf('/features/course/course-upload.js') > html.indexOf('/shell/app-boot.js'));
   assert.ok(html.indexOf('/features/settings/settings-avatar.css') > html.indexOf('/shell/layout-fixes.css'));
   assert.match(html, /<button[^>]*type="button"[^>]*data-avatar-action="choose"/);
   assert.match(html, /data-avatar-message[\s\S]*?role="status"[\s\S]*?aria-live="polite"/);

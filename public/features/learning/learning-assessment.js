@@ -1,5 +1,9 @@
 /* Existing course Markdown exercises, optional reviewed scoring, and private corrections. */
 (() => {
+  const FreeBbsApi =
+    typeof module !== 'undefined' && module.exports
+      ? require('../../shared/api')
+      : globalThis.FreeBbsApi;
   const viewLabels = { quick: '自测', mistakes: '订正', practice: '练习' };
   const difficultyLabels = { basic: '基础', standard: '标准', challenge: '挑战' };
   const roleLabels = { practice: '练习', selftest: '自测', exploration: '探索' };
@@ -1229,7 +1233,7 @@
     });
     browser.addEventListener('learning:start-change', () => renderPracticeFilters());
     browser.addEventListener('storage', (event) => {
-      if (event.key === 'free_bbs_auth_token' || event.key === null) resetSession(true);
+      if (event.key === FreeBbsApi.TOKEN_KEY || event.key === null) resetSession(true);
     });
     browser.addEventListener('pageshow', (event) => {
       if (event.persisted) resetSession(true);

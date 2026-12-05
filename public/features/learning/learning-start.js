@@ -1,5 +1,9 @@
 /* Course preferences guide help; they never gate learning or assess ability. */
 (function exposeLearningStart(root) {
+  const FreeBbsApi =
+    typeof module !== 'undefined' && module.exports
+      ? require('../../shared/api')
+      : globalThis.FreeBbsApi;
   const BASE = 'free_bbs_learning_start_v1';
   const TICKETS = 'free_bbs_learning_start_ticket_v1';
   const SCHEMA_VERSION = 2;
@@ -85,7 +89,7 @@
       const state = userState();
       let storedToken = null;
       try {
-        storedToken = storage?.getItem('free_bbs_auth_token');
+        storedToken = storage?.getItem(FreeBbsApi.TOKEN_KEY);
       } catch {
         /* Local storage is optional. */
       }
@@ -556,7 +560,7 @@
     }
   });
   root.addEventListener('storage', (event) => {
-    if (event.key === 'free_bbs_auth_token' || event.key === null) {
+    if (event.key === FreeBbsApi.TOKEN_KEY || event.key === null) {
       updateGeneration += 1;
       controller.invalidate();
       render();

@@ -1,3 +1,4 @@
+const { readAppSource } = require('./helpers/app-source');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -7,7 +8,7 @@ const sharp = require('sharp');
 const { validateVisionImages, validateImageContents } = require('../backend/ai-models');
 
 const backend = fs.readFileSync(path.join(__dirname, '../backend/server.js'), 'utf8');
-const frontend = fs.readFileSync(path.join(__dirname, '../public/shell/app.js'), 'utf8');
+const frontend = readAppSource();
 function section(source, start, end) {
   const from = source.indexOf(start);
   const to = source.indexOf(end, from);

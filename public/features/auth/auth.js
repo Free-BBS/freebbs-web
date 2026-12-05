@@ -1,12 +1,6 @@
-const API_BASE_URL = (() => {
-  if (window.FREEBBS_API_BASE) return window.FREEBBS_API_BASE;
-  if (window.location.protocol === 'file:') return 'http://127.0.0.1:3001/api';
-  // The frontend server forwards /api to the backend, including local development.
-  return `${window.location.origin}/api`;
-})();
+const API_BASE_URL = globalThis.FreeBbsApi.getApiBase(window);
 
-const STORAGE_KEY = 'free_bbs_auth_token';
-const THEME_STORAGE_KEY = 'free_bbs_theme_mode';
+const STORAGE_KEY = globalThis.FreeBbsApi.TOKEN_KEY;
 
 const authForm = document.getElementById('auth-page-form');
 const trainingInvite =
@@ -31,59 +25,7 @@ let emailCodeCountdownUntil = 0;
 let emailCodeSending = false;
 const EMAIL_CODE_COOLDOWN_KEY = `free_bbs_email_code_cooldown:${authForm?.dataset.authMode || ''}`;
 
-function getStoredThemeMode() {
-  if (window.freeBbsTheme) return window.freeBbsTheme.getCurrentMode();
-  try {
-    return localStorage.getItem(THEME_STORAGE_KEY) === 'light' ? 'light' : 'dark';
-  } catch {
-    return document.body.classList.contains('theme-light') ? 'light' : 'dark';
-  }
-}
-
-function applyThemeMode(mode) {
-  if (window.freeBbsTheme) {
-    window.freeBbsTheme.applyMode(mode);
-    return;
-  }
-  const normalizedMode = mode === 'light' ? 'light' : 'dark';
-  document.body.classList.toggle('theme-light', normalizedMode === 'light');
-  document.body.classList.toggle('theme-dark', normalizedMode !== 'light');
-  document.querySelectorAll('[data-theme-toggle]').forEach((button) => {
-    const isLight = normalizedMode === 'light';
-    button.setAttribute('aria-pressed', String(isLight));
-    button.innerHTML = `
-      <img class="nav-icon theme-toggle-icon" src="/assets/icons/${isLight ? 'moon' : 'sun'}.svg" alt="" aria-hidden="true" />
-      <span>${isLight ? '暗色模式' : '明亮模式'}</span>
-    `;
-    button.setAttribute('aria-label', isLight ? '切换到暗色模式' : '切换到明亮模式');
-  });
-}
-
-function applyThemeModeWithTransition(mode, event) {
-  const button = event?.currentTarget;
-
-  button?.classList.add('is-theme-switching');
-  applyThemeMode(mode);
-
-  if (button) {
-    window.setTimeout(() => {
-      button.classList.remove('is-theme-switching');
-    }, 620);
-  }
-}
-
-function toggleThemeMode(event) {
-  const nextMode = document.body.classList.contains('theme-light') ? 'dark' : 'light';
-  if (window.freeBbsTheme) window.freeBbsTheme.saveMode(nextMode);
-  else {
-    try {
-      localStorage.setItem(THEME_STORAGE_KEY, nextMode);
-    } catch {
-      // Changing the current page does not require storage permission.
-    }
-  }
-  applyThemeModeWithTransition(nextMode, event);
-}
+const { getStoredThemeMode, applyThemeMode, toggleThemeMode } = globalThis.FreeBbsThemeControls;
 
 function initializeThemeMode() {
   if (document.querySelector('[data-theme-toggle]')) {
@@ -295,28 +237,7 @@ function initializeEmailCodeCountdown() {
   window.addEventListener?.('pageshow', refreshEmailCodeCountdown);
 }
 
-async function callApi(path, options = {}) {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    headers: {
-      'Content-Type': 'application/json',
-      ...(options.headers || {}),
-    },
-    ...options,
-  });
-
-  const payload = await response.json().catch(() => ({}));
-
-  if (!response.ok) {
-    const error = new Error(
-      payload.detail ? `${payload.message}：${payload.detail}` : payload.message || '请求失败',
-    );
-    error.status = response.status;
-    error.code = payload.code;
-    throw error;
-  }
-
-  return payload;
-}
+const callApi = (path, options) => globalThis.FreeBbsApi.callApi(path, options, { apiBase: API_BASE_URL });
 
 function resetIdentity() {
   const method = document.getElementById('auth-reset-method')?.value || 'studentId';

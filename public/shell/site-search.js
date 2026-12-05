@@ -77,7 +77,7 @@
     const user = window.freeBbsApp?.userState;
     let storedToken = user?.token || '';
     try {
-      storedToken = localStorage.getItem('free_bbs_auth_token') || '';
+      storedToken = localStorage.getItem(globalThis.FreeBbsApi.TOKEN_KEY) || '';
     } catch {
       // Memory identity remains usable when storage is blocked.
     }
@@ -142,7 +142,7 @@
     query.set('offset', String(offset));
     setStatus('loading', '正在搜索…');
     try {
-      const base = window.FREEBBS_API_BASE || '/api';
+      const base = globalThis.FreeBbsApi.getApiBase(window);
       const options = {
         signal: controller.signal,
         headers: window.freeBbsApp?.userState?.token
@@ -231,7 +231,7 @@
     if (fullPage || host.open) search();
   });
   window.addEventListener('storage', (event) => {
-    if (event.key !== 'free_bbs_auth_token' && event.key !== null) return;
+    if (event.key !== globalThis.FreeBbsApi.TOKEN_KEY && event.key !== null) return;
     generation += 1;
     controller?.abort();
     clearTimeout(timer);

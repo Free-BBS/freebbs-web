@@ -1,5 +1,9 @@
 (function moderationModule() {
-  const STORAGE_KEY = 'free_bbs_auth_token';
+  const FreeBbsApi =
+    typeof module !== 'undefined' && module.exports
+      ? require('../../shared/api')
+      : globalThis.FreeBbsApi;
+  const STORAGE_KEY = FreeBbsApi.TOKEN_KEY;
   const STATUS_LABELS = {
     pending: '待审核',
     approved: '已通过',
@@ -130,7 +134,7 @@
     const root = document.getElementById('moderation-app');
     if (!root) return null;
     const el = (id) => document.getElementById(`moderation-${id}`);
-    const apiBase = (window.FREEBBS_API_BASE || `${window.location.origin}/api`).replace(/\/$/, '');
+    const apiBase = FreeBbsApi.getApiBase(window);
     const getToken = () => storage.getItem(STORAGE_KEY) || '';
     const client = createClient({ apiBase, getToken, fetch: fetchRequest });
     const query = new URLSearchParams(window.location.search);

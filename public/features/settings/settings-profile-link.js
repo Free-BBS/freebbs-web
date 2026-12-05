@@ -1,4 +1,8 @@
 (() => {
+  const FreeBbsApi =
+    typeof module !== 'undefined' && module.exports
+      ? require('../../shared/api')
+      : globalThis.FreeBbsApi;
   function settingsProfileHref(user) {
     const uid = String(user?.uid || '').trim();
     if (!user?.isLoggedIn || !(/^u_?[a-z0-9]{6,32}$/i.test(uid) || /^20\d{8}$/.test(uid)))
@@ -21,7 +25,7 @@
       render();
     });
     win.addEventListener('storage', (event) => {
-      if (event.key !== 'free_bbs_auth_token' && event.key !== null) return;
+      if (event.key !== FreeBbsApi.TOKEN_KEY && event.key !== null) return;
       staleSession = true;
       render();
     });

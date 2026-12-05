@@ -1,9 +1,9 @@
+const { readAppSource } = require('./helpers/app-source');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const source = fs.readFileSync('public/shell/app.js', 'utf8');
+const source = readAppSource();
 const loader = source.slice(
   source.indexOf('async function loadDiscussionComments('),
   source.indexOf('function pollDiscussionCommentsForMax('),

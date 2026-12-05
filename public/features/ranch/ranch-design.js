@@ -145,7 +145,7 @@
     requests.set(actor, ticket);
     try {
       if (!cache.has(uid)) {
-        const base = window.freeBbsApp?.apiBaseUrl || window.FREEBBS_API_BASE || '/api';
+        const base = globalThis.FreeBbsApi.getApiBase(window);
         cache.set(
           uid,
           fetch(`${base}/ranch-designs/${encodeURIComponent(uid)}`)

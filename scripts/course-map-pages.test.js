@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const net = require('node:net');
 const path = require('node:path');
 const test = require('node:test');
-const vm = require('node:vm');
+const vm = require('./helpers/frontend-vm');
 const { servedPage } = require('./helpers/served-page');
 
 const root = path.resolve(__dirname, '..');
@@ -282,7 +282,7 @@ async function initializeReaderFixture({
   };
   vm.runInNewContext(
     [
-      section('  function escapeHtml(', '  function setStatus('),
+      section('  const escapeHtml =', '  function setStatus('),
       section('  function nodeById(', '  function knowledgeHref('),
       section('  function getLearningNodeId(', '  function getNodeTags('),
       section('  function chapterIdForNodeId(', '  function renderReaderNode('),
@@ -499,4 +499,12 @@ test('knowledge page uses database-backed knowledge controller', () => {
   assert.match(styles, /\.knowledge-tag-button\.is-consolidated/);
   assert.match(styles, /\.knowledge-panel-resizer/);
   assert.match(styles, /\.knowledge-sequence-navigation/);
+});
+
+test('shared course markup preserves zero and escapes all HTML delimiters', () => {
+  const { escapeHtml } = require('../public/shared/html');
+  assert.equal(escapeHtml(0), '0');
+  assert.equal(escapeHtml(false), 'false');
+  assert.equal(escapeHtml(null), '');
+  assert.equal(escapeHtml(`&<>"'`), '&amp;&lt;&gt;&quot;&#39;');
 });

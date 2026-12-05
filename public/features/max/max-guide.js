@@ -1,4 +1,8 @@
 (() => {
+  const FreeBbsApi =
+    typeof module !== 'undefined' && module.exports
+      ? require('../../shared/api')
+      : globalThis.FreeBbsApi;
   const commonJs = typeof module !== 'undefined' && module.exports;
   const releases = commonJs ? require('./max-guide-releases') : window.FreeBbsGuideReleases;
   const stations = commonJs ? require('./max-guide-stations') : window.FreeBbsGuideStations;
@@ -1786,7 +1790,7 @@
       initialize();
     });
     win.addEventListener('storage', (event) => {
-      if (event.key !== 'free_bbs_auth_token' && event.key !== null) return;
+      if (event.key !== FreeBbsApi.TOKEN_KEY && event.key !== null) return;
       blockedSession = true;
       initEpoch += 1;
       closeUi();

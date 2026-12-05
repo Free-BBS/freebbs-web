@@ -2,11 +2,7 @@
 (() => {
   const app = window.freeBbsApp;
   const editor = () => window.FreeBbsCircuitEditor;
-  const escape = (s) =>
-    String(s ?? '').replace(
-      /[&<>"']/g,
-      (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
-    );
+  const escape = globalThis.FreeBbsHtml.escapeHtml;
   const dialog = document.createElement('dialog');
   dialog.id = 'circuit-report-dialog';
   dialog.className = 'circuit-workbench-dialog circuit-report-dialog';

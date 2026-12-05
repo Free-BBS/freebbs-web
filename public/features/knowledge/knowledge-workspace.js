@@ -1,5 +1,9 @@
 /* Course tools: private records are server-backed; browser storage holds view preferences only. */
 (() => {
+  const FreeBbsApi =
+    typeof module !== 'undefined' && module.exports
+      ? require('../../shared/api')
+      : globalThis.FreeBbsApi;
   const labels = {
     content: ['知识正文', '正文', ''],
     resources: ['学习资源', '资源', ''],
@@ -2032,7 +2036,7 @@
       resetSession();
   });
   window.addEventListener('storage', (event) => {
-    if (event.key === 'free_bbs_auth_token' || event.key === null) resetSession(true);
+    if (event.key === FreeBbsApi.TOKEN_KEY || event.key === null) resetSession(true);
   });
   window.addEventListener('pageshow', (event) => {
     if (event.persisted) window.location.reload();

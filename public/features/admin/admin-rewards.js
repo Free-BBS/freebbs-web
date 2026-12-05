@@ -17,7 +17,7 @@
     owner &&
     app.userState.isAdmin &&
     app.userState.uid === owner &&
-    localStorage.getItem('free_bbs_auth_token') === token;
+    localStorage.getItem(globalThis.FreeBbsApi.TOKEN_KEY) === token;
   function message(text, error = false) {
     el('reward-status').textContent = text;
     el('reward-status').classList.toggle('is-error', error);
@@ -284,7 +284,7 @@
     if (!current()) invalidate();
   });
   window.addEventListener('storage', (event) => {
-    if (event.key === 'free_bbs_auth_token' && event.newValue !== token) invalidate();
+    if (event.key === globalThis.FreeBbsApi.TOKEN_KEY && event.newValue !== token) invalidate();
     if (event.key === storageKey && event.newValue && !pending && current()) {
       try {
         pending = JSON.parse(event.newValue);
@@ -297,7 +297,7 @@
   app.sessionReady.then(() => {
     if (!app.userState.isLoggedIn || !app.userState.isAdmin) return;
     owner = app.userState.uid;
-    token = localStorage.getItem('free_bbs_auth_token');
+    token = localStorage.getItem(globalThis.FreeBbsApi.TOKEN_KEY);
     storageKey = `free_bbs_reward_pending:${owner}`;
     try {
       pending = JSON.parse(localStorage.getItem(storageKey) || 'null');

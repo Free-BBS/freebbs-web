@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
-const vm = require('node:vm');
+const vm = require('./helpers/frontend-vm');
 const engine = require('../public/features/circuit/circuit-engine');
 const plot = require('../public/features/circuit/circuit-plot');
 

@@ -1,5 +1,9 @@
 /* Default minimal process records are descriptive, never grades or ability scores. */
 (() => {
+  const FreeBbsApi =
+    typeof module !== 'undefined' && module.exports
+      ? require('../../shared/api')
+      : globalThis.FreeBbsApi;
   const LEVEL_LABELS = {
     new: '第一次学',
     familiar: '不甚熟悉',
@@ -1317,7 +1321,7 @@
     }
   });
   window.addEventListener('storage', (event) => {
-    if (event.key === 'free_bbs_auth_token' || event.key === null) {
+    if (event.key === FreeBbsApi.TOKEN_KEY || event.key === null) {
       state.generation += 1;
       state.enabled = false;
       state.preferencesReady = false;

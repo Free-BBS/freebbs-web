@@ -277,7 +277,7 @@ async function geometry(page) {
     // Exercise the original role renderer, not a new permission path.
     await page.evaluate(() => {
       window.freeBbsApp.userState.isAdmin = true;
-      window.renderAdminSection();
+      window.renderAccountNavigation();
     });
     assert.deepEqual((await geometry(page)).menu, [
       '首页',

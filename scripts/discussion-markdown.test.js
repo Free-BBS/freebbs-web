@@ -1,3 +1,4 @@
+const { readAppSource } = require('./helpers/app-source');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -6,8 +7,7 @@ const vm = require('node:vm');
 const { marked } = require('marked');
 
 const root = path.join(__dirname, '..');
-const appSource = fs
-  .readFileSync(path.join(root, 'public', 'shell/app.js'), 'utf8')
+const appSource = readAppSource()
   .replace(/\r\n/g, '\n');
 const functionStart = appSource.indexOf('function protectMarkdownMath');
 const functionEnd = appSource.indexOf('\n\nfunction renderMarkdownContent', functionStart);

@@ -1,10 +1,7 @@
 (() => {
-  const storageKey = 'free_bbs_auth_token';
+  const storageKey = globalThis.FreeBbsApi.TOKEN_KEY;
   const api =
-    window.FREEBBS_API_BASE ||
-    (window.location.protocol === 'file:'
-      ? 'http://127.0.0.1:3001/api'
-      : `${window.location.origin}/api`);
+    globalThis.FreeBbsApi.getApiBase(window);
   const originalFetch = window.fetch.bind(window);
   let pending;
 

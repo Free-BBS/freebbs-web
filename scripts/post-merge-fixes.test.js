@@ -1,3 +1,4 @@
+const { readAppSource } = require('./helpers/app-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -43,7 +44,7 @@ test('login password verification leaves the event loop responsive', async () =>
 });
 
 const server = fs.readFileSync(require.resolve('../backend/server'), 'utf8');
-const app = fs.readFileSync(require.resolve('../public/shell/app'), 'utf8');
+const app = readAppSource();
 const summaryCode = server.slice(
   server.indexOf('async function getCheckinSummary('),
   server.indexOf('async function performDailyCheckin('),

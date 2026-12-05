@@ -1,3 +1,4 @@
+const { readAppSource } = require('./helpers/app-source');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -7,7 +8,7 @@ const vm = require('node:vm');
 const root = path.join(__dirname, '..');
 const controller = fs.readFileSync(path.join(root, 'public/features/circuit/circuit-discussion.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'public/pages/discussion.html'), 'utf8');
-const appSource = fs.readFileSync(path.join(root, 'public/shell/app.js'), 'utf8');
+const appSource = readAppSource();
 const submitSource = appSource.slice(
   appSource.indexOf('async function handleDiscussionComposeSubmit(event)'),
   appSource.indexOf('\nfunction insertTextAtTextarea'),

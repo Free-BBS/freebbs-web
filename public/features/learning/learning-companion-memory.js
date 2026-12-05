@@ -1,5 +1,9 @@
 /* An owner-only source manifest. Private saved text never appears in this response. */
 (() => {
+  const FreeBbsApi =
+    typeof module !== 'undefined' && module.exports
+      ? require('../../shared/api')
+      : globalThis.FreeBbsApi;
   const labels = { note: '笔记', annotation: '批注', reflection: '复盘', attempt: '作答' };
   function sourceSummary(manifest) {
     if (!manifest || manifest.scope !== 'authenticated_owner_current_node')
@@ -103,7 +107,7 @@
     if (details.open) refresh();
   });
   window.addEventListener('storage', (event) => {
-    if (event.key === 'free_bbs_auth_token' || event.key === null) {
+    if (event.key === FreeBbsApi.TOKEN_KEY || event.key === null) {
       stale = true;
       clear('账号已变更，请刷新后查看。');
     }

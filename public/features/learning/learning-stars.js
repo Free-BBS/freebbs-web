@@ -1,5 +1,9 @@
 /* Personal learning evidence, independent of optional activity tracking and manual tags. */
 (function exposeLearningStars(root) {
+  const FreeBbsApi =
+    typeof module !== 'undefined' && module.exports
+      ? require('../../shared/api')
+      : globalThis.FreeBbsApi;
   const nodeLabels = {
     course_learning: '课程学习',
     self_learning: '自主学习',
@@ -200,7 +204,7 @@
     if (wasStale || session !== identity()) clearSession();
   });
   root.addEventListener('storage', (event) => {
-    if (event.key === 'free_bbs_auth_token' || event.key === null) {
+    if (event.key === FreeBbsApi.TOKEN_KEY || event.key === null) {
       sessionStale = true;
       generation += 1;
       requests.clear();
@@ -210,7 +214,7 @@
   root.addEventListener('pageshow', (event) => {
     if (!event.persisted) return;
     try {
-      sessionStale = localStorage.getItem('free_bbs_auth_token') !== app?.userState?.token;
+      sessionStale = localStorage.getItem(FreeBbsApi.TOKEN_KEY) !== app?.userState?.token;
     } catch {
       sessionStale = true;
     }
