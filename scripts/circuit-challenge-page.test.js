@@ -2,9 +2,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const { servedPage } = require('./helpers/served-page');
 
-const html = fs.readFileSync(path.join(__dirname, '../public/circuit-challenge.html'), 'utf8');
-const circuitHtml = fs.readFileSync(path.join(__dirname, '../public/circuit.html'), 'utf8');
+const html = servedPage(path.join(__dirname, '../public/circuit-challenge.html'));
+const circuitHtml = servedPage(path.join(__dirname, '../public/circuit.html'));
 const script = fs.readFileSync(path.join(__dirname, '../public/circuit-challenge.js'), 'utf8');
 const server = fs.readFileSync(path.join(__dirname, '../server.js'), 'utf8');
 
@@ -62,9 +63,10 @@ test('circuit challenge page exposes player, leaderboard, and administrator surf
   assert.match(server, /\['\/circuit-challenge', '\/circuit-challenge\.html'\]/);
 });
 
+// The header skeleton comes from the shared shell; app.js fills in the navigation links.
 test('circuit challenge page uses the complete responsive site navigation', () => {
-  assert.match(html, /class="searchbar"/);
-  assert.match(html, /href="\/aichat"/);
+  assert.match(html, /<html lang="zh-CN" data-shell="app"/);
+  assert.match(html, /<nav class="nav-actions"/);
   assert.match(html, /class="mobile-nav"/);
   assert.match(html, /id="user-settings-button"/);
   assert.match(html, /id="user-logout-button"/);

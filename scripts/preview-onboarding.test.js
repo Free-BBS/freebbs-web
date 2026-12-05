@@ -430,7 +430,7 @@ test('onboarding preview uses real local pages, account progress and transaction
   await t.test(
     'preview loads the production shell in the same order for responsive guide QA',
     async () => {
-      const production = fs.readFileSync(path.join(__dirname, '../server.js'), 'utf8');
+      const production = require('../page-shell');
       const styles = [
         'site-search',
         'mobile-shell',
@@ -442,12 +442,14 @@ test('onboarding preview uses real local pages, account progress and transaction
       const scripts = ['site-search', 'mobile-shell', 'page-transitions', 'desktop-shell'];
       const head = styles.map((name) => `<link rel="stylesheet" href="/${name}.css">`).join('');
       const body = scripts.map((name) => `<script src="/${name}.js" defer></script>`).join('');
-      assert.ok(
-        production.includes(head),
+      assert.deepEqual(
+        production.SITE_STYLES,
+        styles.map((name) => `/${name}.css`),
         'Keep the preview aligned with the production CSS order',
       );
-      assert.ok(
-        production.includes(body),
+      assert.deepEqual(
+        production.SITE_SCRIPTS,
+        scripts.map((name) => `/${name}.js`),
         'Keep the preview aligned with the production shell scripts',
       );
       for (const route of ['/settings', '/guide', '/world', '/discussion', '/aichat']) {

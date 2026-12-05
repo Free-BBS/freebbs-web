@@ -4,8 +4,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createPersonalPreview } = require('./preview-personal');
 const { TOKEN } = require('./preview-economy');
+const { servedPage } = require('./helpers/served-page');
 
-const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+const read = (file) =>
+  /^public\/[^/]+\.html$/.test(file) && file !== 'public/development.html'
+    ? servedPage(file)
+    : fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 
 test('laboratory offers circuits, tools and four working language runtimes', () => {
   const html = read('public/laboratory.html');

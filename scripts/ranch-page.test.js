@@ -5,8 +5,12 @@ const vm = require('node:vm');
 const test = require('node:test');
 
 const source = fs.readFileSync(path.join(__dirname, '../public/ranch-page.js'), 'utf8');
-const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+const read = (file) =>
+  /^public\/[^/]+\.html$/.test(file) && file !== 'public/development.html'
+    ? servedPage(file)
+    : fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 const environment = require('../public/ranch-environment');
+const { servedPage } = require('./helpers/served-page');
 
 const { seasons } = environment;
 function functionSource(name, next) {

@@ -274,17 +274,9 @@ function createOnboardingPreview({
     previewNotice:
       '从首页开始认识 FREE BBS，跟着 Max 逐站探索。预置 120 电元、86 磁元、10 条小鱼、12 根普通鱼骨与 3 根黄金鱼骨；Max 已入住，可自行购买橡胶棒体验羊毛摩擦。所有变化只在本地模拟账本中保存。',
     transformHtml(html, route) {
-      // Match the shared shell appended by the production static server. Missing
-      // these layers makes guide geometry and responsive QA differ from the site.
-      let page = preparePageShell(html)
-        .replace(
-          '</head>',
-          '<link rel="stylesheet" href="/site-search.css"><link rel="stylesheet" href="/mobile-shell.css"><link rel="stylesheet" href="/desktop-elegant.css"><link rel="stylesheet" href="/page-transitions.css"><link rel="stylesheet" href="/desktop-shell.css"><link rel="stylesheet" href="/personal-polish.css"></head>',
-        )
-        .replace(
-          '</body>',
-          '<script src="/site-search.js" defer></script><script src="/mobile-shell.js" defer></script><script src="/page-transitions.js" defer></script><script src="/desktop-shell.js" defer></script></body>',
-        );
+      // The same shared shell the production server sends (site layers included), so guide
+      // geometry and responsive QA match the site.
+      let page = preparePageShell(html);
       if (additionalTransform) page = additionalTransform(page, route);
       if (route !== '/aichat') return page;
       return page

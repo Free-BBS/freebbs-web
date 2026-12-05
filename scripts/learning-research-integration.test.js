@@ -153,7 +153,7 @@ test('all three integrated screens use current assets, controls and honest synth
     assert.equal(page.status, 200);
     assert.match(page.data, new RegExp(marker));
     assert.match(page.data, /统计与研究题均为假设演示数据/);
-    assert.match(page.data, /learning-research.js\?v=20261011-research-2/);
+    assert.match(page.data, /learning-research.js"/);
   }
   for (const asset of [
     'learning-companion-memory.js',

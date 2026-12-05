@@ -4,6 +4,7 @@ const path = require('node:path');
 const test = require('node:test');
 
 const { extractStandaloneHtml, serializeTool } = require('./frontend-tools');
+const { servedPage } = require('../scripts/helpers/served-page');
 
 test('frontend tool HTML accepts complete standalone documents and removes markdown fences', () => {
   const html = '<!doctype html><html><head><title>计数器</title></head><body></body></html>';
@@ -38,7 +39,7 @@ test('frontend tools expose edit metadata only to the owner or an administrator'
 
 test('tool workshop ships the public square, AI studio, sandboxed previews and discussion sharing', () => {
   const publicDir = path.join(__dirname, '..', 'public');
-  const page = fs.readFileSync(path.join(publicDir, 'tool-workshop.html'), 'utf8');
+  const page = servedPage(path.join(publicDir, 'tool-workshop.html'));
   const controller = fs.readFileSync(path.join(publicDir, 'tool-workshop.js'), 'utf8');
   const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   assert.match(server, /\['\/tool-workshop', '\/tool-workshop\.html'\]/);

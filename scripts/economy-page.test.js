@@ -5,6 +5,7 @@ const vm = require('node:vm');
 const test = require('node:test');
 const crypto = require('node:crypto');
 const { fragmentOffer } = require('../backend/economy-shop');
+const { servedPage } = require('./helpers/served-page');
 
 const publicDir = path.join(__dirname, '..', 'public');
 const source = fs.readFileSync(path.join(publicDir, 'app.js'), 'utf8');
@@ -364,7 +365,7 @@ test('scoped CSS removes ratio stretch, bounds dialogs and follows theme variabl
   assert.match(css, /white-space: pre-line/);
   assert.match(css, /var\(--ui-accent\)/);
   for (const file of ['electromagnetic.html', 'inventory.html']) {
-    const html = fs.readFileSync(path.join(publicDir, file), 'utf8');
+    const html = servedPage(file);
     assert.ok(html.indexOf('/economy.css') > html.indexOf('/ui-polish.css'));
     assert.ok(html.indexOf('/economy.css') > html.indexOf('/layout-fixes.css'));
     for (const sharedAsset of [

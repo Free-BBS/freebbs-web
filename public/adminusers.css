@@ -61,6 +61,20 @@ body.adminusers-page .admin-header-actions {
   gap: 9px;
 }
 
+/* Narrow screens: header and actions wrap; actions take a full row, aligned to the start.
+   (Moved from layout-fixes.css, where it only worked because that file loaded later.) */
+@media (max-width: 900px) {
+  body.adminusers-page .admin-page-header,
+  body.adminusers-page .admin-header-actions {
+    flex-wrap: wrap;
+  }
+
+  body.adminusers-page .admin-header-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}
+
 body.adminusers-page .admin-add-button,
 body.adminusers-page .admin-export-button {
   min-width: 132px;

@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const { createController } = require('../public/knowledge-history');
+const { servedPage } = require('./helpers/served-page');
 
 function element() {
   const listeners = new Map();
@@ -203,11 +204,11 @@ test('a background document render does not show history over another selected t
 
 test('history is a purple reading shell, never part of the editable Markdown body', () => {
   const publicDir = path.join(__dirname, '../public');
-  const html = fs.readFileSync(path.join(publicDir, 'knowledge.html'), 'utf8');
+  const html = servedPage(path.join(publicDir, 'knowledge.html'));
   const css = fs.readFileSync(path.join(publicDir, 'course.css'), 'utf8');
   const editorCss = fs.readFileSync(path.join(publicDir, 'knowledge-editor.css'), 'utf8');
   assert.match(html, /aria-controls="knowledge-history-content"/);
-  assert.match(html, /src="\/knowledge-history.js\?v=20261010-annotation-3"/);
+  assert.match(html, /src="\/knowledge-history.js"/);
   assert.ok(html.indexOf('id="knowledge-reading"') < html.indexOf('id="knowledge-history"'));
   assert.ok(html.indexOf('id="knowledge-history"') < html.indexOf('id="knowledge-body"'));
   assert.ok(html.indexOf('id="knowledge-title"') < html.indexOf('id="knowledge-history"'));

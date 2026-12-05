@@ -8,6 +8,7 @@ const { createProfileExtras, beijingDay } = require('../backend/profile-extras')
 const { FISHBONE_MASTER, CIRCUIT_MASTER } = require('../backend/economy-achievements');
 const { effectiveFortune, checkinReward } = require('../backend/economy-policy');
 const ranchDesignData = require('../public/ranch-design-data');
+const { expandShellMarkers } = require('../page-shell');
 
 const root = path.resolve(__dirname, '..', 'public');
 const TOKEN = 'economy-preview-only-not-a-real-session';
@@ -526,8 +527,7 @@ function createEconomyPreview({
       let content = await fs.promises.readFile(file);
       if (path.extname(file) === '.html') {
         if (!previewPages[route]) return send(404, { message: '此页面不在本轮预览范围内' });
-        content = content
-          .toString()
+        content = expandShellMarkers(content.toString())
           .replace(/<link\b[^>]*href=["']https?:\/\/[^>]*>/gi, '')
           .replace(
             '</head>',

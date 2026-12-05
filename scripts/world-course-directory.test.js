@@ -3,10 +3,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const { servedPage } = require('./helpers/served-page');
 
 const root = path.resolve(__dirname, '..');
 const script = fs.readFileSync(path.join(root, 'public/world.js'), 'utf8').replace(/\r\n/g, '\n');
-const html = fs.readFileSync(path.join(root, 'public/world.html'), 'utf8');
+const html = servedPage(path.join(root, 'public/world.html'));
 const css = fs.readFileSync(path.join(root, 'public/world-course-directory.css'), 'utf8');
 const worldsLiteral = script
   .slice(
@@ -104,8 +105,8 @@ test('directory is a discoverable keyboard-native route while all existing orbit
   );
   assert.match(html, />直接选课程</);
   assert.match(html, /id="world-course-directory-list"/);
-  assert.match(html, /world-course-directory\.css\?v=20261016-direct-courses-1/);
-  assert.match(html, /world\.js\?v=20261016-direct-courses-1/);
+  assert.match(html, /world-course-directory\.css"/);
+  assert.match(html, /world\.js"/);
   assert.match(script, /updateOrbitState\(\);\s*renderWorldCourseDirectory\(\);\s*$/);
   assert.match(css, /:focus-visible/);
   assert.match(css, /min-height:\s*44px/);

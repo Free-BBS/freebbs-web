@@ -2,9 +2,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const { servedPage } = require('./helpers/served-page');
 
 const root = path.join(__dirname, '..');
-const html = fs.readFileSync(path.join(root, 'public', 'workbench.html'), 'utf8');
+const html = servedPage(path.join(root, 'public', 'workbench.html'));
 const app = fs.readFileSync(path.join(root, 'public', 'app.js'), 'utf8');
 const controller = fs.readFileSync(path.join(root, 'public', 'workbench.js'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'public', 'workbench.css'), 'utf8');
@@ -84,7 +85,7 @@ test('workbench provides authenticated CRUD controls and conflict confirmation',
   assert.match(html, /id="workbench-important-dialog"/);
   assert.match(html, /id="workbench-add-schedule"/);
   assert.match(html, /id="workbench-schedule-dialog"/);
-  assert.match(html, /src="\/workbench\.js\?v=20261008-homework-sync-1"/);
+  assert.match(html, /src="\/workbench\.js"/);
   assert.match(controller, /\/workbench\/important-items/);
   assert.match(controller, /\/workbench\/schedule-items\/conflicts/);
   assert.match(controller, /\/confirm/);
@@ -187,7 +188,7 @@ test('workbench separates plan and notifications while reusing the live publicat
 });
 
 test('display-hour preferences are uid-scoped, change only layout and keep complete list access', () => {
-  assert.match(html, /workbench-hours\.js\?v=/);
+  assert.match(html, /workbench-hours\.js"/);
   assert.match(html, /id="workbench-hours-start"/);
   assert.match(html, /id="workbench-hours-end"/);
   assert.match(html, /id="workbench-hours-status"/);

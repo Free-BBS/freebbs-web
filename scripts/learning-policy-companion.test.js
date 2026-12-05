@@ -16,11 +16,12 @@ const {
 const { getAssessmentDocumentVersion } = require('../backend/learning-assessment');
 const { promptHintFromPreference } = require('../public/learning-start');
 const { createSimulatedLearningChat } = require('./preview-learning-workspace');
+const { servedPage } = require('./helpers/served-page');
 
 const root = path.join(__dirname, '..');
 const knowledge = fs.readFileSync(path.join(root, 'public/knowledge.js'), 'utf8');
 const server = fs.readFileSync(path.join(root, 'backend/server.js'), 'utf8');
-const html = fs.readFileSync(path.join(root, 'public/knowledge.html'), 'utf8');
+const html = servedPage(path.join(root, 'public/knowledge.html'));
 const canonicalNode = {
   course_id: 1,
   node_id: 'SS-02-01',
@@ -196,9 +197,9 @@ function ragPrompt(context) {
   return sandbox.buildKnowledgeRagPrompt('请帮助我理解。', context);
 }
 
-test('policy script loads before the controller with a new explicit cache version', () => {
-  const moduleIndex = html.indexOf('/learning-policy.js?v=20261017-needs-flow-1');
-  const controllerIndex = html.indexOf('/knowledge.js?v=20261017-needs-flow-1');
+test('policy script loads before the controller', () => {
+  const moduleIndex = html.indexOf('/learning-policy.js"');
+  const controllerIndex = html.indexOf('/knowledge.js"');
   assert.ok(moduleIndex > 0 && controllerIndex > moduleIndex);
 });
 

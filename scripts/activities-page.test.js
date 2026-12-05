@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const test = require('node:test');
 const requestRuntime = require('../public/request-runtime');
+const { servedPage } = require('./helpers/served-page');
 
 const common = fs.readFileSync('public/surveys-common.js', 'utf8');
 
@@ -40,7 +41,7 @@ test('activities are visible in shared navigation and both pages reuse the site 
   const app = fs.readFileSync('public/app.js', 'utf8');
   assert.match(app, /\{ href: '\/surveys', icon: 'calendar', label: '活动报名（试用）' \}/);
   for (const file of ['public/surveys.html', 'public/system-settings-surveys.html']) {
-    const html = fs.readFileSync(file, 'utf8');
+    const html = servedPage(file);
     assert.match(html, /class="nav-actions"/);
     assert.match(html, /class="mobile-nav"/);
     assert.match(html, /\/app.js/);
@@ -60,6 +61,6 @@ test('activity typography follows shared font roles and rem scale', () => {
   assert.match(css, /var\(--font-latin\)/);
   assert.match(css, /var\(--font-code\)/);
   for (const file of ['public/surveys.html', 'public/system-settings-surveys.html']) {
-    assert.match(fs.readFileSync(file, 'utf8'), /src="\/typography.js"/);
+    assert.match(servedPage(file), /src="\/typography.js"/);
   }
 });

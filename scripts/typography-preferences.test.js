@@ -3,12 +3,15 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const { servedPage } = require('./helpers/served-page');
 
 const publicDir = path.join(__dirname, '..', 'public');
 const storageKey = 'free_bbs_typography_preferences';
 const defaults = { fontPreset: 'transistor-lab', typeScale: 'comfortable' };
 
+// Pages are read as served (with the shared shell); other files as they are on disk.
 function readPublic(file) {
+  if (file.endsWith('.html') && file !== 'development.html') return servedPage(file);
   return fs.readFileSync(path.join(publicDir, file), 'utf8');
 }
 

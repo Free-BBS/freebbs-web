@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const { normalizeAvatar } = require('../backend/avatar-upload');
+const { expandShellMarkers } = require('../page-shell');
 
 const HOST = '127.0.0.1';
 const PORT = 3106;
@@ -172,7 +173,7 @@ function installPreviewPanel() {
 }
 
 function prepareHtml(source) {
-  return source
+  return expandShellMarkers(source)
     .replace(/<link\b[^>]*href=["']https?:\/\/[^>]*>/gi, '')
     .replace('</head>', `<script>(${bootstrapPreview.toString()})();</script></head>`)
     .replace('</body>', '<script src="/__qa/panel.js"></script></body>');

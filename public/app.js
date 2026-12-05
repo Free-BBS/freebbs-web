@@ -5069,7 +5069,7 @@ function enhanceToolReferences(root) {
   if (!toolReferenceLoader) {
     toolReferenceLoader = new Promise((resolve, reject) => {
       const script = document.createElement('script');
-      script.src = '/tool-embeds.js?v=20260930-viewport-1';
+      script.src = '/tool-embeds.js';
       script.async = true;
       script.onload = resolve;
       script.onerror = () => {
@@ -12089,8 +12089,7 @@ async function loadMaxGuide() {
   loadMaxGuide.modules ||= new Map();
   const modules = loadMaxGuide.modules;
   const loadScript = (source) => {
-    const versionedSource = `${source}?v=${source === '/max-guide-stations.js' ? '20261016-route-2' : '20261008-1'}`;
-    if (modules.has(versionedSource)) return modules.get(versionedSource);
+    if (modules.has(source)) return modules.get(source);
     const pending = new Promise((resolve, reject) => {
       const script = document.createElement('script');
       let settled = false;
@@ -12102,19 +12101,19 @@ async function loadMaxGuide() {
         script.onerror = null;
         if (error) {
           script.remove();
-          modules.delete(versionedSource);
+          modules.delete(source);
           reject(error);
         } else resolve();
       };
       const timer = setTimeout(() => {
         finish(new Error('Guide module loading timed out'));
       }, 10000);
-      script.src = versionedSource;
+      script.src = source;
       script.onload = () => finish();
       script.onerror = () => finish(new Error('Guide module unavailable'));
       document.head.append(script);
     });
-    modules.set(versionedSource, pending);
+    modules.set(source, pending);
     return pending;
   };
   const pending = (async () => {

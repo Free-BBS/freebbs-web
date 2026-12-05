@@ -1,67 +1,15 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-shell="app">
   <head>
-    <meta charset="UTF-8" />
-    <script src="/typography-preferences.js"></script>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- shell:head -->
     <title>实验室 | FREE BBS</title>
-    <link rel="icon" type="image/png" href="/assets/favicon-v2-64.png" />
-    <link rel="stylesheet" href="/styles.css" />
-    <link rel="stylesheet" href="/ui-polish.css" />
-    <link rel="stylesheet" href="/username-guard.css" />
-    <link rel="stylesheet" href="/notifications.css" />
-    <link rel="stylesheet" href="/layout-fixes.css" />
     <link rel="stylesheet" href="/site-info.css" />
     <link rel="stylesheet" href="/laboratory.css" />
-  <link rel="stylesheet" href="/ui-system.css" />
+    <!-- shell:head-end -->
   </head>
   <body class="laboratory-page">
     <div class="page-shell">
-      <header class="topbar">
-        <a class="brand" href="/" aria-label="FREE-BBS 首页"
-          ><span class="brand-mark">FREE<br />BBS</span></a
-        >
-        <nav class="nav-actions" aria-label="主导航">
-          <div class="user-panel" id="user-panel">
-            <div class="user-summary">
-              <button class="avatar" type="button" aria-label="用户头像">
-                <img
-                  class="avatar-image"
-                  id="avatar-image"
-                  src="/assets/avatar_placeholder.webp"
-                  alt="用户头像"
-                />
-              </button>
-              <div class="user-actions" id="user-actions">
-                <button
-                  class="user-icon-button hidden"
-                  id="user-settings-button"
-                  type="button"
-                  aria-label="设置"
-                >
-                  <img class="user-action-icon" src="/assets/icons/gear.svg" alt="" /><span
-                    >设置</span
-                  >
-                </button>
-                <button
-                  class="user-icon-button hidden"
-                  id="user-logout-button"
-                  type="button"
-                  aria-label="退出"
-                >
-                  <span>退出</span>
-                </button>
-              </div>
-              <div class="user-copy">
-                <button class="user-name" type="button" id="user-name">登录/注册</button>
-                <div class="user-role" id="user-role">学生</div>
-              </div>
-            </div>
-            <div class="user-status" id="user-status"></div>
-          </div>
-        </nav>
-      </header>
-      <nav class="mobile-nav" aria-label="手机底部导航"></nav>
+      <!-- shell:header -->
       <main class="main-content laboratory-main">
         <header class="laboratory-intro">
           <p class="laboratory-eyebrow" lang="en">A PLACE TO EXPERIMENT</p>
@@ -163,11 +111,6 @@
         </div>
       </footer>
     </div>
-    <script src="/typography.js"></script>
-    <script src="/username-guard.js"></script>
-    <script src="/request-runtime.js"></script>
-    <script src="/ui-state.js"></script>
-    <script src="/app.js"></script>
-    <script src="/notifications.js"></script>
+    <!-- shell:scripts -->
   </body>
 </html>

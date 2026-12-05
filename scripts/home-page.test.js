@@ -5,10 +5,11 @@ const http = require('node:http');
 const test = require('node:test');
 const { readRecentRoute, installHomeResume } = require('../public/home');
 const { createHomePreviewServer, patchScript } = require('./preview-home');
+const { servedPage } = require('./helpers/served-page');
 
 const root = path.resolve(__dirname, '..');
 const origin = 'http://127.0.0.1:3000';
-const html = fs.readFileSync(path.join(root, 'public/index.html'), 'utf8');
+const html = servedPage(path.join(root, 'public/index.html'));
 const source = fs.readFileSync(path.join(root, 'public/home.js'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'public/home.css'), 'utf8');
 const storage = (data) => ({ getItem: () => JSON.stringify(data) });
@@ -73,7 +74,7 @@ test('homepage links to independent about and staff pages without obsolete foldi
   assert.doesNotMatch(html, /id="(?:about-freebbs|freebbs-staff)"|home-course-shortcuts/);
   for (const route of ['about', 'staff']) {
     assert.ok(html.includes(`href="/${route}"`));
-    const page = fs.readFileSync(path.join(root, 'public', `${route}.html`), 'utf8');
+    const page = servedPage(path.join(root, 'public', `${route}.html`));
     if (route === 'about') {
       assert.match(page, /建设中 · 暂未开放/);
       assert.match(page, /development-construction-bbs-v2\.webp/);

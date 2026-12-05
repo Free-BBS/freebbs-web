@@ -1,8 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
 const { page, PAGE_SIZE } = require('../public/course-directory');
+const { servedPage } = require('./helpers/served-page');
 
 const nodes = Array.from({ length: 53 }, (_, index) => ({
   id: `SS-01-${String(index + 1).padStart(2, '0')}`,
@@ -45,9 +45,9 @@ test('empty and changing chapter results clamp invalid or stale pages', () => {
 });
 
 test('the directory model loads before the page consumer and stays independent of the editor', () => {
-  const html = fs.readFileSync(path.join(__dirname, '../public/course.html'), 'utf8');
-  assert.ok(html.indexOf('/course-directory.js?v=') > 0);
-  assert.ok(html.indexOf('/course-directory.js?v=') < html.indexOf('/course-map.js?v='));
-  const editor = fs.readFileSync(path.join(__dirname, '../public/course-map-editor.html'), 'utf8');
+  const html = servedPage(path.join(__dirname, '../public/course.html'));
+  assert.ok(html.indexOf('/course-directory.js"') > 0);
+  assert.ok(html.indexOf('/course-directory.js"') < html.indexOf('/course-map.js"'));
+  const editor = servedPage(path.join(__dirname, '../public/course-map-editor.html'));
   assert.doesNotMatch(editor, /course-directory\.js/);
 });

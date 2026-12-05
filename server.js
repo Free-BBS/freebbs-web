@@ -2,7 +2,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { sendStatic } = require('./static-response');
-const { preparePageShell } = require('./page-shell');
+const { expandShellMarkers, preparePageShell } = require('./page-shell');
 const { clientIpForBackend } = require('./proxy-client-ip');
 const { servePausedCodeLab } = require('./code-lab-availability');
 const { serveOrganizationShowcase } = require('./organization-showcase-static');
@@ -13,7 +13,9 @@ const port = process.env.PORT || 3000;
 const publicDir = path.join(__dirname, 'public');
 const vendorDir = path.join(__dirname, 'node_modules');
 const developmentDir = path.join(__dirname, 'development', 'apps', 'web', 'dist');
-const pageRoutes = new Map([
+// One table: each clean URL and the page file behind it. The first URL listed for a file is its
+// canonical address; requests for the raw /<file>.html are redirected there.
+const pages = [
   ['/about', '/about.html'],
   ['/staff', '/staff.html'],
   ['/laboratory', '/laboratory.html'],
@@ -58,50 +60,10 @@ const pageRoutes = new Map([
   ['/workbench', '/workbench.html'],
   ['/training', '/training.html'],
   ['/world', '/world.html'],
-]);
-const htmlRedirects = new Map([
-  ['/about.html', '/about'],
-  ['/staff.html', '/staff'],
-  ['/laboratory.html', '/laboratory'],
-  ['/code-lab.html', '/code-lab'],
-  ['/pbl.html', '/pbl'],
-  ['/creative-workshop.html', '/creative-workshop'],
-  ['/adminusers.html', '/adminusers'],
-  ['/aichat.html', '/aichat'],
-  ['/course.html', '/course'],
-  ['/course-map-editor.html', '/course-map-editor'],
-  ['/circuit.html', '/circuit'],
-  ['/circuit-embed.html', '/circuit-embed'],
-  ['/circuit-challenge.html', '/circuit-challenge'],
-  ['/discussion.html', '/discussion'],
-  ['/moderation.html', '/moderation'],
-  ['/privacy.html', '/privacy'],
-  ['/publish.html', '/publish'],
-  ['/electromagnetic.html', '/electromagnetic'],
-  ['/inventory.html', '/inventory'],
-  ['/guide.html', '/guide'],
-  ['/tool-workshop.html', '/tool-workshop'],
-  ['/index.html', '/'],
-  ['/knowledge.html', '/knowledge'],
-  ['/markdown-editor.html', '/markdown-editor'],
-  ['/login.html', '/login'],
-  ['/profile.html', '/profile'],
-  ['/ranch.html', '/ranch'],
-  ['/ranch-dye.html', '/ranch-dye'],
-  ['/ranch-gallery.html', '/ranch-gallery'],
-  ['/register.html', '/register'],
-  ['/remake.html', '/remake'],
-  ['/settings.html', '/settings'],
-  ['/system-settings-announcements.html', '/system-settings/announcements'],
-  ['/system-settings-rewards.html', '/system-settings/rewards'],
-  ['/system-settings-course-materials.html', '/system-settings/course-materials'],
-  ['/system-settings-model.html', '/system-settings/model'],
-  ['/system-settings-data-retention.html', '/system-settings/data-retention'],
-  ['/system-settings.html', '/system-settings'],
-  ['/workbench.html', '/workbench'],
-  ['/training.html', '/training'],
-  ['/world.html', '/world'],
-]);
+];
+const pageRoutes = new Map(pages);
+const htmlRedirects = new Map([['/index.html', '/']]);
+for (const [route, file] of pages) if (!htmlRedirects.has(file)) htmlRedirects.set(file, route);
 
 const mimeTypes = {
   '.css': 'text/css; charset=utf-8',
@@ -134,7 +96,8 @@ function sendNotFoundPage(response) {
     response.writeHead(404, {
       'Content-Type': 'text/html; charset=utf-8',
     });
-    response.end(data);
+    // The not-found page only takes the shared head; it has no site chrome of its own.
+    response.end(expandShellMarkers(data.toString()));
   });
 }
 
@@ -177,22 +140,8 @@ function sendFile(filePath, response, options = {}) {
       headers['Cache-Control'] = 'public, max-age=31536000, immutable';
     }
 
-    const searchablePage = ext === '.html' && !filePath.endsWith('circuit-embed.html');
-    sendStatic(
-      response,
-      searchablePage
-        ? preparePageShell(data.toString())
-            .replace(
-              '</head>',
-              '<link rel="stylesheet" href="/site-search.css"><link rel="stylesheet" href="/mobile-shell.css"><link rel="stylesheet" href="/desktop-elegant.css"><link rel="stylesheet" href="/page-transitions.css"><link rel="stylesheet" href="/desktop-shell.css"><link rel="stylesheet" href="/personal-polish.css"></head>',
-            )
-            .replace(
-              '</body>',
-              '<script src="/site-search.js" defer></script><script src="/mobile-shell.js" defer></script><script src="/page-transitions.js" defer></script><script src="/desktop-shell.js" defer></script></body>',
-            )
-        : data,
-      headers,
-    );
+    // Every page is assembled from the one shared shell definition in page-shell.js.
+    sendStatic(response, ext === '.html' ? preparePageShell(data.toString()) : data, headers);
   });
 }
 

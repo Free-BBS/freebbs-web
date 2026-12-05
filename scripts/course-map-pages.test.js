@@ -5,6 +5,7 @@ const net = require('node:net');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const { servedPage } = require('./helpers/served-page');
 
 const root = path.resolve(__dirname, '..');
 const staticServer = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
@@ -75,12 +76,12 @@ test('static server serves browser vendor assets on Windows-style paths', async 
 });
 
 test('course map pages load their dedicated controllers', () => {
-  const reader = fs.readFileSync(path.join(root, 'public', 'course.html'), 'utf8');
-  const editor = fs.readFileSync(path.join(root, 'public', 'course-map-editor.html'), 'utf8');
-  const markdownEditor = fs.readFileSync(path.join(root, 'public', 'markdown-editor.html'), 'utf8');
+  const reader = servedPage(path.join(root, 'public', 'course.html'));
+  const editor = servedPage(path.join(root, 'public', 'course-map-editor.html'));
+  const markdownEditor = servedPage(path.join(root, 'public', 'markdown-editor.html'));
 
   assert.match(reader, /data-course-map-page/);
-  assert.match(reader, /<script src="\/course-map\.js\?v=[A-Za-z0-9-]+"><\/script>/);
+  assert.match(reader, /<script src="\/course-map\.js"><\/script>/);
   assert.doesNotMatch(reader, /course-map-reader-hud/);
   assert.doesNotMatch(reader, /course-map-reader-title/);
   assert.doesNotMatch(reader, /course-map-reader-meta/);
@@ -117,7 +118,7 @@ test('course map controller supports holographic nodes, dragging, and persisted 
 });
 
 test('course map reader groups nodes by chapter and reveals only focused relations', () => {
-  const reader = fs.readFileSync(path.join(root, 'public', 'course.html'), 'utf8');
+  const reader = servedPage(path.join(root, 'public', 'course.html'));
   const controller = fs.readFileSync(path.join(root, 'public', 'course-map.js'), 'utf8');
   const styles = fs.readFileSync(path.join(root, 'public', 'course.css'), 'utf8');
   const backend = fs.readFileSync(path.join(root, 'backend', 'course-maps.js'), 'utf8');
@@ -426,10 +427,10 @@ test('production reader normal-point focus and unknown focus retain their bounde
 });
 
 test('knowledge page uses database-backed knowledge controller', () => {
-  const knowledge = fs.readFileSync(path.join(root, 'public', 'knowledge.html'), 'utf8');
+  const knowledge = servedPage(path.join(root, 'public', 'knowledge.html'));
   const controller = fs.readFileSync(path.join(root, 'public', 'knowledge.js'), 'utf8');
   const styles = fs.readFileSync(path.join(root, 'public', 'course.css'), 'utf8');
-  assert.match(knowledge, /<script src="\/knowledge\.js\?v=[A-Za-z0-9-]+"><\/script>/);
+  assert.match(knowledge, /<script src="\/knowledge\.js"><\/script>/);
   assert.doesNotMatch(knowledge, /id="knowledge-learn-button"/);
   assert.doesNotMatch(knowledge, /id="knowledge-review-button"/);
   assert.match(knowledge, /id="knowledge-tag-title"/);

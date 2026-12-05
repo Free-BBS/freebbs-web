@@ -2,9 +2,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const { servedPage } = require('./helpers/served-page');
 
 const root = path.resolve(__dirname, '..');
-const page = fs.readFileSync(path.join(root, 'public', 'adminusers.html'), 'utf8');
+const page = servedPage(path.join(root, 'public', 'adminusers.html'));
 const controller = fs.readFileSync(path.join(root, 'public', 'app.js'), 'utf8');
 const styles = fs.readFileSync(path.join(root, 'public', 'adminusers.css'), 'utf8');
 const backend = fs.readFileSync(path.join(root, 'backend', 'server.js'), 'utf8');

@@ -101,16 +101,6 @@ body:not(.auth-page-body) .user-summary {
     max-width: 100%;
   }
 
-  body.adminusers-page .admin-page-header,
-  body.adminusers-page .admin-header-actions {
-    flex-wrap: wrap;
-  }
-
-  body.adminusers-page .admin-header-actions {
-    width: 100%;
-    justify-content: flex-start;
-  }
-
   body.auth-page-body .auth-grid-row,
   body.auth-page-body .auth-field {
     min-width: 0;

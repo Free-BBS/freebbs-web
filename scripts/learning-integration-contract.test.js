@@ -17,63 +17,16 @@ const { normalizeAdminAccount } = require('../backend/teacher-accounts');
 const { stripQuizSource } = require('../public/learning-content');
 const { createAnchor, stableBlocks } = require('../public/knowledge-annotations');
 
-const root = path.resolve(__dirname, '..');
-const read = (name) => fs.readFileSync(path.join(root, name), 'utf8');
+const { servedPage } = require('./helpers/served-page');
 
-test('the human-learning release has coherent fresh cache keys on every changed page asset', () => {
-  const release = '20261010-human-1';
-  const authoringReleases = {
-    'knowledge-overview.js': '20261016-route-2',
-    'knowledge-overview.css': '20261014-world-ui-1',
-    'knowledge-workspace.css': '20261016-human-nav-3',
-    'knowledge.js': '20261017-needs-flow-1',
-    'learning-policy.js': '20261017-needs-flow-1',
-    'knowledge-workspace.js': '20261017-needs-flow-1',
-    'learning-workflow.js': '20261017-needs-flow-1',
-    'learning-workflow-panel.js': '20261017-needs-flow-1',
-    'learning-workflow-panel.css': '20261017-needs-flow-1',
-    'learning-analytics.js': '20261016-learning-4x4-1',
-    'learning-next-steps.js': '20261016-learning-4x4-1',
-    'learning-strategies.js': '20261017-needs-flow-1',
-    'learning-start.js': '20261016-learning-4x4-1',
-    'learning-start.css': '20261016-learning-4x4-1',
-    'learning-reader.js': '20261015-human-nav-1',
-    'learning-outline.js': '20261015-human-nav-1',
-    'learning-outline.css': '20261015-human-nav-1',
-    'course-reader.css': '20261014-world-ui-1',
-    'course-directory.js': '20261014-world-ui-1',
-    'learning-graph-layout.js': '20261015-graph-1',
-    'learning-content.js': '20261016-route-2',
-    'course-structure.js': '20261016-route-2',
-    'course-structure.css': '20261016-route-2',
-    'course-map.js': '20261016-route-2',
-    'learning-route.js': '20261016-route-2',
-    'course-learning-route.js': '20261016-route-2',
-    'course-learning-route.css': '20261016-route-2',
-    'learning-guide.js': '20261016-route-2',
-    'course-navigation.js': '20261016-route-2',
-    'course-catalog.js': '20261016-route-2',
-    'course-catalog.css': '20261016-route-2',
-    'course-upload.js': '20261012-authoring-1',
-  };
-  const humanAssets = new Set([
-    'human-learning-annotations.css',
-    'learning-strategies.js',
-    'learning-next-steps.js',
-    'learning-chat-drafts.js',
-    'knowledge.js',
-    'knowledge-annotations.js',
-    'knowledge-workspace.js',
-  ]);
-  const annotationAssets = new Set([
-    'knowledge-workspace.css',
-    'human-learning-annotations.css',
-    'knowledge-annotations.js',
-    'knowledge.js',
-    'knowledge-history.js',
-    'knowledge-workspace.js',
-    'learning-reader.js',
-  ]);
+const root = path.resolve(__dirname, '..');
+const read = (name) =>
+  /^public\/[^/]+\.html$/.test(name)
+    ? servedPage(name)
+    : fs.readFileSync(path.join(root, name), 'utf8');
+
+// Pages revalidate their assets (no-cache + ETag), so there are no cache keys to keep in step.
+test('the human-learning pages load every changed asset, and each exists locally', () => {
   const assets = {
     'public/knowledge.html': [
       'course-navigation.js',
@@ -141,22 +94,7 @@ test('the human-learning release has coherent fresh cache keys on every changed 
   for (const [file, names] of Object.entries(assets)) {
     const markup = read(file);
     for (const asset of names) {
-      const version =
-        authoringReleases[asset] ||
-        (asset === 'knowledge.js'
-          ? '20261011-research-2'
-          : asset === 'knowledge-workspace.js'
-            ? '20261011-research-1'
-            : asset === 'learning-analytics.js'
-              ? '20261011-records-4'
-              : ['learning-analytics.css', 'learning-guide.js'].includes(asset)
-                ? '20261011-records-2'
-                : humanAssets.has(asset)
-                  ? '20261011-human-2'
-                  : annotationAssets.has(asset)
-                    ? '20261010-annotation-3'
-                    : release);
-      assert.ok(markup.includes(`="/${asset}?v=${version}"`), `${file}: ${asset}`);
+      assert.ok(markup.includes(`="/${asset}"`), `${file}: ${asset}`);
       assert.ok(fs.existsSync(path.join(root, 'public', asset)), `${asset} exists locally`);
     }
   }
@@ -519,7 +457,7 @@ test('course and knowledge pages load shared structure and content helpers befor
     const html = read(
       name === '/course-structure.js' ? 'public/course.html' : 'public/knowledge.html',
     );
-    assert.ok(html.includes(`src="${name}?v=`), `${name} has a cache revision`);
+    assert.ok(html.includes(`src="${name}"`), `${name} is loaded`);
   }
 });
 

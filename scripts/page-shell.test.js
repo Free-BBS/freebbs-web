@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { preparePageShell, SITE_FOOTER } = require('../page-shell');
+const { preparePageShell, SITE_FOOTER, PROFILES } = require('../page-shell');
 
 const root = path.join(__dirname, '../public');
 
@@ -36,6 +36,21 @@ test('versioned request consumers receive the shared runtime once and in order',
   assert.equal(preparePageShell(result), result);
   assert.equal(result.split('src="/ui-state.js"').length - 1, 1);
   assert.ok(result.indexOf('src="/ui-state.js"') < result.indexOf('src="/app.js?v=calendar-1"'));
+});
+
+test("a page's base layer loads right after styles.css, under the shared polish layers", () => {
+  for (const filename of [
+    'course.html',
+    'circuit.html',
+    'knowledge.html',
+    'markdown-editor.html',
+  ]) {
+    const result = preparePageShell(fs.readFileSync(path.join(root, filename), 'utf8'));
+    const at = (href) => result.indexOf(`href="${href}"`);
+    assert.ok(at('/styles.css') >= 0 && at('/styles.css') < at('/course.css'), filename);
+    assert.ok(at('/course.css') < at('/ui-polish.css'), `${filename}: course.css under ui-polish`);
+    assert.equal(result.split('href="/course.css"').length - 1, 1, `${filename}: course.css once`);
+  }
 });
 
 test('generated appearance entries load the shared preference data before the early theme', () => {
@@ -82,38 +97,55 @@ for (const filename of fs
       assert.ok(result.includes(label));
     const actionFooters = (source.match(/<footer\b(?![^>]*\bsite-footer)/g) || []).length;
     assert.equal((result.match(/<footer\b(?![^>]*\bsite-footer)/g) || []).length, actionFooters);
-    if (source.includes('src="/typography.js"')) {
-      assert.equal(source.split('src="/typography-preferences.js"').length - 1, 1);
-      assert.ok(
-        source.indexOf('src="/typography-preferences.js"') < source.indexOf('src="/typography.js"'),
-      );
-      assert.equal(result.split('src="/typography.js"').length - 1, 1);
-      assert.equal(result.split('src="/typography-preferences.js"').length - 1, 1);
-      assert.ok(
-        result.indexOf('src="/typography-preferences.js"') < result.indexOf('src="/typography.js"'),
-      );
+    assert.doesNotMatch(result, /<!-- shell:/, 'every shell marker is expanded');
+    const once = (needle) => assert.equal(result.split(needle).length - 1, 1, `${needle} once`);
+    const before = (a, b) => assert.ok(result.indexOf(a) < result.indexOf(b), `${a} before ${b}`);
+    if (result.includes('src="/typography.js"')) {
+      once('src="/typography.js"');
+      once('src="/typography-preferences.js"');
+      before('src="/typography-preferences.js"', 'src="/typography.js"');
       assert.match(result, /<body[^>]*>\s*<script src="\/typography.js"><\/script>/);
     }
-    if (/src="\/app\.js(?:\?[^"']*)?"/.test(source)) {
-      assert.equal(source.split('src="/ui-state.js"').length - 1, 1);
-      assert.equal(result.split('src="/ui-state.js"').length - 1, 1);
-      assert.ok(source.indexOf('src="/ui-state.js"') < source.indexOf('src="/app.js'));
-      assert.ok(result.indexOf('src="/ui-state.js"') < result.indexOf('src="/app.js'));
-    }
-    if (/src="\/(app|notifications)\.js(?:\?[^"']*)?"/.test(source)) {
-      // Raw/static previews must work before the server shell transform runs.
-      const rawRuntime = source.indexOf('src="/request-runtime.js"');
-      assert.equal(source.split('src="/request-runtime.js"').length - 1, 1);
-      assert.ok(source.indexOf('src="/typography.js"') < rawRuntime);
-      const runtime = result.indexOf('src="/request-runtime.js"');
-      assert.equal(result.split('src="/request-runtime.js"').length - 1, 1);
-      for (const consumer of ['/app.js', '/notifications.js']) {
-        const script = result.indexOf(`src="${consumer}`);
-        if (script >= 0) assert.ok(runtime < script);
-        const rawScript = source.indexOf(`src="${consumer}`);
-        if (rawScript >= 0) assert.ok(rawRuntime < rawScript);
-      }
+    if (result.includes('src="/app.js"')) {
+      // The shared runtime loads once, in order, before the app and its consumers.
+      for (const src of ['/username-guard.js', '/request-runtime.js', '/ui-state.js', '/app.js'])
+        once(`src="${src}"`);
+      before('src="/typography.js"', 'src="/request-runtime.js"');
+      before('src="/request-runtime.js"', 'src="/ui-state.js"');
+      before('src="/ui-state.js"', 'src="/app.js"');
+      if (result.includes('src="/notifications.js"'))
+        before('src="/app.js"', 'src="/notifications.js"');
+      // The header skeleton the app fills in.
+      const header = result.match(/<header class="topbar[\s\S]*?<\/header>/)[0];
+      for (const id of ['user-panel', 'user-name', 'user-status'])
+        assert.equal(header.split(`id="${id}"`).length - 1, 1, `header has #${id}`);
     }
     assert.ok(preparePageShell(result) === result, 'shared transform is idempotent');
+  });
+}
+
+// What page-shell.js provides is written there once, not copied into pages.
+for (const filename of fs
+  .readdirSync(root)
+  .filter(
+    (name) => name.endsWith('.html') && !['circuit-embed.html', 'development.html'].includes(name),
+  )) {
+  test(`${filename} declares a shell profile and keeps no copy of the shared parts`, () => {
+    const source = fs.readFileSync(path.join(root, filename), 'utf8');
+    const profile = (source.match(/<html\b[^>]*\bdata-shell="([\w-]+)"/) || [])[1];
+    assert.ok(PROFILES[profile], `data-shell="${profile}" is a known profile`);
+    const shared = [
+      ...PROFILES[profile].styles.map((href) => `href="${href}"`),
+      ...PROFILES[profile].scripts.concat(PROFILES[profile].app).map((src) => `src="${src}"`),
+      'href="/ui-system.css"',
+    ];
+    for (const needle of shared)
+      assert.ok(!source.includes(needle), `${needle} comes from the shell`);
+    assert.doesNotMatch(
+      source,
+      /class="nav-link\b|class="searchbar"/,
+      'navigation comes from app.js',
+    );
+    assert.doesNotMatch(source, /(?:href|src)="\/[^"?]+\?v=/, 'assets revalidate; no ?v= versions');
   });
 }

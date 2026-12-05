@@ -2,6 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { listenAllowedLoopback } = require('./fixtures/allowed-loopback');
+const { expandShellMarkers } = require('../page-shell');
 const { getAssessmentDocumentVersion } = require('../backend/learning-assessment');
 
 function alignPublicSnapshotVersion(res) {
@@ -67,7 +68,11 @@ function withLearningPolicyPage(preview) {
         'Content-Security-Policy':
           "default-src 'self'; connect-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'",
       });
-      res.end(fs.readFileSync(path.resolve(__dirname, '../public/learning-policy-lab.html')));
+      res.end(
+        expandShellMarkers(
+          fs.readFileSync(path.resolve(__dirname, '../public/learning-policy-lab.html'), 'utf8'),
+        ),
+      );
       return;
     }
     original.forEach((listener) => listener.call(preview.server, req, res));

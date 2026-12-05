@@ -209,7 +209,7 @@ test('private, mismatched, oversized and failed tool responses never create an i
 test('discussion Markdown and workshop previews use the shared embed integration', () => {
   const app = fs.readFileSync(path.join(__dirname, '../public/app.js'), 'utf8');
   assert.match(app, /enhanceToolReferences\(root\);/);
-  assert.match(app, /script.src = '\/tool-embeds\.js\?v=20260930-viewport-1'/);
+  assert.match(app, /script.src = '\/tool-embeds\.js'/);
   assert.match(app, /FreeBbsToolEmbeds.enhance\(root, \{ apiBase: API_BASE_URL \}\)/);
   const workshop = fs.readFileSync(path.join(__dirname, '../public/tool-workshop.js'), 'utf8');
   assert.match(workshop, /const \{ sandboxDocument \} = window.FreeBbsToolEmbeds/);

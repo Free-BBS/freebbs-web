@@ -40,11 +40,7 @@ test('independent guide dependencies download in parallel before loading the con
   const complete = context.loadMaxGuide();
   assert.deepEqual(
     scripts.map((item) => item.src),
-    [
-      '/max-guide-releases.js?v=20261008-1',
-      '/max-guide-stations.js?v=20261016-route-2',
-      '/max-guide-geometry.js?v=20261008-1',
-    ],
+    ['/max-guide-releases.js', '/max-guide-stations.js', '/max-guide-geometry.js'],
   );
   scripts[2].onload();
   scripts[0].onload();
@@ -54,7 +50,7 @@ test('independent guide dependencies download in parallel before loading the con
   await new Promise((resolve) => {
     setImmediate(resolve);
   });
-  assert.equal(scripts[3].src, '/max-guide.js?v=20261008-1');
+  assert.equal(scripts[3].src, '/max-guide.js');
   scripts[3].onload();
   await complete;
   assert.equal(timers.size, 0);

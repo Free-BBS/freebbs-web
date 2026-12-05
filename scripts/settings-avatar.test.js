@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const { servedPage } = require('./helpers/served-page');
 const {
   createController,
   validateAvatarFile,
@@ -261,7 +262,7 @@ test('settings integration preserves unsaved profile fields and never persists a
 });
 
 test('production settings loads controller before app and exposes local live feedback', () => {
-  const html = fs.readFileSync(path.join(__dirname, '../public/settings.html'), 'utf8');
+  const html = servedPage(path.join(__dirname, '../public/settings.html'));
   assert.ok(html.indexOf('/settings-avatar.js') < html.indexOf('/app.js'));
   for (const sharedAsset of [
     'username-guard.js',

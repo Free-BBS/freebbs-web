@@ -5,8 +5,12 @@ const test = require('node:test');
 const vm = require('node:vm');
 const { createPersonalPreview } = require('./preview-personal');
 const { TOKEN } = require('./preview-economy');
+const { servedPage } = require('./helpers/served-page');
 
-const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+const read = (file) =>
+  /^public\/[^/]+\.html$/.test(file) && file !== 'public/development.html'
+    ? servedPage(file)
+    : fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 
 test('runtime labels reflect the current server contract, not syntax-highlighting support', () => {
   const source = read('backend/server.js');
