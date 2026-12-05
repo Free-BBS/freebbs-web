@@ -1,4 +1,4 @@
-const { readAppSource } = require('./helpers/app-source');
+const { readAppSource, appFunction, featureWindowListener } = require('./helpers/app-source');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -7,14 +7,11 @@ const vm = require('node:vm');
 
 const source = readAppSource();
 const html = fs.readFileSync(path.join(__dirname, '../public/pages/discussion.html'), 'utf8');
-const css = fs.readFileSync(path.join(__dirname, '../public/features/discussion/discussion.css'), 'utf8');
+const css = fs.readFileSync(
+  path.join(__dirname, '../public/features/discussion/discussion.css'),
+  'utf8',
+);
 
-function extract(start, end) {
-  const from = source.indexOf(start);
-  const to = source.indexOf(end, from + start.length);
-  assert.ok(from > 0 && to > from, start);
-  return source.slice(from, to);
-}
 function deferred() {
   let resolve;
   let reject;
@@ -77,15 +74,25 @@ function harness() {
     },
     URLSearchParams,
     userState: { uid: 'USER1', isLoggedIn: true },
-    window: { confirm: () => true, alert() {} },
+    window: Object.assign(new EventTarget(), { confirm: () => true, alert() {} }),
+    STORAGE_KEY: 'fixture-token',
+    isDiscussionPage: () => true,
+    moderationEntryToken: null,
+    moderationSubmissionIntents: new Map(),
+    document: { getElementById: () => null, querySelectorAll: () => [] },
     openModal() {},
     showDiscussionLoginDialog() {},
   };
   const snippets = [
-    extract('function applyDiscussionPostsPayload(', 'function restoreDiscussionBoardPosts('),
-    extract('async function loadDiscussionComments(', 'function pollDiscussionCommentsForMax('),
-    extract('async function loadDiscussionDetail(', 'async function initializeDiscussionPage('),
-    extract('function resetDiscussionData(', 'async function loadPublicProfile('),
+    featureWindowListener('discussion', 'storage'),
+    appFunction('applyDiscussionPostsPayload'),
+    appFunction('loadDiscussionComments'),
+    appFunction('loadDiscussionDetail'),
+    appFunction('renderDiscussionPostsState'),
+    appFunction('loadDiscussionPosts'),
+    appFunction('resetDiscussionData'),
+    appFunction('changeDiscussionScope'),
+    appFunction('toggleDiscussionVisibility'),
   ].join('\n');
   vm.runInNewContext(snippets, context);
   return { state, context, requests, rendered, listAttributes };
@@ -201,7 +208,10 @@ test('my-posts pagination appends without duplicates and retains server cursor',
 
 test('stale session after another tab changes login cannot fetch private content again', async () => {
   const h = harness();
-  h.state.sessionStale = true;
+  const storageEvent = new Event('storage');
+  storageEvent.key = h.context.STORAGE_KEY;
+  h.context.window.dispatchEvent(storageEvent);
+  assert.equal(h.state.sessionStale, true);
   await h.context.loadDiscussionPosts();
   await h.context.loadDiscussionDetail('P1');
   await h.context.loadDiscussionComments('P1');

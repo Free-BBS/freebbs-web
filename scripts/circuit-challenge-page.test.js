@@ -60,7 +60,7 @@ test('circuit challenge page exposes player, leaderboard, and administrator surf
   );
   for (const module of ['features/circuit/circuit-layout.js', 'features/circuit/circuit-history.js', 'features/circuit/circuit-shortcuts.js'])
     assert.match(html, new RegExp(`src="/${module.replace('.', '\\.')}`));
-  assert.match(server, /\['\/circuit-challenge', '\/circuit-challenge\.html'\]/);
+  assert.match(server, /\['\/circuit-challenge', '\/pages\/circuit-challenge\.html'\]/);
 });
 
 // The header skeleton comes from the shared shell; app.js fills in the navigation links.

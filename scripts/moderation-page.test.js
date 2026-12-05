@@ -1,4 +1,4 @@
-const { readAppSource } = require('./helpers/app-source');
+const { appFunction } = require('./helpers/app-source');
 /* eslint-disable max-classes-per-file, class-methods-use-this -- Minimal DOM and browser doubles. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -625,14 +625,6 @@ test('API client rejects images containing active document formats', async () =>
   await assert.rejects(client.request('/moderation/attachments/id', {}, true), /图片格式/);
 });
 
-const appSource = readAppSource();
-function extract(start, end) {
-  const from = appSource.indexOf(start);
-  const to = appSource.indexOf(end, from + start.length);
-  assert.ok(from > 0 && to > from, start);
-  return appSource.slice(from, to);
-}
-
 function entryHarness(session, customApi) {
   const host = new Element('nav');
   host.hidden = true;
@@ -659,7 +651,7 @@ function entryHarness(session, customApi) {
     },
   };
   vm.runInNewContext(
-    extract('async function syncModerationEntry(', 'function moderationAttachmentId('),
+    appFunction('syncModerationEntry'),
     context,
   );
   return { host, user, sync: context.syncModerationEntry };
@@ -791,13 +783,14 @@ function submissionHarness() {
   };
   vm.runInNewContext(
     [
-      extract('function moderationSubmissionRequestId(', 'async function syncModerationEntry('),
-      extract(
-        'async function handleDiscussionCommentSubmit(',
-        'async function handleDiscussionCreateToggle(',
-      ),
-      extract('async function handleDiscussionComposeSubmit(', 'function insertTextAtTextarea('),
-    ].join('\n'),
+      'moderationSubmissionRequestId',
+      'completeModerationSubmission',
+      'showModerationSubmitted',
+      'showModerationSubmissionResult',
+      'observeModerationSubmission',
+      'handleDiscussionCommentSubmit',
+      'handleDiscussionComposeSubmit',
+    ].map(appFunction).join('\n'),
     context,
   );
   return {
@@ -1113,7 +1106,7 @@ function imageHarness() {
     },
   };
   vm.runInNewContext(
-    extract('function moderationAttachmentId(', 'function renderDiscussionUploadPreviews('),
+    ['moderationAttachmentId', 'loadModerationImagePreview', 'clearModerationImagePreviews', 'hydrateModerationImages'].map(appFunction).join('\n'),
     context,
   );
   function image(url) {

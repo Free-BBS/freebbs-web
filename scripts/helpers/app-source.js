@@ -24,8 +24,8 @@ function appFunction(name) {
   const content = readAppSource();
   if (!declarations) {
     declarations = new Map(
-      parse(content, { ecmaVersion: 'latest' }).body
-        .filter((node) => node.type === 'FunctionDeclaration')
+      parse(content, { ecmaVersion: 'latest' })
+        .body.filter((node) => node.type === 'FunctionDeclaration')
         .map((node) => [node.id.name, node]),
     );
   }
@@ -34,4 +34,26 @@ function appFunction(name) {
   return content.slice(node.start, node.end);
 }
 
-module.exports = { readAppSource, appFunction };
+const featureListeners = new Map();
+function featureWindowListener(feature, event) {
+  if (!featureListeners.has(feature)) {
+    const content = fs.readFileSync(path.join(publicRoot, APP_FEATURE_SCRIPTS[feature]), 'utf8');
+    const listeners = new Map();
+    for (const node of parse(content, { ecmaVersion: 'latest' }).body) {
+      const call = node.expression;
+      if (
+        call?.callee?.object?.name !== 'window' ||
+        call.callee.property?.name !== 'addEventListener'
+      )
+        continue;
+      const name = call.arguments[0].value;
+      listeners.set(name, [...(listeners.get(name) || []), content.slice(node.start, node.end)]);
+    }
+    featureListeners.set(feature, listeners);
+  }
+  const statements = featureListeners.get(feature).get(event);
+  if (!statements) throw new Error(`Missing ${feature} window listener for ${event}`);
+  return statements.join('\n');
+}
+
+module.exports = { readAppSource, appFunction, featureWindowListener };

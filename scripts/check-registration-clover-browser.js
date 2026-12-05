@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { servedPage } = require('./helpers/served-page');
 const express = require('express');
 // eslint-disable-next-line import/no-dynamic-require
 const puppeteer = require(process.env.PUPPETEER_MODULE || 'puppeteer');
@@ -27,8 +28,7 @@ async function main() {
     res
       .type('html')
       .send(
-        fs
-          .readFileSync(path.join(__dirname, '../public', `${req.path.slice(1)}.html`), 'utf8')
+        servedPage(`${req.path.slice(1)}.html`)
           .replace(/<link\b[^>]*href=["']https?:\/\/[^>]*>/gi, ''),
       );
   });

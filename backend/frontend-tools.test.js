@@ -42,7 +42,7 @@ test('tool workshop ships the public square, AI studio, sandboxed previews and d
   const page = servedPage(path.join(publicDir, 'pages/tool-workshop.html'));
   const controller = fs.readFileSync(path.join(publicDir, 'features/tools/tool-workshop.js'), 'utf8');
   const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
-  assert.match(server, /\['\/tool-workshop', '\/tool-workshop\.html'\]/);
+  assert.match(server, /\['\/tool-workshop', '\/pages\/tool-workshop\.html'\]/);
   assert.match(page, /id="tool-gallery"/);
   assert.match(page, /id="tool-prompt"/);
   assert.match(page, /id="tool-html"/);

@@ -496,7 +496,6 @@
     margin: 0 !important;
   }
   body.discussion-page .discussion-layout:not(.is-detail-view) {
-    grid-template-columns: minmax(0, 1fr) 180px !important;
     gap: 28px !important;
   }
   body.discussion-page .discussion-scope {
@@ -595,10 +594,7 @@
   }
   body.discussion-page .main-content .discussion-board-chip {
     min-height: 36px !important;
-    padding: 6px 12px !important;
     font-size: 13px !important;
-    border: 0 !important;
-    border-radius: 7px !important;
   }
 }
 /* Header avatars use the equipped frame on every page, including narrow viewports. */

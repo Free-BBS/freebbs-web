@@ -310,10 +310,10 @@ function preparePageShell(input) {
   }
   // Request consumers share one runtime, after early appearance initialization.
   const requestConsumer =
-    /<script\b[^>]*src=["']\/shell\/(?:app|notifications)\.js(?:\?[^"']*)?["'][^>]*>\s*<\/script>/;
+    /<script\b[^>]*src=["']\/shell\/(?:app-core|notifications)\.js(?:\?[^"']*)?["'][^>]*>\s*<\/script>/;
   if (requestConsumer.test(html) && !html.includes('src="/shell/request-runtime.js"'))
     html = html.replace(requestConsumer, '<script src="/shell/request-runtime.js"></script>\n$&');
-  const stateConsumer = /<script\b[^>]*src=["']\/shell\/app\.js(?:\?[^"']*)?["'][^>]*>\s*<\/script>/;
+  const stateConsumer = /<script\b[^>]*src=["']\/shell\/app-core\.js(?:\?[^"']*)?["'][^>]*>\s*<\/script>/;
   if (stateConsumer.test(html) && !html.includes('src="/shell/ui-state.js"'))
     html = html.replace(stateConsumer, '<script src="/shell/ui-state.js"></script>\n$&');
   // Site-wide search, mobile/desktop chrome and page transitions follow every page's own resources.

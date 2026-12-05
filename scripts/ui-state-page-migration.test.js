@@ -1,18 +1,9 @@
-const { readAppSource } = require('./helpers/app-source');
+const { appFunction } = require('./helpers/app-source');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const vm = require('node:vm');
 const cheerio = require('cheerio');
 const uiState = require('../public/shell/ui-state');
-
-const source = readAppSource();
-
-function extract(start, end) {
-  const from = source.indexOf(start);
-  const to = source.indexOf(end, from + start.length);
-  assert.ok(from >= 0 && to > from, `Actual function is present: ${start}`);
-  return source.slice(from, to);
-}
 
 // A small DOM adapter over the existing HTML parser, not another UI implementation.
 // It lets the actual page renderers and shared module keep their real selectors/markup.
@@ -175,17 +166,24 @@ function discussionFixture() {
   };
   vm.runInNewContext(
     [
-      extract('function renderDiscussionBoards()', 'function getActiveDiscussionBoard('),
-      extract('function getDiscussionPostEngagement(', 'function restoreDiscussionBoardPosts('),
-      extract('function restoreDiscussionBoardPosts(', 'function updateCachedDiscussionPost('),
-      extract('function getDiscussionVisiblePosts(', 'function createDiscussionPostExcerpt('),
-      extract('function renderDiscussionPosts()', 'function handleDiscussionFilterClick('),
-      extract('async function loadDiscussionBoards()', 'async function loadDiscussionComments('),
-      extract('function renderDiscussionPostsState(', 'async function initializeDiscussionPage('),
-      extract('function resetDiscussionData()', 'async function changeDiscussionScope('),
-      extract('async function handleDiscussionBoardClick(', 'async function deleteDiscussionPost('),
-      extract('async function deleteDiscussionPost(', 'async function toggleDiscussionPin('),
-    ].join('\n'),
+      'renderDiscussionBoards',
+      'getDiscussionPostEngagement',
+      'applyDiscussionPostsPayload',
+      'restoreDiscussionBoardPosts',
+      'getDiscussionVisiblePosts',
+      'getDiscussionViewLabel',
+      'updateDiscussionFilterControls',
+      'renderDiscussionPosts',
+      'loadDiscussionBoards',
+      'renderDiscussionPostsState',
+      'loadDiscussionPosts',
+      'resetDiscussionData',
+      'handleDiscussionBoardClick',
+      'handleDiscussionPostClick',
+      'deleteDiscussionPost',
+    ]
+      .map(appFunction)
+      .join('\n'),
     context,
   );
   return { state, context, alerts, ...queue, list: context.discussionPostList };
@@ -450,11 +448,16 @@ function adminFixture() {
   };
   vm.runInNewContext(
     [
-      extract('function updateAdminUserListFilters()', 'function renderAdminDraftEditor('),
-      extract('function resetAdminUsersLoadState(', 'async function handleAdminAiDialogExport('),
-      extract('function renderAdminSection()', 'function renderSettingsForm('),
-      extract('async function handleAdminUsersClick(', 'async function handleFortuneBonusToggle('),
-    ].join('\n'),
+      'updateAdminUserListFilters',
+      'renderAdminUsers',
+      'resetAdminUsersLoadState',
+      'renderAdminUsersLoadError',
+      'loadAdminUsers',
+      'renderAdminSection',
+      'handleAdminUsersClick',
+    ]
+      .map(appFunction)
+      .join('\n'),
     context,
   );
   return { state, context, ...queue, list: context.adminUsers, empty: context.adminUserEmpty };

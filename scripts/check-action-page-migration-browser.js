@@ -7,7 +7,7 @@ const http = require('node:http');
 const path = require('node:path');
 // eslint-disable-next-line import/no-dynamic-require
 const puppeteer = require(process.env.PUPPETEER_MODULE || 'puppeteer');
-const { preparePageShell } = require('../page-shell');
+const { servedPage } = require('./helpers/served-page');
 
 const root = path.join(__dirname, '..');
 const pages = [
@@ -32,15 +32,12 @@ const pages = [
   'tool-workshop',
   'workbench',
 ];
-const shellStyles = [
-  'site-search',
-  'mobile-shell',
-  'desktop-elegant',
-  'page-transitions',
-  'desktop-shell',
-  'personal-polish',
-];
-const keepScripts = new Set(['shell/typography.js', 'shell/typography-preferences.js']);
+const keepScripts = new Set([
+  'shared/api.js',
+  'shared/html.js',
+  'shell/typography.js',
+  'shell/typography-preferences.js',
+]);
 const survey = {
   id: 'demo',
   title: '本地活动',
@@ -56,28 +53,27 @@ const survey = {
 };
 
 function htmlFixture(name, dynamic) {
-  const source = fs.readFileSync(path.join(root, 'public', `${name}.html`), 'utf8');
   const allowed = new Set(keepScripts);
-  if (dynamic && ['surveys', 'system-settings-surveys'].includes(name))
-    ['features/surveys/surveys-common.js', 'shell/request-runtime.js', 'features/surveys/survey-receipts.js', `${name}.js`].forEach(
-      (script) => allowed.add(script),
-    );
+  if (dynamic && ['surveys', 'system-settings-surveys'].includes(name)) {
+    for (const script of [
+      'shell/request-runtime.js',
+      'features/surveys/surveys-common.js',
+      'features/surveys/survey-receipts.js',
+      name === 'surveys' ? 'features/surveys/surveys.js' : 'features/admin/system-settings-surveys.js',
+    ]) allowed.add(script);
+  }
   const dynamicControllers = {
     settings: 'features/course/course-upload.js',
     adminusers: 'features/admin/admin-account-credentials.js',
     'system-settings-rewards': 'features/admin/admin-rewards.js',
   };
   if (dynamic && dynamicControllers[name]) allowed.add(dynamicControllers[name]);
-  let html = preparePageShell(source).replace(
+  let html = servedPage(`${name}.html`).replace(
     /<script\b([^>]*)>[\s\S]*?<\/script>/g,
     (tag, attrs) => {
       const filename = /src=["']\/([^"'?]+)/.exec(attrs)?.[1];
       return allowed.has(filename) ? tag : '';
     },
-  );
-  html = html.replace(
-    '</head>',
-    `${shellStyles.map((sheet) => `<link rel="stylesheet" href="/${sheet}.css">`).join('')}</head>`,
   );
   if (dynamic && dynamicControllers[name])
     html = html.replace(

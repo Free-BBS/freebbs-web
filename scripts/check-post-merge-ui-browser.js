@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { servedPage } = require('./helpers/served-page');
 const { chromium } = require('playwright');
 const { createEconomyPreview } = require('./preview-economy');
 
@@ -40,7 +41,7 @@ function contrast(a, b) {
     // Use actual page HTML/CSS/JS with the isolated memory API, never production accounts.
     for (const name of ['workbench', 'aichat', 'world']) {
       await page.route(`${base}/${name}`, (route) => {
-        const html = fs.readFileSync(path.join(__dirname, '../public', `${name}.html`), 'utf8');
+        const html = servedPage(`${name}.html`);
         return route.fulfill({
           contentType: 'text/html',
           body: html.replace('</head>', "<script>window.FREEBBS_API_BASE='/api';</script></head>"),

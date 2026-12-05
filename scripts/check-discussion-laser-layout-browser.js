@@ -201,6 +201,29 @@ async function main() {
         store.account().expiresAtMs = Date.now() + 3600000;
         await emulate();
         await openList(theme);
+        if (width > 900) {
+          const columns = await page.$eval('.discussion-layout', (grid) =>
+            getComputedStyle(grid).gridTemplateColumns,
+          );
+          check('desktop boards and feed span a single grid column', () =>
+            assert.match(columns, /^\d+(?:\.\d+)?px$/),
+          );
+          const boardStyle = await page.$eval(
+            '#discussion-board-list .discussion-board-chip',
+            (chip) => {
+              const style = getComputedStyle(chip);
+              return [
+                style.paddingTop,
+                style.paddingLeft,
+                style.borderTopWidth,
+                style.borderTopLeftRadius,
+              ];
+            },
+          );
+          check('desktop board controls retain their reading-list spacing and outline', () =>
+            assert.deepEqual(boardStyle, ['10px', '16px', '1px', '12px']),
+          );
+        }
         await inspect('.discussion-post-card[data-post-id="1"]', true, theme);
         await inspect('.discussion-post-card[data-post-id="2"]', false, theme);
         await inspect('.discussion-post-card[data-post-id="3"]', false, theme);

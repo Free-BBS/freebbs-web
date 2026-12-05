@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const test = require('node:test');
-const vm = require('node:vm');
+const vm = require('./helpers/frontend-vm');
 
 const source = fs.readFileSync(require.resolve('../public/features/tools/tool-workshop'), 'utf8');
 const page = fs.readFileSync(require.resolve('../public/pages/tool-workshop.html'), 'utf8');

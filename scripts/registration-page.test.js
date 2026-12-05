@@ -129,7 +129,7 @@ function wienChallenge(overrides = {}) {
 }
 
 function harness(mode = 'register', next = '', options = {}) {
-  const page = readPublic(mode === 'register' ? 'pages/register.html' : `${mode}.html`);
+  const page = readPublic(`pages/${mode}.html`);
   const elements = new Map();
   for (const [, id] of page.matchAll(/\bid="([^"]+)"/g)) elements.set(id, createElement());
   const element = (id) => elements.get(id);

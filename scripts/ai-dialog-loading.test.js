@@ -1,16 +1,10 @@
-const { readAppSource } = require('./helpers/app-source');
+const { readAppSource, appFunction, featureWindowListener } = require('./helpers/app-source');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const vm = require('node:vm');
 const uiState = require('../public/shell/ui-state');
 
 const source = readAppSource();
-function extract(start, end) {
-  const from = source.indexOf(start);
-  const to = source.indexOf(end, from + start.length);
-  assert.ok(from >= 0 && to > from, `Actual function exists: ${start}`);
-  return source.slice(from, to);
-}
 
 class Element {
   constructor(tag, doc) {
@@ -129,15 +123,11 @@ function fixture() {
     aiChatInput: { focus() {} },
     aiChatSend: {},
     userState: { uid: 'U1', token: 'T1', isLoggedIn: true },
-    window: {
+    window: Object.assign(new EventTarget(), {
       freeBbsUiState: uiState,
       crypto: { randomUUID: () => 'SAVED_ID' },
-      dispatchEvent() {},
-    },
-    CustomEvent: function CustomEvent(type, value) {
-      this.type = type;
-      this.detail = value.detail;
-    },
+    }),
+    CustomEvent,
     localStorage: {
       getItem: (key) => storage.get(key),
       setItem: (key, value) => storage.set(key, value),
@@ -146,8 +136,7 @@ function fixture() {
     sessionStorage: { removeItem() {} },
     STORAGE_KEY: 'token',
     renderUser: () => context.renderAiDialogList(),
-    renderSettingsForm() {},
-    renderAdminSection() {},
+    renderAccountNavigation() {},
     setCheckinShortcutState() {},
     isAiChatPage: () => true,
     getAiDialogIdFromUrl: () => urlDid,
@@ -173,9 +162,23 @@ function fixture() {
   };
   vm.runInNewContext(
     [
-      extract('function getAiDialogOwner()', 'async function saveAiDialog('),
-      extract('async function saveAiDialog(', 'async function streamAgentChatResponse('),
-      extract('function saveSession(', 'async function callApi('),
+      featureWindowListener('aichat', 'freebbs:session-saved'),
+      featureWindowListener('aichat', 'freebbs:session-cleared'),
+      featureWindowListener('aichat', 'freebbs:account-ready'),
+      appFunction('getAiDialogOwner'),
+      appFunction('invalidateAiDialogDetail'),
+      appFunction('resetAiDialogSession'),
+      appFunction('syncAiDialogSession'),
+      appFunction('renderAiDialogListState'),
+      appFunction('renderAiDialogList'),
+      appFunction('loadAiDialogs'),
+      appFunction('saveAiDialog'),
+      appFunction('loadAiDialog'),
+      appFunction('handleAiDialogListClick'),
+      appFunction('handleAiDialogDetailRetry'),
+      appFunction('startNewAiDialog'),
+      appFunction('saveSession'),
+      appFunction('clearSession'),
     ].join('\n'),
     context,
   );
@@ -243,7 +246,7 @@ function backgroundFixture() {
   });
   f.context.window.setTimeout = (callback) => callback();
   vm.runInNewContext(
-    extract('async function waitForMaxBackgroundTask(', 'function getAiDialogTitle('),
+    ['waitForMaxBackgroundTask', 'applyMaxBackgroundResult', 'resumeMaxBackgroundTask'].map(appFunction).join('\n'),
     f.context,
   );
   f.state.currentDid = 'D1';
@@ -344,10 +347,7 @@ function liveFixture(base = fixture()) {
     },
   });
   vm.runInNewContext(
-    [
-      extract('function buildAiChatPayload(', 'const MAX_NAVIGATION_PATHS'),
-      extract('async function handleAiChatSubmit(', 'function initializeAiChatPage('),
-    ].join('\n'),
+    ['buildAiChatPayload', 'handleAiChatSubmit'].map(appFunction).join('\n'),
     f.context,
   );
   return {
@@ -939,10 +939,7 @@ for (const stage of ['options', 'start', 'poll']) {
       new Promise((resolve) => {
         starts.push({ kind, did, payload, resolve });
       });
-    vm.runInNewContext(
-      extract('async function requestMaxNavigation(', 'function maxBackgroundTaskKey('),
-      f.context,
-    );
+    vm.runInNewContext(appFunction('requestMaxNavigation'), f.context);
     const pending = f.context.requestMaxNavigation(
       { did: 'D1' },
       (value) => reasoning.push(value),
@@ -973,11 +970,8 @@ for (const stage of ['options', 'start', 'poll']) {
 }
 
 test('the send/background entry points invalidate detail GETs, not their POST or stream algorithms', () => {
-  const send = extract('async function handleAiChatSubmit(', 'function initializeAiChatPage(');
-  const background = extract(
-    'async function resumeMaxBackgroundTask()',
-    'function getAiDialogTitle(',
-  );
+  const send = appFunction('handleAiChatSubmit');
+  const background = appFunction('resumeMaxBackgroundTask');
   assert.match(send, /dialogRequestId = \(aiChatState\.dialogRequestId \|\| 0\) \+ 1/);
   assert.match(background, /invalidateAiDialogDetail\(\)/);
   assert.match(source, /else \{\s*invalidateAiDialogDetail\(\);\s*aiChatState\.currentDid = ''/);

@@ -1,13 +1,12 @@
-const { readAppSource } = require('./helpers/app-source');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const { servedPage } = require('./helpers/served-page');
+const { callApi } = require('../public/shared/api');
 
 const root = path.join(__dirname, '..');
 const html = servedPage(path.join(root, 'public', 'pages/workbench.html'));
-const appController = readAppSource();
 const backendServer = fs.readFileSync(path.join(root, 'backend', 'server.js'), 'utf8');
 const controller = fs.readFileSync(path.join(root, 'public', 'features/workbench/workbench-connectors.js'), 'utf8');
 const workbenchController = fs.readFileSync(path.join(root, 'public', 'features/workbench/workbench.js'), 'utf8');
@@ -112,10 +111,27 @@ test('campus account UI gates direct login on declared safeguards and never asks
     /const loginRequest = app\.callApi[\s\S]*?loginPassword\.value = ''[\s\S]*?await loginRequest;/,
   );
   assert.match(controller, /window\.isSecureContext/);
-  assert.match(appController, /credentials:\s*['"]include['"]/);
   const connectorMount = backendServer.indexOf("'/api/workbench/connectors/tsinghua'");
   const jsonParserMount = backendServer.indexOf('app.use(express.json');
   assert.ok(connectorMount >= 0 && connectorMount < jsonParserMount);
+});
+
+test('campus connector requests include credentials only inside the connector route', async () => {
+  const requests = [];
+  const runtime = {
+    async request(url, init) {
+      requests.push([url, init.credentials]);
+      return { response: { ok: true }, payload: {} };
+    },
+  };
+  const base = '/workbench/connectors/tsinghua';
+  for (const route of [base, `${base}/direct-login`, `${base}-other`])
+    await callApi(route, {}, { apiBase: '/api', runtime });
+  assert.deepEqual(requests, [
+    [`/api${base}`, 'include'],
+    [`/api${base}/direct-login`, 'include'],
+    [`/api${base}-other`, undefined],
+  ]);
 });
 
 test('UI labels connector modes and incomplete safeguards honestly', () => {

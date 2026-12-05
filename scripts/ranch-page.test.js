@@ -127,7 +127,7 @@ test('blurred sidebar scenery cannot expand or isolate the navigation scroll con
 });
 
 test('standalone ranch preserves existing data and purchases while the profile is only a linked scene', () => {
-  assert.match(read('server.js'), /\['\/ranch', '\/ranch.html'\]/);
+  assert.match(read('server.js'), /\['\/ranch', '\/pages\/ranch.html'\]/);
   for (const html of ['public/pages/profile.html', 'public/pages/ranch.html']) {
     assert.ok(read(html).indexOf('/features/ranch/ranch-environment.js') < read(html).indexOf('/features/ranch/ranch-page.js'));
     assert.match(read(html), /src="\/features\/ranch\/ranch-page\.js(?:\?v=[^"]+)?"/);

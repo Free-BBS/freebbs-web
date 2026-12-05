@@ -78,7 +78,7 @@ test('PBL uses the construction art and versioned plan, without development acce
   assert.match(page, /PBL 悬赏/);
   assert.doesNotMatch(page, /development-entry.js|<form|data-action|2026 年 10 月/);
   assert.doesNotMatch(read('public/pages/development.html'), /development-construction|正在建设/);
-  assert.match(read('server.js'), /\['\/pbl', '\/pbl.html'\]/);
+  assert.match(read('server.js'), /\['\/pbl', '\/pages\/pbl.html'\]/);
   assert.match(read('scripts/preview-onboarding.js'), /'\/pbl': 'pages\/pbl.html'/);
 });
 
@@ -94,7 +94,7 @@ test('creative workshop is a V1.2 October plan, while the existing tool studio k
   assert.match(read('public/pages/laboratory.html'), /href="\/tool-workshop"/);
   assert.match(read('public/pages/tool-workshop.html'), /制作我的工具/);
   assert.match(read('public/features/tools/tool-workshop.js'), /\/tool-workshop\?tool=/);
-  assert.match(read('server.js'), /\['\/creative-workshop', '\/creative-workshop.html'\]/);
+  assert.match(read('server.js'), /\['\/creative-workshop', '\/pages\/creative-workshop.html'\]/);
 });
 
 test('local workshop preview is explicitly read-only and does not call live generation or publication', async (t) => {

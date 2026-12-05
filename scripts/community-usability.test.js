@@ -1,18 +1,14 @@
-const { readAppSource } = require('./helpers/app-source');
+const { appFunction, readAppSource } = require('./helpers/app-source');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const test = require('node:test');
-
 const source = readAppSource();
-function extract(name, next) {
-  return source.slice(source.indexOf(`function ${name}(`), source.indexOf(`function ${next}(`));
-}
 
 test('mention picker opens on bare @, Chinese-adjacent @, repeated mentions, but not emails', () => {
   const context = {};
   vm.runInNewContext(
-    extract('getDiscussionMentionRange', 'positionDiscussionMentionPicker'),
+    appFunction('getDiscussionMentionRange'),
     context,
   );
   const range = (value) =>
@@ -35,7 +31,7 @@ test('calendar uses real month lengths, Monday columns, fortune colors and gray 
     formatCheckinReward: () => '10 磁元',
     escapeHtml: (value) => value,
   };
-  vm.runInNewContext(extract('renderCheckinCalendar', 'ensureFortuneModal'), context);
+  vm.runInNewContext(appFunction('renderCheckinCalendar'), context);
   context.renderCheckinCalendar(host, {
     todayFortune: { date: '2024-02-29' },
     records: [{ date: '2024-02-29', fortuneScore: 99, streak: 2 }],
@@ -177,8 +173,6 @@ function createProfileLoadingHarness({
   search = '?uid=u_alice01',
   ready = Promise.resolve(),
 } = {}) {
-  const start = source.indexOf('let publicProfileRequestVersion = 0;');
-  const end = source.indexOf('function normalizeAdminRole(', start);
   const pending = [];
   const rendered = [];
   const messages = [];
@@ -216,7 +210,7 @@ function createProfileLoadingHarness({
   ]) {
     context[`publicProfile${field}`] = null;
   }
-  vm.runInNewContext(source.slice(start, end), context);
+  vm.runInNewContext(`let publicProfileRequestVersion = 0;\n${appFunction('loadPublicProfile')}`, context);
   return { context, pending, rendered, messages, replacements };
 }
 

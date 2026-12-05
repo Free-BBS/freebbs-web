@@ -80,13 +80,15 @@ function setup(overrides = {}) {
     fetch: async () => ({ ok: true, json: async () => ({ items: [item] }) }),
     ...overrides,
   });
-  vm.runInContext(
-    source.slice(
-      source.indexOf('function renderShopCost('),
-      source.indexOf('function renderHeatLeaderboard('),
-    ),
-    context,
+  const wallet = source.slice(
+    source.indexOf('let goldenNameClockOffsetMs'),
+    source.indexOf('const escapeHtml =', source.indexOf('let goldenNameClockOffsetMs')),
   );
+  const shop = source.slice(
+    source.indexOf('function renderShopCost('),
+    source.indexOf('function isElectromagneticPage('),
+  );
+  vm.runInContext(`${wallet}\n${shop}`, context);
   return { context, node };
 }
 

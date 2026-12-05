@@ -48,8 +48,8 @@ async function waitForServer(url, child) {
 }
 
 test('static server exposes the course map editor routes', () => {
-  assert.match(staticServer, /\['\/course-map-editor', '\/course-map-editor\.html'\]/);
-  assert.match(staticServer, /\['\/markdown-editor', '\/markdown-editor\.html'\]/);
+  assert.match(staticServer, /\['\/course-map-editor', '\/pages\/course-map-editor\.html'\]/);
+  assert.match(staticServer, /\['\/markdown-editor', '\/pages\/markdown-editor\.html'\]/);
 });
 
 test('static server serves browser vendor assets on Windows-style paths', async (t) => {

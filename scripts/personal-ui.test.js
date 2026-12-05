@@ -14,7 +14,7 @@ const read = (file) =>
 
 test('laboratory offers circuits, tools and four working language runtimes', () => {
   const html = read('public/pages/laboratory.html');
-  assert.match(read('server.js'), /\['\/laboratory', '\/laboratory.html'\]/);
+  assert.match(read('server.js'), /\['\/laboratory', '\/pages\/laboratory.html'\]/);
   assert.match(html, /href="\/circuits"/);
   assert.equal((html.match(/href="\/code-lab\?language=/g) || []).length, 4);
   for (const title of ['C / C++', 'Python', 'MATLAB', 'Verilog 运行与仿真', '制作我的工具'])
