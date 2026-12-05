@@ -32,7 +32,9 @@ fs.writeFileSync(
 fs.writeFileSync(
   path.join(root, 'public/pages/privacy.html'),
   `<!doctype html>
-<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${policy.title}</title><link rel="stylesheet" href="/features/privacy/privacy-policy.css"></head>
+<html lang="zh-CN" data-shell="bare"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${policy.title}</title><link rel="stylesheet" href="/features/privacy/privacy-policy.css">
+    <!-- shell:head-end -->
+  </head>
 <body class="privacy-page"><main><nav class="privacy-navigation"><a href="/">返回网站</a><button type="button" onclick="window.print()">打印或保存</button></nav><article class="privacy-policy-document"><h1>${policy.title}</h1><p class="privacy-policy-meta">更新日期：2026 年 10 月 14 日 · 版本 ${policy.version}</p>${policy.html}</article></main></body></html>\n`,
 );
 console.log(`Generated local policy files for ${policy.version} (${policy.contentHash}).`);

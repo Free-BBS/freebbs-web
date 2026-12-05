@@ -8,7 +8,7 @@ FREE-BBS 是一个学习社区原型仓库，当前采用 Node.js 静态前端�
 
 | 层级                 | 当前技术                                 | 说明                                                                                              |
 | -------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| 前端页面             | 原生 HTML / CSS / JavaScript             | 页面在 `public/`，主要逻辑集中在 `public/app.js`，样式集中在 `public/styles.css`。                |
+| 前端页面             | 原生 HTML / CSS / JavaScript             | 页面由 `page-shell.js` 拼装，按功能加载脚本与样式。见[前端目录与页面约定](public/README.md)。                |
 | 静态服务             | Node.js `http` 模块                      | `server.js` 提供静态资源、无 `.html` 路由和 `/vendor/*` 依赖资源访问。                            |
 | 后端 API             | Node.js / Express                        | `backend/server.js` 提供认证、用户、讨论区、签到/资产、上传和 AI 转发等 API。                     |
 | 数据库               | MySQL 8 兼容 SQL                         | `database/schema.sql`、`database/seed.sql` 用于初始化；`database/migrations/*.sql` 用于增量迁移。 |
@@ -284,13 +284,13 @@ password: free-bbs
 
 | 功能                   | 前端位置                                                                                               | 后端/数据依赖                             |
 | ---------------------- | ------------------------------------------------------------------------------------------------------ | ----------------------------------------- |
-| 首页与导航             | `public/index.html`、`public/app.js`、`public/styles.css`                                              | 静态服务即可展示。                        |
-| 学习世界               | `public/world.html`、`public/world.js`、`public/world.css`                                             | 静态服务即可展示，版块跳转到讨论区。      |
-| 登录 / 注册 / 个人资料 | `public/login.html`、`public/register.html`、`public/profile.html`、`public/auth.js`、`public/app.js`  | 需要认证 API、用户表和 JWT。              |
-| 讨论区                 | `public/discussion.html`、`public/app.js`                                                              | 需要讨论区 API、MySQL 表、上传目录。      |
-| AI 对话                | `public/aichat.html`、`public/app.js`                                                                  | 需要后端 API 转发到 `AGENT_URL`。         |
-| 签到 / 资产玩法        | `public/electromagnetic.html`、`public/inventory.html`、`public/data/shop-items.json`、`public/app.js` | 需要用户、签到、资产相关 API 和数据库表。 |
-| 管理用户               | `public/adminusers.html`                                                                               | 需要管理员鉴权和用户管理 API。            |
+| 首页与导航             | `public/pages/index.html`、`public/shell/app-core.js`、`public/shell/styles.css`                                              | 前端服务即可展示。                        |
+| 学习世界               | `public/pages/world.html`、`public/features/world/world.js`、`public/features/world/world.css`                                             | 前端服务即可展示，版块跳转到讨论区。      |
+| 登录 / 注册 / 个人资料 | `public/pages/login.html`、`public/pages/register.html`、`public/pages/profile.html`、`public/features/auth/auth.js`、`public/features/profile/profile.js`  | 需要认证 API、用户表和 JWT。              |
+| 讨论区                 | `public/pages/discussion.html`、`public/features/discussion/discussion.js`                                                              | 需要讨论区 API、MySQL 表、上传目录。      |
+| AI 对话                | `public/pages/aichat.html`、`public/features/aichat/aichat-page.js`                                                                  | 需要后端 API 转发到 `AGENT_URL`。         |
+| 签到 / 资产玩法        | `public/pages/electromagnetic.html`、`public/pages/inventory.html`、`public/data/shop-items.json`、`public/features/economy/economy.js` | 需要用户、签到、资产相关 API 和数据库表。 |
+| 管理用户               | `public/pages/adminusers.html`                                                                               | 需要管理员鉴权和用户管理 API。            |
 
 ## CI/CD 和部署
 
@@ -341,7 +341,7 @@ npm run lint:fix
 npm run format
 ```
 
-当前 ESLint 配置基于 Airbnb Base，但为了兼容现有原型代码，部分历史模式暂时降级为 warning，例如参数属性赋值、`alert` / `confirm`、嵌套三元表达式、未使用的遗留函数等。后续拆分 `backend/server.js` 和 `public/app.js` 时应逐步收紧这些规则。
+当前 ESLint 配置基于 Airbnb Base，但为了兼容现有原型代码，部分历史模式暂时降级为 warning，例如参数属性赋值、`alert` / `confirm`、嵌套三元表达式、未使用的遗留函数等。后续拆分 `backend/server.js` 时应逐步收紧这些规则。
 
 Commit message 使用 Conventional Commits：
 
