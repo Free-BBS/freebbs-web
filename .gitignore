@@ -179,4 +179,7 @@ test/
 **/.preview/
 /.playwright-cli/
 /output/playwright/
+/output/ui-snapshot/
+/output/frontend-metrics/
+/output/demo-tests/
 **/dist-review/
