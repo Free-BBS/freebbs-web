@@ -441,3 +441,27 @@ body.workbench-page .workbench-section-links a {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+@media (min-width: 901px) {
+  /* Workbench keeps information dense while dropping nested card chrome. */
+  body.personal-workbench-page .workbench-shell {
+    gap: var(--desktop-section-gap) !important;
+  }
+
+  body.personal-workbench-page .workbench-hero {
+    padding: 4px 0 24px !important;
+    border: 0 !important;
+    border-bottom: 1px solid var(--ui-line) !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  body.personal-workbench-page .workbench-dashboard-card,
+  body.personal-workbench-page .workbench-economy-section,
+  body.personal-workbench-page .workbench-quick-section {
+    border-color: var(--ui-line) !important;
+    background: var(--ui-surface) !important;
+    box-shadow: none !important;
+  }
+}

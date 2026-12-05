@@ -1,3 +1,4 @@
+const { preparePageShell } = require('../page-shell');
 // Production CSS and real preview APIs, isolated Chrome, local memory accounts only.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -51,18 +52,7 @@ async function main() {
   fs.mkdirSync(output, { recursive: true });
   const { server, store } = createEconomyPreview({
     showcase: true,
-    transformHtml(html) {
-      // The production server appends these layers; omitting them hides cascade regressions.
-      return html
-        .replace(
-          '</head>',
-          '<link rel="stylesheet" href="/shell/site-search.css"><link rel="stylesheet" href="/shell/mobile-shell.css"><link rel="stylesheet" href="/shell/desktop-elegant.css"><link rel="stylesheet" href="/shell/page-transitions.css"></head>',
-        )
-        .replace(
-          '</body>',
-          '<script src="/shell/site-search.js" defer></script><script src="/shell/mobile-shell.js" defer></script><script src="/shell/page-transitions.js" defer></script></body>',
-        );
-    },
+    transformHtml: preparePageShell,
   });
   store.account().assets.laser = 1;
   await new Promise((resolve) => {

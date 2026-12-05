@@ -110,7 +110,7 @@ test(
       assert.equal(html.split('data-shared-footer').length - 1, 1, route);
       assert.match(html, /<body[^>]*>\s*<script src="\/shell\/typography.js"><\/script>/);
       assert.equal((await fetch(`${origin}/shell/site-footer.css`)).status, 200);
-      for (const asset of ['shell/desktop-shell.css', 'shell/personal-polish.css', 'shell/desktop-shell.js']) {
+      for (const asset of ['shell/desktop-shell.css', 'shell/desktop-shell.js']) {
         assert.equal(html.split(`/${asset}`).length - 1, 1, `${route}: ${asset} loaded once`);
         assert.equal((await fetch(`${origin}/${asset}`)).status, 200);
       }

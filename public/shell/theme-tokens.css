@@ -1,20 +1,20 @@
-/* Shared color contract. Legacy --ui-* names remain for gradual migration. */
+/* Site palette and semantic aliases shared by full pages and standalone embeds. */
 :root {
-  --ui-page: #f4f6f8;
+  --ui-page: #f5f5f7;
   --ui-surface: #ffffff;
   --ui-surface-raised: #ffffff;
-  --ui-surface-soft: #edf2f3;
+  --ui-surface-soft: #ececee;
   --ui-input: #ffffff;
-  --ui-text: #071317;
-  --ui-muted: rgba(7, 19, 23, 0.62);
-  --ui-faint: rgba(7, 19, 23, 0.42);
-  --ui-line: rgba(7, 19, 23, 0.12);
-  --ui-line-strong: rgba(7, 19, 23, 0.2);
-  --ui-accent: #075d68;
-  --ui-accent-hover: #064a54;
+  --ui-text: #1d1d1f;
+  --ui-muted: #626267;
+  --ui-faint: #86868b;
+  --ui-line: rgba(29, 29, 31, 0.12);
+  --ui-line-strong: rgba(29, 29, 31, 0.22);
+  --ui-accent: #087785;
+  --ui-accent-hover: #065f6a;
   --ui-accent-contrast: #ffffff;
-  --ui-action: #0b5f6c;
-  --ui-action-hover: #084c57;
+  --ui-action: #087785;
+  --ui-action-hover: #065f6a;
   --ui-action-contrast: #ffffff;
   --ui-reward: #d5a43a;
   --ui-reward-complete: #bb861e;
@@ -23,11 +23,11 @@
   --ui-reward-highlight: #fff1bc;
   --ui-reward-muted: #8a5b08;
   --ui-reward-contrast: #704500;
-  --ui-accent-soft: rgba(39, 136, 152, 0.11);
-  --ui-danger: #9b3429;
+  --ui-accent-soft: rgba(8, 119, 133, 0.1);
+  --ui-danger: #c43d32;
   --ui-danger-contrast: #ffffff;
-  --ui-focus: #087f90;
-  --ui-shadow: 0 16px 42px rgba(6, 54, 65, 0.08);
+  --ui-focus: #087785;
+  --ui-shadow: 0 8px 28px rgba(29, 29, 31, 0.07);
 }
 
 body.theme-light {
@@ -41,19 +41,22 @@ body.theme-light {
 }
 
 body.theme-dark {
-  --ui-page: #0d181d;
-  --ui-surface: #14242b;
-  --ui-surface-raised: #182b33;
-  --ui-surface-soft: #1c3139;
-  --ui-input: #101f25;
-  --ui-text: #edf6f7;
-  --ui-muted: rgba(237, 246, 247, 0.68);
-  --ui-faint: rgba(237, 246, 247, 0.46);
-  --ui-line: rgba(223, 242, 244, 0.13);
-  --ui-line-strong: rgba(223, 242, 244, 0.22);
-  --ui-accent: #72d6df;
-  --ui-accent-hover: #94e4eb;
-  --ui-accent-contrast: #071317;
+  --ui-page: #151517;
+  --ui-surface: #202022;
+  --ui-surface-raised: #28282b;
+  --ui-surface-soft: #303034;
+  --ui-input: #1c1c1f;
+  --ui-text: #f5f5f7;
+  --ui-muted: #b5b5ba;
+  --ui-faint: #8e8e93;
+  --ui-line: rgba(245, 245, 247, 0.13);
+  --ui-line-strong: rgba(245, 245, 247, 0.24);
+  --ui-accent: #68d3de;
+  --ui-accent-hover: #92e2e9;
+  --ui-accent-contrast: #102326;
+  --ui-action: #68d3de;
+  --ui-action-hover: #92e2e9;
+  --ui-action-contrast: #102326;
   --ui-reward: #d5a43a;
   --ui-reward-complete: #d5a43a;
   --ui-reward-soft: #302711;
@@ -61,19 +64,69 @@ body.theme-dark {
   --ui-reward-highlight: #3c3015;
   --ui-reward-muted: #ffe4a0;
   --ui-reward-contrast: #ffe4a0;
-  --ui-accent-soft: rgba(85, 190, 202, 0.14);
-  --ui-danger: #ff9b8f;
+  --ui-accent-soft: rgba(104, 211, 222, 0.13);
+  --ui-danger: #ff8f84;
   --ui-danger-contrast: #071317;
-  --ui-focus: #8de8ee;
-  --ui-shadow: 0 20px 52px rgba(0, 0, 0, 0.24);
+  --ui-focus: #92e2e9;
+  --ui-shadow: 0 12px 32px rgba(0, 0, 0, 0.2);
   --bbs-shell-page: var(--ui-page);
   --bbs-shell-text: var(--ui-text);
   --bbs-shell-muted: var(--ui-muted);
+  --ui-icon-filter: brightness(0) invert(1);
   --bbs-shell-line: var(--ui-line);
   --minimal-bg: var(--ui-page);
   --minimal-text: var(--ui-text);
   --minimal-muted: var(--ui-muted);
   --minimal-line: var(--ui-line);
+}
+
+@media (max-width: 900px) {
+  body.discussion-page.theme-light,
+  body:is(.personal-settings-page, .personal-workbench-page).theme-light {
+    --ui-page: #fff;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  body:not(.theme-light):not(.theme-dark) {
+    --ui-page: #151517;
+    --ui-surface: #202022;
+    --ui-surface-raised: #28282b;
+    --ui-surface-soft: #303034;
+    --ui-input: #1c1c1f;
+    --ui-text: #f5f5f7;
+    --ui-muted: #b5b5ba;
+    --ui-faint: #8e8e93;
+    --ui-line: rgba(245, 245, 247, 0.13);
+    --ui-line-strong: rgba(245, 245, 247, 0.24);
+    --ui-accent: #68d3de;
+    --ui-accent-hover: #92e2e9;
+    --ui-accent-contrast: #102326;
+    --ui-action: #68d3de;
+    --ui-action-hover: #92e2e9;
+    --ui-action-contrast: #102326;
+    --ui-accent-soft: rgba(104, 211, 222, 0.13);
+    --ui-danger: #ff8f84;
+    --ui-focus: #92e2e9;
+    --ui-shadow: 0 12px 32px rgba(0, 0, 0, 0.2);
+    --ui-icon-filter: brightness(0) invert(1);
+  }
+}
+
+body
+  :where(
+    .aichat-send,
+    .auth-submit,
+    .knowledge-overview-start,
+    .course-reader-study-link,
+    .workbench-agent-action,
+    .training-primary,
+    .discussion-primary,
+    .discussion-compose-submit,
+    .settings-primary,
+    .system-settings-save
+  ) {
+  --ui-icon-filter: none;
 }
 
 /* Resolve aliases on the themed body, not only at :root. Custom properties

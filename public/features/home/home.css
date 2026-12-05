@@ -897,3 +897,14 @@ body.home-page .home-board-name,
 body.home-page .home-heat-user-copy strong {
   font-size: 1.08rem;
 }
+
+@media (min-width: 901px) {
+  body.home-page .home-dashboard-panel,
+  body.home-page .home-action-card {
+    box-shadow: none !important;
+  }
+
+  body.home-page .home-action-card:hover {
+    transform: translateY(-3px);
+  }
+}

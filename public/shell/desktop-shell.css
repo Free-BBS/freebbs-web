@@ -1,8 +1,5 @@
 /* Desktop only: the mobile shell keeps its original structure and positions. */
 @media (min-width: 901px) {
-  body.desktop-shell-active > .mobile-header-backdrop {
-    height: var(--desktop-header-height, 94px);
-  }
   body.desktop-shell-active.discussion-page
     .discussion-layout:not(.is-detail-view)
     .discussion-stats-sidebar {
@@ -301,5 +298,157 @@
     body.desktop-shell-active .desktop-header .economy-shortcut {
       padding: 9px;
     }
+  }
+}
+
+/* Desktop refinement shared by every full-page surface. */
+@media (min-width: 901px) {
+  :root {
+    --desktop-content-width: 1240px;
+    --desktop-section-gap: 28px;
+    --desktop-radius: 14px;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body:not(.auth-page-body) .main-content {
+    width: min(100%, calc(var(--desktop-content-width) + 2 * var(--bbs-content-gutter)));
+    margin-inline: auto;
+    box-sizing: border-box;
+  }
+
+  body:not(.auth-page-body):where(:not(.discussion-page)) .main-content::before {
+    max-width: var(--desktop-content-width);
+    margin-inline: auto;
+  }
+
+  /* Cover the whole header, including the gutters outside its title surface. */
+  body:not(.auth-page-body) > .mobile-header-backdrop {
+    display: block;
+    position: fixed;
+    z-index: 109;
+    inset: 0 0 auto var(--bbs-shell-width);
+    height: 92px;
+    background: var(--ui-page);
+    pointer-events: none;
+  }
+
+  body.desktop-shell-active > .mobile-header-backdrop {
+    height: var(--desktop-header-height, 94px);
+  }
+
+  body:not(.auth-page-body) .main-content > :where(section, article, header) {
+    animation: none;
+  }
+
+  body:not(.auth-page-body)
+    :where(
+      .settings-profile,
+      .settings-card,
+      .workbench-card,
+      .workbench-economy-section,
+      .discussion-board-about,
+      .discussion-compose,
+      .discussion-detail,
+      .discussion-stats-sidebar,
+      .discussion-post-card,
+      .aichat-dialogs,
+      .aichat-main,
+      .aichat-auth-required,
+      .economy-auth-required,
+      .economy-heat-panel,
+      .shop-item-card,
+      .inventory-item-row,
+      .home-dashboard-panel,
+      .public-profile-stat,
+      .admin-user-row,
+      .system-settings-menu,
+      .system-settings-form,
+      .course-hero,
+      .course-overview,
+      .course-toolbar,
+      .course-card,
+      .knowledge-sidebar,
+      .knowledge-content,
+      .knowledge-section,
+      .knowledge-rag-thread
+    ) {
+    box-shadow: none !important;
+  }
+
+  body:not(.auth-page-body)
+    :where(
+      .settings-card,
+      .workbench-card,
+      .discussion-post-card,
+      .inventory-item-row,
+      .admin-user-row,
+      .course-card,
+      .shop-item-card
+    ) {
+    border-radius: 10px !important;
+  }
+
+  body:not(.auth-page-body)
+    :where(a, button, input, textarea, select, summary):not(:where(.bbs-action)) {
+    transition:
+      color 180ms ease,
+      background-color 180ms ease,
+      border-color 180ms ease,
+      box-shadow 180ms ease,
+      transform 180ms ease,
+      opacity 180ms ease;
+  }
+
+  body:not(.auth-page-body) .topbar .nav-link:hover {
+    transform: translateX(2px);
+  }
+
+  body:not(.auth-page-body) .main-content :where(h1, h2, h3) {
+    letter-spacing: -0.025em;
+    text-wrap: balance;
+  }
+
+  body:not(.auth-page-body) .main-content :where(p, li, dd) {
+    text-wrap: pretty;
+  }
+
+  body:not(.auth-page-body)
+    .main-content
+    :where(.home-dashboard, .settings-shell, .discussion-shell, .aichat-shell, .workbench-shell) {
+    width: min(100%, var(--desktop-content-width));
+    margin-inline: auto;
+  }
+
+  body.personal-workbench-page .workbench-card:hover,
+  body:not(.auth-page-body) :where(.discussion-post-card, .course-card, .shop-item-card):hover {
+    border-color: var(--ui-line-strong) !important;
+    transform: translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body:not(.auth-page-body) .main-content > :where(section, article, header) {
+    animation: none !important;
+  }
+}
+
+@media (min-width: 901px) {
+  body:is(.aichat-page, .settings-page, .public-profile-page) {
+    --personal-paper: #fcfaf5;
+    --personal-tint: #eef3ef;
+    --personal-line: #d8e2dd;
+  }
+  body.theme-dark:is(.aichat-page, .settings-page, .public-profile-page) {
+    --personal-paper: #172a30;
+    --personal-tint: #1e343a;
+    --personal-line: #354b50;
+  }
+  body:is(.aichat-page, .settings-page, .public-profile-page)
+    .main-content
+    :is(input, textarea, select, button) {
+    font-family: var(--font-ui);
   }
 }

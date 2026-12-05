@@ -1,0 +1,130 @@
+@media (min-width: 901px) {
+  body.aichat-page .aichat-main,
+  body.aichat-page .aichat-dialogs {
+    border-radius: var(--desktop-radius) !important;
+    box-shadow: none !important;
+  }
+}
+
+/* Personal surfaces share the shop's quiet paper, fine borders and clear hierarchy.
+ * Existing mobile arrangements and equipped profile-theme colours are preserved. */
+.aichat-welcome {
+  display: none;
+}
+@media (min-width: 901px) {
+  /* Max: a quiet reading pane beside a compact, independently scrolling history. */
+  body.aichat-page.desktop-shell-active .main-content {
+    padding-top: calc(var(--desktop-header-height, 94px) + 22px) !important;
+    padding-bottom: 22px !important;
+  }
+  body.aichat-page .main-content .aichat-shell {
+    grid-template-columns: minmax(210px, 0.28fr) minmax(0, 1fr);
+    gap: 22px;
+  }
+  body.aichat-page .main-content .aichat-dialogs {
+    padding: 18px 12px;
+    border: 1px solid var(--personal-line) !important;
+    border-radius: 18px !important;
+    background: var(--personal-paper) !important;
+  }
+  body.aichat-page .main-content .aichat-dialogs-head {
+    padding: 4px 8px 18px;
+    background: transparent !important;
+  }
+  body.aichat-page .aichat-dialogs-head h2 {
+    font-size: 1.12rem;
+  }
+  body.aichat-page .main-content .aichat-new-dialog {
+    min-height: 44px;
+    border-radius: 12px !important;
+    box-shadow: none !important;
+    font-size: 0.94rem;
+  }
+  body.aichat-page .main-content .aichat-dialog-item {
+    margin-block: 5px;
+    padding: 14px 12px;
+    border: 1px solid transparent !important;
+    border-radius: 12px !important;
+    background: transparent !important;
+  }
+  body.aichat-page .main-content .aichat-dialog-item.is-active,
+  body.aichat-page .main-content .aichat-dialog-item:hover {
+    border-color: var(--personal-line) !important;
+    background: var(--personal-tint) !important;
+  }
+  body.aichat-page .main-content .aichat-dialog-item::before {
+    display: none;
+  }
+  body.aichat-page .main-content .aichat-dialog-item :is(strong, h3) {
+    font-size: 0.94rem;
+  }
+  body.aichat-page .main-content .aichat-dialog-item :is(time, small) {
+    font-size: 0.78rem;
+    color: var(--ui-muted);
+  }
+  body.aichat-page .main-content .aichat-main {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    border: 1px solid var(--personal-line) !important;
+    border-radius: 20px !important;
+    background: var(--ui-surface) !important;
+  }
+  body.aichat-page .aichat-welcome {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 20px;
+    padding: 20px 26px;
+    border-bottom: 1px solid var(--personal-line);
+    background: var(--personal-paper);
+  }
+  body.aichat-page .aichat-welcome h2 {
+    margin: 0;
+    font: 600 1.12rem/1.5 var(--font-display);
+  }
+  body.aichat-page .aichat-welcome p {
+    margin: 5px 0 0;
+    color: var(--ui-muted);
+    font: 400 0.84rem/1.6 var(--font-ui);
+  }
+  body.aichat-page .aichat-welcome > span {
+    font: 600 0.72rem/1.5 var(--font-ui);
+    letter-spacing: 0.15em;
+    color: var(--ui-accent);
+  }
+  body.aichat-page .main-content .aichat-thread {
+    padding: 24px;
+  }
+  body.aichat-page .main-content .aichat-message {
+    gap: 12px;
+  }
+  body.aichat-page .main-content .aichat-bubble {
+    padding: 16px 20px;
+    border-radius: 16px !important;
+    box-shadow: none !important;
+  }
+  body.aichat-page .main-content .aichat-message-assistant .aichat-bubble {
+    background: var(--personal-paper) !important;
+    border-color: var(--personal-line) !important;
+  }
+  body.aichat-page .main-content .aichat-composer {
+    margin: 12px 20px 6px;
+    padding: 7px !important;
+    border-radius: 18px !important;
+    background: var(--ui-surface) !important;
+  }
+  body.aichat-page .main-content .aichat-meta-row {
+    background: transparent !important;
+    padding: 4px 26px 16px;
+    color: var(--ui-muted) !important;
+  }
+  @media (max-width: 1180px) {
+    body.aichat-page .main-content .aichat-shell {
+      grid-template-columns: 210px minmax(0, 1fr);
+      gap: 14px;
+    }
+    body.aichat-page .aichat-welcome > span {
+      display: none;
+    }
+  }
+}

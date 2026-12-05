@@ -19,13 +19,7 @@ function createRanchPreview() {
       },
       fedUntilMs: i === 2 ? Date.now() - 10000 : Date.now() + 86400000,
     })),
-    transformHtml: (html) =>
-      preparePageShell(html)
-        .replace(
-          '</head>',
-          '<link rel="stylesheet" href="/shell/mobile-shell.css"><link rel="stylesheet" href="/shell/desktop-elegant.css"></head>',
-        )
-        .replace('</body>', '<script src="/shell/mobile-shell.js"></script></body>'),
+    transformHtml: preparePageShell,
   });
   const designs = new Map();
   let state = {

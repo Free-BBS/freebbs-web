@@ -76,14 +76,6 @@ function createPersonalPreview() {
     },
     transformHtml: (html) =>
       preparePageShell(html)
-        .replace(
-          '</head>',
-          '<link rel="stylesheet" href="/shell/site-search.css"><link rel="stylesheet" href="/shell/mobile-shell.css"><link rel="stylesheet" href="/shell/desktop-elegant.css"><link rel="stylesheet" href="/shell/page-transitions.css"><link rel="stylesheet" href="/shell/desktop-shell.css"><link rel="stylesheet" href="/shell/personal-polish.css"></head>',
-        )
-        .replace(
-          '</body>',
-          '<script src="/shell/site-search.js" defer></script><script src="/shell/mobile-shell.js" defer></script><script src="/shell/page-transitions.js" defer></script><script src="/shell/desktop-shell.js" defer></script></body>',
-        )
         .replace('Max 新手导览实验 · 本地模拟 · 未发布', '个人空间与全站导航 · 本地模拟 · 未发布'),
     extraApi: async ({ route, method, body, user }) => {
       if (route === '/api/tools' && method === 'GET') return { body: { tools: [] } };

@@ -178,3 +178,330 @@ body.settings-page :is(#settings-form, #settings-identity, #certifications, #set
     border-radius: 0 !important;
   }
 }
+
+@media (min-width: 901px) {
+  /* Settings follows the same profile-first hierarchy as mobile. */
+  body.personal-settings-page .settings-shell {
+    display: grid !important;
+    grid-template-columns: minmax(260px, 0.72fr) minmax(540px, 1.65fr) !important;
+    gap: 38px !important;
+    align-items: start !important;
+  }
+
+  body.personal-settings-page .settings-header {
+    display: none !important;
+  }
+
+  body.personal-settings-page .personal-overview {
+    display: block;
+    position: sticky;
+    top: 116px;
+    padding: 8px 4px 24px;
+  }
+
+  body.personal-settings-page .personal-identity {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+
+  body.personal-settings-page .personal-avatar {
+    display: block !important;
+    width: 86px !important;
+    height: 86px !important;
+    flex: 0 0 86px;
+  }
+
+  body.personal-settings-page .personal-avatar img {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+  }
+
+  body.personal-settings-page .personal-identity h2 {
+    margin: 0 0 9px;
+    font-size: clamp(1.45rem, 2vw, 1.9rem);
+  }
+
+  body.personal-settings-page .personal-profile-link {
+    color: var(--ui-muted);
+    font-size: var(--type-ui-small-size);
+    text-decoration: none;
+  }
+
+  body.personal-settings-page .personal-bio {
+    max-width: 34ch;
+    margin: 24px 0;
+    color: var(--ui-muted);
+    line-height: 1.75;
+    white-space: pre-wrap;
+  }
+
+  body.personal-settings-page .personal-balances {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+    padding-block: 18px;
+    border-block: 1px solid var(--ui-line);
+  }
+
+  body.personal-settings-page .personal-balances span {
+    display: grid;
+    gap: 5px;
+    color: var(--ui-muted);
+    font-size: var(--type-meta-size);
+  }
+
+  body.personal-settings-page .personal-balances strong {
+    color: var(--ui-text);
+    font-size: var(--type-section-title-size);
+    font-variant-numeric: tabular-nums;
+  }
+
+  body.personal-settings-page .personal-balances button {
+    grid-column: 1 / -1;
+    justify-self: start;
+    padding: 9px 15px;
+    border: 1px solid var(--ui-accent);
+    border-radius: 9px;
+    background: transparent;
+    color: var(--ui-accent);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  body.personal-settings-page .settings-profile {
+    display: grid !important;
+    gap: 0 !important;
+    padding: 0 clamp(20px, 2vw, 28px) !important;
+    box-sizing: border-box;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+  }
+
+  body.personal-settings-page .settings-form,
+  body.personal-settings-page .course-token-settings {
+    padding: 28px 0 !important;
+    border: 0 !important;
+    border-bottom: 1px solid var(--ui-line) !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  body.personal-settings-page .settings-account-actions {
+    grid-column: 2;
+    margin: 0 !important;
+    padding: 22px clamp(20px, 2vw, 28px) !important;
+    box-sizing: border-box;
+    border-top: 1px solid var(--ui-line);
+  }
+}
+
+/* Keep the real checkbox accessible; draw the switch above neither its thumb
+ * nor the generic input background. Shared by desktop and existing mobile folds. */
+body.settings-page .main-content .settings-notification-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px max-content;
+  align-items: center;
+  column-gap: 8px;
+  padding: 10px 12px;
+}
+body.settings-page .settings-notification-row > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+body.settings-page .main-content .settings-notification-control {
+  display: block;
+  width: 44px;
+  height: 44px;
+}
+body.settings-page .settings-notification-control::before {
+  content: none !important;
+}
+body.settings-page .main-content .settings-notification-control input {
+  position: absolute;
+  inset: 0;
+  width: 44px !important;
+  height: 44px !important;
+  min-height: 44px !important;
+  padding: 0 !important;
+  margin: 0;
+  opacity: 0 !important;
+  z-index: 2;
+  cursor: pointer;
+}
+body.settings-page .main-content .settings-notification-control > span {
+  position: absolute;
+  top: 10px;
+  left: 0;
+  width: 44px;
+  height: 24px;
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: #849198 !important;
+  transform: none;
+  pointer-events: none;
+  transition: background-color 140ms ease;
+}
+body.settings-page .settings-notification-control > span::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px #0003;
+  transition: transform 140ms ease;
+}
+body.settings-page .main-content .settings-notification-control input:checked + span {
+  background: #198754 !important;
+  transform: none;
+}
+body.settings-page .settings-notification-control input:checked + span::before {
+  transform: translateX(20px);
+}
+body.settings-page .settings-notification-control input:focus-visible + span {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 3px;
+}
+body.settings-page .settings-notification-control input:disabled {
+  cursor: wait;
+}
+body.settings-page .settings-notification-control input:disabled + span {
+  opacity: 0.55;
+}
+body.settings-page .main-content .settings-notification-state {
+  min-width: 0;
+  font: 600 0.82rem/1.5 var(--font-ui);
+  color: var(--ui-text) !important;
+}
+body.settings-page .main-content .settings-notification-state.is-off {
+  color: var(--ui-muted) !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  body.settings-page .settings-notification-control > span,
+  body.settings-page .settings-notification-control > span::before {
+    transition: none;
+  }
+}
+@media (min-width: 901px) {
+  /* Settings: account tools followed by readable, clearly grouped sections. */
+  body.settings-page.personal-settings-page .settings-shell {
+    gap: 22px !important;
+  }
+  body.settings-page.personal-settings-page .settings-profile {
+    padding: 0 !important;
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 22px !important;
+  }
+  body.settings-page.personal-settings-page .settings-account-actions {
+    padding: 18px 24px !important;
+    border: 1px solid var(--personal-line) !important;
+    border-radius: 16px;
+    background: var(--personal-paper);
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  body.settings-page.personal-settings-page
+    .settings-profile
+    > :is(.settings-form, .course-token-settings) {
+    margin: 0 !important;
+    padding: 26px !important;
+    border: 1px solid var(--personal-line) !important;
+    border-radius: 18px !important;
+    background: var(--ui-surface) !important;
+    align-content: start;
+  }
+  body.settings-page .settings-profile > :is(#settings-form, .course-token-settings) {
+    grid-column: 1 / -1;
+  }
+  body.settings-page .settings-avatar-editor {
+    padding: 24px;
+    border-radius: 14px;
+    background: var(--personal-paper);
+    margin-bottom: 8px;
+    gap: 24px;
+  }
+  body.settings-page .settings-avatar-copy h2,
+  body.settings-page .settings-section-heading h2 {
+    font: 600 1.25rem/1.5 var(--font-display);
+    margin-top: 0;
+  }
+  body.settings-page .main-content .settings-section-heading p,
+  body.settings-page .main-content #settings-avatar-help {
+    font: 400 0.92rem/1.8 var(--font-ui);
+    color: var(--ui-muted) !important;
+  }
+  body.settings-page .main-content .auth-field > span {
+    font: 600 0.94rem/1.5 var(--font-ui);
+  }
+  body.settings-page #settings-form .settings-grid > .auth-field {
+    align-self: start;
+    align-content: start;
+  }
+  body.settings-page .main-content .auth-field :is(input, textarea, select) {
+    border: 1px solid var(--ui-line) !important;
+    border-radius: 10px !important;
+    padding: 12px 14px;
+    font: 400 1rem/1.6 var(--font-ui);
+    box-shadow: none !important;
+  }
+  body.settings-page .main-content .auth-field small {
+    font: 400 0.82rem/1.7 var(--font-ui);
+  }
+  body.settings-page .settings-typography-form .settings-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body.settings-page .settings-typography-preview {
+    padding: 18px;
+    border-radius: 12px;
+    background: var(--personal-paper);
+  }
+  body.settings-page .settings-notification-list {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  body.settings-page .settings-profile > :is(.settings-notification-form, .settings-password-form) {
+    display: flex;
+    flex-direction: column;
+    align-self: stretch;
+    min-width: 0;
+  }
+  body.settings-page .settings-password-form .settings-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body.settings-page :is(.settings-notification-form, .settings-password-form) > .auth-submit {
+    margin-top: auto;
+    align-self: center;
+  }
+  body.settings-page
+    :is(.settings-notification-form, .settings-password-form)
+    > .settings-message:empty {
+    display: none;
+  }
+  body.settings-page .settings-notification-row small {
+    font-weight: 400;
+  }
+  body.settings-page
+    .main-content
+    :is(.auth-submit, .settings-upload-button, .settings-profile-link) {
+    border-radius: 11px !important;
+    box-shadow: none !important;
+  }
+  @media (max-width: 1180px) {
+    body.settings-page.personal-settings-page .settings-profile,
+    body.settings-page .settings-notification-list {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}

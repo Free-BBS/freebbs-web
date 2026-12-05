@@ -135,18 +135,6 @@ body.world-page .world-main::before {
   margin: 0;
 }
 
-body.world-page .world-explorer-kicker {
-  color: #7ddfe5 !important;
-  font-family: var(--world-font-label);
-  font-size: clamp(0.72rem, 1vw, 0.86rem);
-  font-weight: 800;
-  letter-spacing: 0.19em;
-}
-
-body.theme-light.world-page .world-explorer-kicker {
-  color: #087887 !important;
-}
-
 .world-explorer-intro h1 {
   color: var(--world-paper) !important;
   font-family: var(--world-font-display);
@@ -161,93 +149,6 @@ body.world-page .world-explorer-intro > p:last-child {
   color: var(--world-muted) !important;
   font-size: clamp(0.88rem, 1.15vw, 1.02rem);
   line-height: 1.65;
-}
-
-.world-orbit-map {
-  position: relative;
-  width: min(100%, 1180px);
-  height: 100%;
-  min-height: 470px;
-  justify-self: center;
-}
-
-.world-route-layer {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  pointer-events: none;
-}
-
-.world-route {
-  fill: none;
-  stroke: rgba(108, 220, 225, 0.4);
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-dasharray: 9 14;
-  vector-effect: non-scaling-stroke;
-  animation: world-route-flow 7s linear infinite;
-}
-
-.world-route-signals {
-  animation-delay: -2.2s;
-}
-
-.world-route-circuits {
-  animation-delay: -4.4s;
-}
-
-body.theme-light.world-page .world-route {
-  stroke: rgba(12, 126, 139, 0.36);
-}
-
-.world-orbit-ring {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  z-index: 0;
-  translate: -50% -50%;
-  border: 1px solid var(--world-line);
-  border-radius: 50%;
-  pointer-events: none;
-}
-
-.world-orbit-ring::before,
-.world-orbit-ring::after {
-  content: '';
-  position: absolute;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #78dce2;
-  box-shadow: 0 0 18px rgba(120, 220, 226, 0.86);
-}
-
-.world-orbit-ring::before {
-  left: 13%;
-  top: 10%;
-}
-
-.world-orbit-ring::after {
-  right: 9%;
-  bottom: 17%;
-}
-
-.world-orbit-ring-outer {
-  width: 70%;
-  height: 72%;
-  transform: rotate(-12deg);
-  animation: world-orbit-drift 20s linear infinite;
-}
-
-.world-orbit-ring-inner {
-  width: 49%;
-  height: 54%;
-  border-style: dashed;
-  transform: rotate(17deg);
-  animation: world-orbit-drift-reverse 16s linear infinite;
 }
 
 .world-core {
@@ -373,19 +274,6 @@ body.theme-light.world-page .world-core {
   filter: drop-shadow(0 10px 20px rgba(0, 0, 0, 0.28));
 }
 
-body.world-page .world-core-kicker {
-  margin: 2px 0 0;
-  color: #81dfe4 !important;
-  font-family: var(--world-font-label);
-  font-size: 0.66rem;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-}
-
-body.theme-light.world-page .world-core-kicker {
-  color: #125f6c !important;
-}
-
 .world-core strong {
   color: var(--world-paper) !important;
   font-family: var(--world-font-label);
@@ -397,149 +285,6 @@ body.theme-light.world-page .world-core-kicker {
 .world-core > span:last-child {
   color: var(--world-muted) !important;
   font-size: 0.7rem;
-}
-
-.world-island-button {
-  --island-accent: #78dce2;
-  position: absolute;
-  z-index: 5;
-  width: clamp(205px, 22vw, 280px);
-  display: grid;
-  justify-items: center;
-  padding: 0;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--world-paper);
-  font-family: var(--world-font-body);
-  cursor: pointer;
-  transition:
-    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
-    filter 260ms ease;
-}
-
-.world-island-math {
-  --island-accent: #72d7c9;
-  left: 2%;
-  top: 7%;
-}
-
-.world-island-signals {
-  --island-accent: #8cc5ee;
-  right: 2%;
-  top: 6%;
-}
-
-.world-island-circuits {
-  --island-accent: #efbd62;
-  left: 50%;
-  bottom: -8px;
-  translate: -50% 0;
-}
-
-.world-island-visual {
-  position: relative;
-  min-width: 0;
-  max-width: 100%;
-  width: 100%;
-  aspect-ratio: 1.28;
-  display: grid;
-  place-items: center;
-  animation: world-island-float 5.8s ease-in-out infinite alternate;
-}
-
-.world-island-signals .world-island-visual {
-  animation-delay: -1.8s;
-  animation-duration: 6.6s;
-}
-
-.world-island-circuits .world-island-visual {
-  animation-delay: -3.6s;
-  animation-duration: 7.2s;
-}
-
-.world-island-visual picture {
-  position: absolute;
-  inset: 0;
-  min-width: 0;
-  max-width: 100%;
-  width: 100%;
-  height: 100%;
-  display: grid;
-  place-items: center;
-}
-
-.world-island-visual img {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 112%;
-  height: 112%;
-  object-fit: contain;
-  transform: translate(-50%, -50%);
-  user-select: none;
-  -webkit-user-drag: none;
-  filter: drop-shadow(0 26px 28px rgba(0, 0, 0, 0.32))
-    drop-shadow(0 0 24px color-mix(in srgb, var(--island-accent) 22%, transparent));
-}
-
-.world-island-copy {
-  position: relative;
-  z-index: 2;
-  width: min(88%, 245px);
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 3px 12px;
-  margin-top: -36px;
-  padding: 12px 14px;
-  border: 1px solid color-mix(in srgb, var(--island-accent) 54%, transparent);
-  border-radius: 16px;
-  background: var(--world-panel);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
-    0 16px 34px rgba(0, 0, 0, 0.24);
-  text-align: left;
-  backdrop-filter: blur(15px);
-  -webkit-backdrop-filter: blur(15px);
-}
-
-.world-island-copy small {
-  grid-column: 1 / -1;
-  color: var(--island-accent) !important;
-  font-family: var(--world-font-label);
-  font-size: 0.66rem;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-}
-
-.world-island-copy strong {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--world-paper) !important;
-  font-family: var(--world-font-display);
-  font-size: clamp(0.98rem, 1.45vw, 1.22rem);
-  line-height: 1.25;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.world-island-copy > span:last-child {
-  color: var(--world-muted) !important;
-  font-family: var(--world-font-ui);
-  font-size: 0.68rem;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.world-island-button:hover {
-  z-index: 7;
-  transform: translateY(-7px) scale(1.035);
-  filter: brightness(1.06);
-}
-
-.world-island-button:active {
-  transform: translateY(-2px) scale(0.985);
 }
 
 .world-island-button:focus-visible,
@@ -786,17 +531,6 @@ body.world-page .world-modal-topics {
     width: min(470px, calc(100% - 300px));
   }
 
-  .world-island-button {
-    width: clamp(190px, 25vw, 250px);
-  }
-
-  .world-island-math {
-    left: 0;
-  }
-
-  .world-island-signals {
-    right: 0;
-  }
 }
 
 @media (max-width: 900px) {
@@ -829,20 +563,6 @@ body.world-page .world-modal-topics {
     text-align: center;
   }
 
-  .world-orbit-map {
-    min-height: 0;
-    height: auto;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    align-items: stretch;
-    gap: 14px;
-  }
-
-  .world-route-layer,
-  .world-orbit-ring {
-    display: none;
-  }
-
   .world-core {
     position: relative;
     left: auto;
@@ -854,46 +574,6 @@ body.world-page .world-modal-topics {
     margin-bottom: 12px;
   }
 
-  .world-island-button,
-  .world-island-math,
-  .world-island-signals,
-  .world-island-circuits {
-    position: relative;
-    inset: auto;
-    width: 100%;
-    min-width: 0;
-    max-width: 280px;
-    min-height: 228px;
-    justify-self: center;
-    align-content: end;
-    translate: none;
-    border: 1px solid color-mix(in srgb, var(--island-accent) 35%, transparent);
-    border-radius: 22px;
-    background: color-mix(in srgb, var(--world-panel) 74%, transparent);
-    overflow: hidden;
-  }
-
-  .world-island-visual {
-    min-width: 0;
-    max-width: 100%;
-    align-self: stretch;
-  }
-
-  .world-island-visual picture {
-    min-width: 0;
-    max-width: 100%;
-  }
-
-  .world-island-copy {
-    min-width: 0;
-    max-width: calc(100% - 20px);
-    width: calc(100% - 20px);
-    margin: -28px 10px 10px;
-  }
-
-  .world-island-button:hover {
-    transform: translateY(-3px);
-  }
 }
 
 @media (max-width: 640px) {
@@ -905,36 +585,9 @@ body.world-page .world-modal-topics {
     font-size: clamp(2rem, 10vw, 3rem);
   }
 
-  .world-orbit-map {
-    grid-template-columns: 1fr;
-    gap: 12px;
-  }
-
   .world-core {
     grid-column: auto;
     width: 150px;
-  }
-
-  .world-island-button,
-  .world-island-math,
-  .world-island-signals,
-  .world-island-circuits {
-    max-width: 520px;
-    min-height: 150px;
-    grid-template-columns: minmax(132px, 44%) minmax(0, 1fr);
-    align-items: center;
-    padding: 8px;
-  }
-
-  .world-island-visual {
-    width: 100%;
-    aspect-ratio: 1.18;
-  }
-
-  .world-island-copy {
-    width: 100%;
-    margin: 0;
-    align-self: center;
   }
 
   .world-modal {
@@ -984,14 +637,6 @@ body.world-page .world-modal-topics {
 @media (max-height: 690px) and (min-width: 901px) {
   .world-explorer {
     padding-top: 24px;
-  }
-
-  .world-orbit-map {
-    min-height: 390px;
-  }
-
-  .world-island-button {
-    width: clamp(184px, 22vw, 244px);
   }
 
   .world-core {
@@ -1295,50 +940,6 @@ body.theme-light.world-page {
   -webkit-user-drag: none;
   filter: drop-shadow(0 22px 24px rgba(0, 0, 0, 0.34))
     drop-shadow(0 0 26px color-mix(in srgb, var(--island-accent) 30%, transparent));
-}
-
-.island-orbit-placeholder {
-  position: relative;
-  width: min(72%, 150px);
-  aspect-ratio: 1;
-  display: grid;
-  place-items: center;
-  border: 1px solid color-mix(in srgb, var(--island-accent) 28%, #1b2227);
-  border-radius: 50%;
-  background:
-    radial-gradient(circle at 34% 28%, rgba(255, 255, 255, 0.16), transparent 9%),
-    radial-gradient(circle at 62% 67%, rgba(255, 255, 255, 0.08), transparent 13%),
-    radial-gradient(circle at 38% 34%, #252d32, #090d11 66%, #020405 100%);
-  box-shadow:
-    inset -18px -20px 26px rgba(0, 0, 0, 0.52),
-    0 18px 30px rgba(0, 0, 0, 0.38),
-    0 0 24px color-mix(in srgb, var(--island-accent) 12%, transparent);
-  color: rgba(244, 248, 248, 0.68) !important;
-  font-family: var(--world-font-display);
-  font-size: clamp(1.3rem, 3vw, 2rem);
-  font-weight: 800;
-  letter-spacing: 0.08em;
-}
-
-.island-orbit-placeholder::before {
-  content: '';
-  position: absolute;
-  left: -18%;
-  top: 48%;
-  width: 136%;
-  height: 24%;
-  border: 2px solid rgba(174, 190, 197, 0.22);
-  border-radius: 50%;
-  transform: rotate(-11deg);
-}
-
-.island-orbit-placeholder::after {
-  content: '';
-  width: 34%;
-  height: 34%;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 50%;
-  box-shadow: 30px -22px 0 -8px rgba(255, 255, 255, 0.05);
 }
 
 .island-orbit-copy {
@@ -2278,10 +1879,6 @@ body.theme-light.world-page .world-modal-visual > span:last-child {
 
   .world-orbit .world-core img {
     width: 44px;
-  }
-
-  .world-orbit .world-core-kicker {
-    font-size: 0.52rem;
   }
 
   .world-orbit .world-core strong {

@@ -165,7 +165,7 @@ test('all four scenes have four compressed local seasonal photos', () => {
 });
 
 test('shared desktop chrome leaves new immersive and preview scene dimensions intact', () => {
-  const polish = read('public/shell/personal-polish.css');
+  const polish = read('public/features/profile/profile-extras.css');
   const css = read('public/features/ranch/ranch-page.css');
   assert.match(polish, /body.public-profile-page:not\(\.ranch-page\) :is\(\.profile-ranch/);
   assert.match(polish, /\.profile-ranch:not\(\.ranch-photographic\) \.ranch-scene/);

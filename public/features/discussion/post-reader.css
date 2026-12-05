@@ -692,3 +692,35 @@ body.discussion-page
   padding: 10px 20px;
   cursor: pointer;
 }
+
+/* Desktop reading rhythm matches the homepage/shop, with user-selected fonts.
+   Mobile navigation and the laser's own visual surface are deliberately retained. */
+@media (min-width: 901px) {
+  body.discussion-page.post-reading #discussion-detail-title {
+    font-size: clamp(1.7rem, 2.4vw, 2.25rem) !important;
+  }
+
+  body.discussion-page.post-reading #discussion-markdown-body,
+  body.discussion-page #discussion-detail .discussion-comment-content {
+    font-size: 1.05rem !important;
+    line-height: 1.9;
+  }
+
+  body.discussion-page
+    #discussion-detail
+    :is(.discussion-comment-meta, .discussion-detail-meta, .discussion-comment-parent) {
+    font-size: 0.85rem;
+    line-height: 1.65;
+  }
+
+  body.discussion-page
+    #discussion-detail
+    :is(
+      .discussion-comment-action,
+      .discussion-comment-reply-button,
+      .discussion-comment-thread-toggle
+    ) {
+    font-size: 0.85rem !important;
+    min-height: 36px;
+  }
+}

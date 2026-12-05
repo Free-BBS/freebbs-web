@@ -236,7 +236,6 @@
     padding-top: calc(76px + env(safe-area-inset-top, 0px)) !important;
   }
   body:is(.personal-settings-page, .personal-workbench-page).theme-light {
-    --ui-page: #fff;
     --bbs-shell-page: #fff;
     background: #fff !important;
   }

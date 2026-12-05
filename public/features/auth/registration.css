@@ -571,3 +571,10 @@ body:has(.band-challenge[open]) {
     font-size: 0.8rem;
   }
 }
+
+.registration-note {
+  margin: 0 0 20px;
+  color: var(--ui-muted, #52666b);
+  font-size: 0.9rem;
+  line-height: 1.6;
+}

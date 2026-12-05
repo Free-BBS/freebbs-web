@@ -18,16 +18,7 @@ function createLabPreview({
       '/publish': 'pages/publish.html',
     },
     previewNotice: '代码实验室联调：使用隔离容器执行，账号、帖子和实验快照仅保存在本地内存。',
-    transformHtml: (html) =>
-      preparePageShell(html)
-        .replace(
-          '</head>',
-          '<link rel="stylesheet" href="/shell/site-search.css"><link rel="stylesheet" href="/shell/mobile-shell.css"><link rel="stylesheet" href="/shell/desktop-elegant.css"><link rel="stylesheet" href="/shell/page-transitions.css"><link rel="stylesheet" href="/shell/desktop-shell.css"><link rel="stylesheet" href="/shell/personal-polish.css"></head>',
-        )
-        .replace(
-          '</body>',
-          '<script src="/shell/site-search.js" defer></script><script src="/shell/mobile-shell.js" defer></script><script src="/shell/page-transitions.js" defer></script><script src="/shell/desktop-shell.js" defer></script></body>',
-        ),
+    transformHtml: preparePageShell,
     extraApi: async ({ route, method, body }) => {
       if (route === '/api/discussion/posts' && method === 'POST') {
         const post = {

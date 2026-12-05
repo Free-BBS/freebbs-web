@@ -59,7 +59,7 @@ test('homepage retains all original data hooks, with each id unique', () => {
   ])
     assert.ok(ids.includes(id), id);
   assert.ok(html.indexOf('src="/shell/app-boot.js"') < html.indexOf('src="/features/home/home-page.js"'));
-  assert.ok(html.indexOf('href="/features/home/home.css"') > html.indexOf('href="/shell/layout-fixes.css"'));
+  assert.ok(html.indexOf('href="/features/home/home.css"') > html.indexOf('href="/shell/ui-polish.css"'));
 });
 
 test('homepage loads the top ten heat users in a five-row scrollable viewport', () => {

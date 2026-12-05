@@ -17,7 +17,7 @@ const resources = new Map(
     'public/shell/theme-tokens.css',
     'public/shell/actions.css',
     'public/shell/ui-state.css',
-    'public/shell/desktop-elegant.css',
+    'public/shell/desktop-shell.css',
     'public/features/discussion/post-reader.css',
     'development/apps/web/src/styles/tokens.css',
     'development/apps/web/src/styles/theme.css',
@@ -35,7 +35,7 @@ function fixture(development) {
         '/development/apps/web/src/styles/theme.css',
         '/development/apps/web/src/styles/components.css',
       ]
-    : ['/shell/styles.css', '/shell/ui-polish.css', '/shell/desktop-elegant.css', '/features/discussion/post-reader.css'];
+    : ['/shell/styles.css', '/shell/ui-polish.css', '/shell/desktop-shell.css', '/features/discussion/post-reader.css'];
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
     ${css.map((url) => `<link rel="stylesheet" href="${url}">`).join('\n')}
     </head><body class="theme-light ${development ? '' : 'discussion-page'}">
@@ -334,8 +334,8 @@ async function main() {
         }
         if (application === 'public') {
           const themed = await actionState(page, 'danger');
-          assert.equal(themed.page, mode === 'dark' ? '#0d181d' : '#f4f6f8');
-          assert.equal(themed.danger, mode === 'dark' ? '#ff9b8f' : '#9b3429');
+          assert.equal(themed.page, mode === 'dark' ? '#151517' : '#f5f5f7');
+          assert.equal(themed.danger, mode === 'dark' ? '#ff8f84' : '#c43d32');
           const before = await page.$('#thread');
           const rect = await before.boundingBox();
           await page.mouse.move(rect.x + 2, rect.y + 2);

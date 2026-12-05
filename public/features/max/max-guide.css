@@ -77,9 +77,6 @@ body.theme-dark {
   :is(.guide-tag, .guide-progress-label, .guide-place a, .guide-text-link, .guide-economy-card a) {
   --bbs-shell-text: var(--ui-accent);
 }
-.guide-main .guide-tag-future {
-  --bbs-shell-text: var(--guide-gold);
-}
 .guide-main :is(.guide-secondary, .guide-task) {
   --bbs-shell-text: var(--guide-ink);
 }
@@ -429,10 +426,6 @@ body.theme-dark {
   font: 600 0.72rem/1.7 var(--font-ui, sans-serif);
   white-space: nowrap;
 }
-.guide-tag-future {
-  color: var(--guide-gold);
-  background: var(--guide-gold-soft);
-}
 .guide-place h3 {
   margin: 22px 0 6px;
 }
@@ -462,26 +455,6 @@ body.theme-dark {
 .guide-missions > p {
   color: var(--guide-muted);
   font-size: 0.9rem;
-}
-.guide-progress-label {
-  font-size: 0.9rem;
-  white-space: nowrap;
-  color: var(--ui-accent);
-}
-.guide-progress-track {
-  height: 6px;
-  background: var(--guide-mint);
-  border-radius: 10px;
-  margin: 25px 0;
-  overflow: hidden;
-}
-.guide-progress-track span {
-  display: block;
-  height: 100%;
-  width: 0;
-  background: var(--ui-accent);
-  transition: width 0.35s;
-  border-radius: inherit;
 }
 .guide-task-list {
   display: grid;
@@ -520,34 +493,6 @@ body.theme-dark {
   font-size: 0.75rem;
   color: var(--guide-muted);
 }
-.guide-mission-foot {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-  padding-top: 20px;
-}
-.guide-mission-foot p {
-  font-size: 0.82rem;
-  color: var(--guide-muted);
-}
-.guide-community {
-  display: grid;
-  grid-template-columns: 1.1fr 1fr;
-  gap: 50px;
-}
-.guide-community > div:first-child {
-  padding-top: 20px;
-}
-.guide-community p {
-  color: var(--guide-muted);
-}
-.guide-community .guide-quote {
-  color: var(--guide-gold);
-}
-.guide-text-link {
-  font-size: 0.87rem;
-}
 .guide-economy-card {
   padding: 32px;
   border-radius: 22px;
@@ -568,22 +513,6 @@ body.theme-dark {
 }
 .guide-horizon > p {
   max-width: 900px;
-  color: var(--guide-muted);
-}
-.guide-future-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 28px;
-  margin-top: 28px;
-}
-.guide-future-grid article {
-  border-top: 1px solid var(--guide-line);
-}
-.guide-future-grid h3 {
-  font-size: 1rem;
-}
-.guide-future-grid p {
-  font-size: 0.87rem;
   color: var(--guide-muted);
 }
 .guide-farewell {

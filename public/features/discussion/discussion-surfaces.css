@@ -203,3 +203,230 @@ body.discussion-page
   .discussion-reaction-button[aria-pressed='true'] {
   color: var(--ui-accent) !important;
 }
+
+/* Desktop reading rhythm matches the homepage/shop, with user-selected fonts.
+   Mobile navigation and the laser's own visual surface are deliberately retained. */
+@media (min-width: 901px) {
+  body.discussion-page
+    :is(
+      .discussion-board-about h2,
+      .discussion-post-card h3,
+      .discussion-post-title,
+      .discussion-detail-head h2,
+      .discussion-comments-head h3
+    ) {
+    font-family: var(--font-display) !important;
+  }
+
+  body.discussion-page:not(.post-reading) .main-content .discussion-board-list {
+    gap: 10px !important;
+    padding: 10px 0 12px;
+  }
+
+  body.discussion-page:not(.post-reading) .main-content .discussion-board-chip {
+    padding: 10px 16px !important;
+    border: 1px solid transparent !important;
+    border-radius: 12px !important;
+    font-size: 1rem !important;
+    line-height: 1.5;
+  }
+
+  body.discussion-page:not(.post-reading) .main-content .discussion-board-chip.is-active,
+  body.discussion-page:not(.post-reading) .main-content .discussion-board-chip:hover {
+    background: color-mix(in srgb, var(--ui-accent) 8%, var(--ui-page)) !important;
+    border-color: var(--ui-line-strong) !important;
+  }
+
+  body.discussion-page:not(.post-reading) .main-content .discussion-post-card:not(.has-laser-glow) {
+    background: var(--ui-surface) !important;
+    border: 1px solid var(--ui-line) !important;
+    border-radius: 16px !important;
+    box-shadow: 0 3px 12px rgb(0 0 0 / 3%) !important;
+  }
+
+  body.discussion-page:not(.post-reading) .main-content .discussion-post-card {
+    padding: 24px !important;
+    gap: 18px !important;
+  }
+
+  body.discussion-page #discussion-post-list {
+    gap: 16px !important;
+  }
+
+  body.discussion-page:not(.post-reading)
+    .main-content
+    :is(.discussion-filter-chip, .discussion-create-toggle, .discussion-board-name) {
+    font-size: 0.95rem !important;
+    line-height: 1.6;
+  }
+
+  body.discussion-page:not(.post-reading) .main-content .discussion-post-card h3,
+  body.discussion-page:not(.post-reading) .main-content .discussion-post-title {
+    font-family: var(--font-display);
+    font-size: 1.35rem !important;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+
+  body.discussion-page:not(.post-reading)
+    .main-content
+    .discussion-post-card
+    .discussion-post-title {
+    color: var(--surface-ink) !important;
+  }
+
+  body.discussion-page:not(.post-reading)
+    .main-content
+    :is(.discussion-post-excerpt, .discussion-board-about-body) {
+    font-size: 1rem !important;
+    line-height: 1.8;
+  }
+
+  body.discussion-page:not(.post-reading)
+    .main-content
+    :is(
+      .discussion-post-source,
+      .discussion-post-actions,
+      .discussion-reaction-button,
+      .discussion-comment-count,
+      .discussion-post-open,
+      .discussion-sort-button
+    ) {
+    font-size: 0.9rem !important;
+    line-height: 1.6;
+  }
+
+  body.discussion-page #discussion-filter-status {
+    font-size: 0.85rem;
+  }
+}
+
+@media (min-width: 901px) {
+  /* Discussion and Max use line-based separation instead of card stacks. */
+  body.discussion-page .main-content,
+  body.discussion-page .main-content > .settings-shell,
+  body.discussion-page .main-content .discussion-shell {
+    width: 100% !important;
+    max-width: none !important;
+    margin-inline: 0 !important;
+  }
+
+  body.discussion-page .main-content::before {
+    max-width: none;
+    margin-inline: 0;
+  }
+
+  /* A translated entrance animation also moves the sticky navigation beneath it. */
+  body.discussion-page .main-content > .settings-shell {
+    animation: none !important;
+  }
+
+  body.discussion-page .discussion-layout,
+  body.discussion-page .discussion-layout:not(.is-detail-view) {
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-areas:
+      'stats'
+      'feed';
+  }
+
+  body.discussion-page .discussion-page-heading {
+    padding-bottom: 26px;
+    border-bottom: 1px solid var(--ui-line);
+  }
+
+  body.discussion-page
+    .main-content
+    .discussion-layout:not(.is-detail-view)
+    .discussion-stats-sidebar {
+    position: sticky;
+    top: 92px;
+    z-index: 100;
+    isolation: isolate;
+    overflow: visible;
+    display: block;
+    width: 100%;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: var(--ui-page) !important;
+    box-shadow: none !important;
+  }
+
+  /* The board row masks scrolling avatars and previews in the side gutters too. */
+  body.discussion-page .discussion-layout:not(.is-detail-view) .discussion-stats-sidebar::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0 calc(-1 * var(--bbs-content-gutter));
+    background: var(--ui-page);
+    pointer-events: none;
+  }
+
+  body.discussion-page .discussion-stats-sidebar .discussion-stats-section {
+    padding: 0;
+    border: 0;
+  }
+
+  body.discussion-page .discussion-stats-sidebar h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  body.discussion-page .main-content .discussion-board-list {
+    gap: 20px !important;
+  }
+
+  body.discussion-page .main-content .discussion-board-chip {
+    width: auto !important;
+    min-width: auto !important;
+    min-height: 44px;
+    padding: 8px 2px !important;
+    border: 0 !important;
+    border-bottom: 2px solid transparent !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  body.discussion-page .main-content .discussion-board-chip:hover,
+  body.discussion-page .main-content .discussion-board-chip.is-active {
+    border-bottom-color: var(--discussion-accent-strong) !important;
+    background: transparent !important;
+  }
+
+  body.discussion-page .main-content .discussion-board-about {
+    margin-bottom: 18px;
+    padding: 18px 0 !important;
+    border: 0 !important;
+    border-bottom: 1px solid var(--discussion-line) !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  body.discussion-page .discussion-feed-toolbar-actions #discussion-deleted-filter {
+    display: inline-flex;
+    grid-template-columns: none;
+    align-items: center;
+    gap: 7px;
+    min-width: max-content;
+    white-space: nowrap;
+  }
+
+  body.discussion-page .discussion-feed-toolbar-actions #discussion-deleted-filter.hidden {
+    display: none !important;
+  }
+
+  body.discussion-page .discussion-post-card {
+    border-inline: 0 !important;
+    border-top: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+  }
+}

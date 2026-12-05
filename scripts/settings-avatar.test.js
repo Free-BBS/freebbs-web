@@ -265,13 +265,13 @@ test('production settings loads controller before app and exposes local live fee
     'shell/username-guard.js',
     'shell/notifications.js',
     'features/course/course-upload.js',
-    'shell/layout-fixes.css',
+    'shell/ui-polish.css',
   ]) {
     assert.ok(html.includes(`/${sharedAsset}`), `settings keeps ${sharedAsset}`);
   }
   assert.ok(html.indexOf('/shell/username-guard.js') < html.indexOf('/shell/app-boot.js'));
   assert.ok(html.indexOf('/features/course/course-upload.js') > html.indexOf('/shell/app-boot.js'));
-  assert.ok(html.indexOf('/features/settings/settings-avatar.css') > html.indexOf('/shell/layout-fixes.css'));
+  assert.ok(html.indexOf('/features/settings/settings-avatar.css') > html.indexOf('/shell/ui-polish.css'));
   assert.match(html, /<button[^>]*type="button"[^>]*data-avatar-action="choose"/);
   assert.match(html, /data-avatar-message[\s\S]*?role="status"[\s\S]*?aria-live="polite"/);
   assert.match(html, /aria-describedby="settings-avatar-help"/);

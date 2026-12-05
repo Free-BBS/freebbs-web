@@ -1063,6 +1063,7 @@ body.theme-dark[data-public-profile-theme='card_blueprint'] {
 body.theme-dark[data-public-profile-theme='card_twilight'] {
   background: #201c2d !important;
 }
+/* Card skins override the site palette only inside their owner's profile card. */
 .public-profile-shell[data-profile-card='card_blueprint'] {
   --ui-text: #214c55;
   --ui-text-muted: #4a6b71;
@@ -1749,4 +1750,101 @@ body.electromagnetic-page .shop-category-sample .shop-ranch-preview {
 }
 #public-profile-wardrobe {
   scroll-margin-top: calc(var(--desktop-header-height, 100px) + 16px);
+}
+
+@media (min-width: 901px) {
+  /* Profile: do not repaint purchased themes; refine only their spacing/chrome. */
+  body.public-profile-page .main-content .settings-header {
+    display: none;
+  }
+  body.public-profile-page .main-content .public-profile-shell {
+    padding: clamp(24px, 3vw, 42px);
+    border: 1px solid var(--personal-line);
+    border-radius: 24px !important;
+    gap: 24px;
+  }
+  body.public-profile-page .public-profile-header {
+    align-items: center;
+    gap: 28px;
+    padding-bottom: 18px;
+  }
+  body.public-profile-page .public-profile-copy h2 {
+    font-size: clamp(1.6rem, 2.4vw, 2.2rem);
+    margin-bottom: 12px;
+  }
+  body.public-profile-page .public-profile-meta {
+    font-size: 0.88rem;
+  }
+  body.public-profile-page .public-profile-stats {
+    display: flex;
+    gap: 12px;
+  }
+  body.public-profile-page .public-profile-stat {
+    flex: 1;
+    padding: 16px 22px;
+    border-radius: 14px;
+    border: 1px solid var(--ui-line);
+  }
+  body.public-profile-page .public-profile-stat strong {
+    font: 600 1.65rem/1.3 var(--font-ui);
+    font-variant-numeric: tabular-nums;
+  }
+  body.public-profile-page .public-profile-field p {
+    font-size: 1rem;
+    font-weight: 400;
+    line-height: 1.9;
+  }
+  body.public-profile-page:not(.ranch-page) :is(.profile-ranch, .profile-wardrobe) {
+    padding: 28px;
+    border-radius: 18px;
+    box-shadow: none;
+  }
+  body.public-profile-page .wardrobe-slots {
+    gap: 16px;
+  }
+  body.public-profile-page .wardrobe-slots section {
+    padding: 18px;
+    border-radius: 14px;
+  }
+  body.public-profile-page .wardrobe-slots button {
+    border-radius: 8px;
+  }
+  /* Photographic previews and the standalone ranch own their scene dimensions. */
+  body.public-profile-page .profile-ranch:not(.ranch-photographic) .ranch-scene {
+    height: 360px;
+    border-radius: 18px;
+    --ranch-sky: linear-gradient(175deg, #e6efeb, #f8f0d9);
+    --ranch-distant: #c8d7c5;
+    --ranch-hill-back: #b6cbb0;
+    --ranch-hill: #a4be9b;
+    --ranch-meadow: #c7d5af;
+    --ranch-path: #e6d6b6;
+  }
+  body.theme-dark.public-profile-page .profile-ranch:not(.ranch-photographic) .ranch-scene {
+    --ranch-sky: linear-gradient(175deg, #172c39, #304245);
+    --ranch-distant: #374f52;
+    --ranch-hill-back: #395850;
+    --ranch-hill: #345148;
+    --ranch-meadow: #48664c;
+    --ranch-path: #746e52;
+  }
+  body.public-profile-page .ranch-wool {
+    border-radius: 16px;
+    padding: 24px;
+  }
+  body.public-profile-page .ranch-wool-stages > div {
+    border-radius: 12px;
+    box-shadow: none;
+  }
+  body.public-profile-page .ranch-kicker {
+    font-family: var(--font-ui);
+  }
+  body.public-profile-page .ranch-rules {
+    padding: 16px;
+    border-radius: 12px;
+    border: 1px solid var(--ui-line);
+  }
+  body.public-profile-page .ranch-rules summary {
+    cursor: pointer;
+  }
 }

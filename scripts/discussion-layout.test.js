@@ -8,7 +8,8 @@ const { servedPage } = require('./helpers/served-page');
 const root = path.join(__dirname, '..');
 const html = servedPage(path.join(root, 'public/pages/discussion.html'));
 const css = fs.readFileSync(path.join(root, 'public/features/discussion/discussion.css'), 'utf8');
-const desktopCss = fs.readFileSync(path.join(root, 'public/shell/desktop-elegant.css'), 'utf8');
+const desktopShell = fs.readFileSync(path.join(root, 'public/shell/desktop-shell.css'), 'utf8');
+const discussionSurfaces = fs.readFileSync(path.join(root, 'public/features/discussion/discussion-surfaces.css'), 'utf8');
 const postReaderCss = fs.readFileSync(path.join(root, 'public/features/discussion/post-reader.css'), 'utf8');
 const appSource = readAppSource();
 
@@ -75,19 +76,19 @@ test('discussion boards precede the feed and obsolete personal statistics are ab
 
 test('desktop header covers both gutters and boards stick below it with an opaque surface', () => {
   assert.match(
-    desktopCss,
+    discussionSurfaces,
     /body\.discussion-page \.main-content > \.settings-shell\s*\{[^}]*animation: none !important;/s,
   );
   assert.match(
-    desktopCss,
+    desktopShell,
     /body:not\(\.auth-page-body\) > \.mobile-header-backdrop\s*\{[^}]*display: block;[^}]*position: fixed;[^}]*z-index: 109;[^}]*inset: 0 0 auto var\(--bbs-shell-width\);[^}]*height: 92px;[^}]*background: var\(--ui-page\);/s,
   );
   assert.match(
-    desktopCss,
+    discussionSurfaces,
     /\.discussion-layout:not\(\.is-detail-view\)\s*\.discussion-stats-sidebar\s*\{[^}]*position: sticky;[^}]*top: 92px;[^}]*z-index: 100;[^}]*background: var\(--ui-page\) !important;/s,
   );
   assert.match(
-    desktopCss,
+    discussionSurfaces,
     /\.discussion-stats-sidebar::before\s*\{[^}]*inset: 0 calc\(-1 \* var\(--bbs-content-gutter\)\);[^}]*background: var\(--ui-page\);/s,
   );
 });
@@ -100,15 +101,15 @@ test('desktop discussion layout uses a single column with horizontal board navig
 
 test('desktop discussion content fills the space beside the navigation rail', () => {
   assert.match(
-    desktopCss,
+    discussionSurfaces,
     /body\.discussion-page \.main-content\s*>\s*\.settings-shell[^{]*{[^}]*width:\s*100%\s*!important;[^}]*max-width:\s*none\s*!important;/s,
   );
   assert.match(
-    desktopCss,
+    discussionSurfaces,
     /body\.discussion-page \.main-content::before\s*{[^}]*max-width:\s*none;/s,
   );
   assert.match(
-    desktopCss,
+    discussionSurfaces,
     /body\.discussion-page \.discussion-layout:not\(\.is-detail-view\)[^{]*{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)\s*!important;/s,
   );
 });

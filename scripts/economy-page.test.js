@@ -368,7 +368,7 @@ test('scoped CSS removes ratio stretch, bounds dialogs and follows theme variabl
   for (const file of ['pages/electromagnetic.html', 'pages/inventory.html']) {
     const html = servedPage(file);
     assert.ok(html.indexOf('/features/economy/economy.css') > html.indexOf('/shell/ui-polish.css'));
-    assert.ok(html.indexOf('/features/economy/economy.css') > html.indexOf('/shell/layout-fixes.css'));
+    assert.ok(html.indexOf('/features/economy/economy.css') > html.indexOf('/shell/ui-polish.css'));
     for (const sharedAsset of [
       'shell/username-guard.css',
       'shell/notifications.css',

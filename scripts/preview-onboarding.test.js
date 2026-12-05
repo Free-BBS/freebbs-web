@@ -435,22 +435,20 @@ test('onboarding preview uses real local pages, account progress and transaction
       const styles = [
         'site-search',
         'mobile-shell',
-        'desktop-elegant',
         'page-transitions',
         'desktop-shell',
-        'personal-polish',
       ];
       const scripts = ['site-search', 'mobile-shell', 'page-transitions', 'desktop-shell'];
-      const head = styles.map((name) => `<link rel="stylesheet" href="/${name}.css">`).join('');
-      const body = scripts.map((name) => `<script src="/${name}.js" defer></script>`).join('');
+      const head = styles.map((name) => `<link rel="stylesheet" href="/shell/${name}.css">`).join('');
+      const body = scripts.map((name) => `<script src="/shell/${name}.js" defer></script>`).join('');
       assert.deepEqual(
         production.SITE_STYLES,
-        styles.map((name) => `/${name}.css`),
+        styles.map((name) => `/shell/${name}.css`),
         'Keep the preview aligned with the production CSS order',
       );
       assert.deepEqual(
         production.SITE_SCRIPTS,
-        scripts.map((name) => `/${name}.js`),
+        scripts.map((name) => `/shell/${name}.js`),
         'Keep the preview aligned with the production shell scripts',
       );
       for (const route of ['/settings', '/guide', '/world', '/discussion', '/aichat']) {
@@ -460,13 +458,13 @@ test('onboarding preview uses real local pages, account progress and transaction
           html.includes(`${body}</body>`),
           `${route}: shell scripts must follow page scripts`,
         );
-        assert.equal(html.split('href="/shell/desktop-elegant.css"').length - 1, 1, route);
+        assert.equal(html.split('href="/shell/desktop-shell.css"').length - 1, 1, route);
         assert.equal(html.split('data-shared-footer').length - 1, 1, route);
         assert.match(html, /<body[^>]*>\s*<script src="\/shell\/typography.js"><\/script>/, route);
       }
       for (const asset of [
-        ...styles.map((name) => `/${name}.css`),
-        ...scripts.map((name) => `/${name}.js`),
+        ...styles.map((name) => `/shell/${name}.css`),
+        ...scripts.map((name) => `/shell/${name}.js`),
       ]) {
         assert.equal((await fetch(origin + asset)).status, 200, asset);
       }

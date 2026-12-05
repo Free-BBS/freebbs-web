@@ -43,7 +43,7 @@ node --check public/features/surveys/surveys-common.js
 npm run test:ui-page-migration
 node --check public/shell/mobile-shell.js
 node --check public/features/profile/mobile-personal.js
-test -s public/shell/desktop-elegant.css
+test -s public/shell/desktop-shell.css
 node --test backend/weekly-digest.test.js backend/mailer.test.js
 node --test backend/initialize-once.test.js scripts/static-response.test.js
 node --check backend/server.js

@@ -60,17 +60,18 @@ test('shared action display cannot reveal controls with the native hidden attrib
 });
 
 test('shared action foreground/fill pairs meet normal-text contrast in both themes', () => {
-  for (const pair of [
-    ['#ffffff', '#0b5f6c'],
-    ['#ffffff', '#084c57'],
-    ['#071317', '#ffffff'],
-    ['#071317', '#edf2f3'],
-    ['#edf6f7', '#14242b'],
-    ['#edf6f7', '#1c3139'],
-    ['#ffffff', '#9b3429'],
-    ['#071317', '#ff9b8f'],
-  ]) {
-    assert.ok(contrast(...pair) >= 4.5, `${pair.join(' on ')} must remain readable`);
+  for (const selector of [':root', 'body.theme-dark']) {
+    const block = tokens.split(selector + ' {')[1].split('}')[0];
+    const color = (role) => block.match(new RegExp('--ui-' + role + ': (#[0-9a-f]{6});'))[1];
+    for (const [foreground, background] of [
+      ['action-contrast', 'action'],
+      ['action-contrast', 'action-hover'],
+      ['text', 'surface'],
+      ['text', 'surface-soft'],
+      ['danger-contrast', 'danger'],
+    ]) {
+      assert.ok(contrast(color(foreground), color(background)) >= 4.5, selector + ' ' + background);
+    }
   }
 });
 
@@ -81,7 +82,7 @@ test('legacy text rules exclude explicit action roles without raising selector s
 });
 
 test('shared desktop presses no longer move targets and comment positioning remains intact', () => {
-  const desktop = read('public/shell/desktop-elegant.css');
+  const desktop = read('public/shell/desktop-shell.css');
   assert.doesNotMatch(desktop, /:where\(a, button, summary\):active\s*\{/);
   const styles = read('public/shell/styles.css');
   assert.doesNotMatch(styles, /\.system-settings-(?:submit|clear|menu-item):active/);

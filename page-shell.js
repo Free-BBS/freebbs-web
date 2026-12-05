@@ -54,7 +54,6 @@ const PROFILES = {
       '/shell/ui-polish.css',
       '/shell/username-guard.css',
       '/shell/notifications.css',
-      '/shell/layout-fixes.css',
     ],
     scripts: ['/shell/typography.js', '/shell/username-guard.js', '/shell/request-runtime.js', '/shell/ui-state.js'],
     app: ['/shell/app-core.js', '/shell/markdown.js', '/shell/max-client.js', '/shell/app-boot.js', '/shell/notifications.js'],
@@ -63,7 +62,7 @@ const PROFILES = {
   auth: {
     head: true,
     typography: true,
-    styles: ['/shell/styles.css', '/shell/ui-polish.css', '/shell/username-guard.css', '/shell/layout-fixes.css'],
+    styles: ['/shell/styles.css', '/shell/ui-polish.css', '/shell/username-guard.css'],
     scripts: ['/shell/typography.js', '/shell/username-guard.js'],
     app: [],
   },
@@ -84,10 +83,8 @@ const PROFILE_END_STYLES = ['/shell/ui-system.css'];
 const SITE_STYLES = [
   '/shell/site-search.css',
   '/shell/mobile-shell.css',
-  '/shell/desktop-elegant.css',
   '/shell/page-transitions.css',
   '/shell/desktop-shell.css',
-  '/shell/personal-polish.css',
 ];
 const SITE_SCRIPTS = [
   '/shell/site-search.js',
@@ -174,7 +171,8 @@ function expandShellMarkers(source) {
       script('/shared/api.js'),
       ...(profileName === 'app' ? [script('/shared/html.js')] : []),
       ...(['app', 'auth'].includes(profileName) ? [script('/shell/theme-controls.js')] : []),
-      ...PROFILE_END_STYLES.map(stylesheet),
+      ...(profileName === 'bare' ? ['/shell/theme-tokens.css', ...PROFILE_END_STYLES] : PROFILE_END_STYLES)
+      .map(stylesheet),
     ].join('\n    '),
   );
   html = html.replace(

@@ -29,7 +29,7 @@ test('laboratory offers circuits, tools and four working language runtimes', () 
 test('shared shell preserves mobile breakpoints, original elements and privileged navigation', () => {
   assert.match(read('public/shell/desktop-shell.js'), /marker\.replaceWith\(element\)/);
   assert.match(read('public/shell/desktop-shell.css'), /@media \(min-width: 901px\)/);
-  assert.match(read('public/shell/personal-polish.css'), /@media \(min-width: 901px\)/);
+  assert.match(read('public/features/settings/settings-layout.css'), /@media \(min-width: 901px\)/);
   assert.match(
     readAppSource(),
     /label: '管理员端',[\s\S]*?className: 'system-settings-link hidden'/,
@@ -68,7 +68,7 @@ test('personal preview serves real pages, same shell, fake dialogs and no real A
     assert.equal(response.status, 200, route);
     const html = await response.text();
     assert.match(html, /desktop-shell\.css/);
-    assert.match(html, /personal-polish\.css/);
+    if (route === '/settings') assert.ok(html.includes('/features/settings/settings-layout.css'));
     assert.match(html, /desktop-shell\.js/);
     assert.match(response.headers.get('content-security-policy'), /connect-src 'self'/);
   }
