@@ -65,7 +65,10 @@ web_modules/
 .idea/
 *.code-workspace
 /AGENTS.md
-/.agents/
+/.agents/*
+!/.agents/skills/
+/.agents/skills/*
+!/.agents/skills/freebbs-repo-layout/
 /.codex/
 /docs/superpowers/
 
