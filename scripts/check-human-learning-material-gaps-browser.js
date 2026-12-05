@@ -314,7 +314,7 @@ async function main() {
     if (placeholder.entries.some((entry) => entry.quote === '这个知识点的正文暂未提供。'))
       report.findings.push({
         id: 'empty-document-placeholder-can-be-saved-as-original-text-annotation',
-        source: 'public/knowledge.js:1788; public/knowledge-annotations.js:515-532',
+        source: 'public/features/knowledge/knowledge.js:1788; public/features/knowledge/knowledge-annotations.js:515-532',
         impact:
           '课程正文为空时，系统自己的空态提示仍在原文容器内，可以被标记、保存并称作原文评注；这不是课程正文或学生查到的材料。应仅把空态排除可批注原文，保留普通笔记/资料任务。',
         evidence: placeholder,

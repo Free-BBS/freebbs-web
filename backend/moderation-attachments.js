@@ -4,9 +4,9 @@ const path = require('node:path');
 const { marked } = require('marked');
 const cheerio = require('cheerio');
 const sharp = require('sharp');
-const { parseReference: parseCircuitReference } = require('../public/circuit-embeds');
-const { parseReference: parseToolReference } = require('../public/tool-embeds');
-const { parseReference: parseLabReference } = require('../public/lab-results');
+const { parseReference: parseCircuitReference } = require('../public/features/circuit/circuit-embeds');
+const { parseReference: parseToolReference } = require('../public/features/tools/tool-embeds');
+const { parseReference: parseLabReference } = require('../public/features/labs/lab-results');
 
 const MAX_ATTACHMENT_BYTES = 4 * 1024 * 1024;
 const MAX_ATTACHMENT_DIMENSION = 1600;

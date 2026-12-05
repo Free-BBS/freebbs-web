@@ -3,10 +3,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const test = require('node:test');
-const ranch = require('../public/max-ranch');
+const ranch = require('../public/features/max/max-ranch');
 
 const root = path.join(__dirname, '../public');
-const extrasSource = fs.readFileSync(path.join(root, 'profile-extras.js'), 'utf8');
+const extrasSource = fs.readFileSync(path.join(root, 'features/profile/profile-extras.js'), 'utf8');
 function previews() {
   const context = vm.createContext({
     window: { addEventListener() {}, FreeBbsMaxRanch: ranch },
@@ -53,10 +53,10 @@ test('Max shop sample shares the real sheep and all four static limbs without mo
 });
 
 test('shop, inventory and detail all use the same preview resolver and load the shared sheep first', () => {
-  const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+  const app = fs.readFileSync(path.join(root, 'shell/app.js'), 'utf8');
   assert.equal([...app.matchAll(/renderShopItemMedia\(/g)].length, 5);
-  for (const file of ['electromagnetic.html', 'inventory.html']) {
+  for (const file of ['pages/electromagnetic.html', 'pages/inventory.html']) {
     const html = fs.readFileSync(path.join(root, file), 'utf8');
-    assert.ok(html.indexOf('src="/max-ranch.js"') < html.indexOf('src="/profile-extras.js"'));
+    assert.ok(html.indexOf('src="/features/max/max-ranch.js"') < html.indexOf('src="/features/profile/profile-extras.js"'));
   }
 });

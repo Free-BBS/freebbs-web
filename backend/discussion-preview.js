@@ -1,7 +1,7 @@
-const { parseReference: parseLabReference } = require('../public/lab-results');
+const { parseReference: parseLabReference } = require('../public/features/labs/lab-results');
 const { marked, Parser, TextRenderer } = require('marked');
-const { parseReference } = require('../public/circuit-embeds');
-const { parseReference: parseToolReference } = require('../public/tool-embeds');
+const { parseReference } = require('../public/features/circuit/circuit-embeds');
+const { parseReference: parseToolReference } = require('../public/features/tools/tool-embeds');
 
 const MAX_MARKDOWN_LENGTH = 20000;
 const MAX_IMAGE_URL_LENGTH = 4096;

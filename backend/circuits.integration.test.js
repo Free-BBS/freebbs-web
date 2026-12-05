@@ -10,7 +10,7 @@ const { once } = require('node:events');
 const test = require('node:test');
 const mysql = require('mysql2/promise');
 const sharp = require('sharp');
-const engine = require('../public/circuit-engine');
+const engine = require('../public/features/circuit/circuit-engine');
 const { hashPassword } = require('./password');
 const {
   solveAuthChallenge,

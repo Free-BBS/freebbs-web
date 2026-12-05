@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const test = require('node:test');
 
-const source = fs.readFileSync(require.resolve('../public/app'), 'utf8');
+const source = fs.readFileSync(require.resolve('../public/shell/app'), 'utf8');
 function extract(name, next) {
   return source.slice(source.indexOf(`function ${name}(`), source.indexOf(`function ${next}(`));
 }
@@ -54,8 +54,8 @@ test('mobile mentions account for keyboard viewport and dialog top layer', () =>
 });
 
 test('calendar numbers are unboxed, activity cells stay square, and ranch avoids nested cards', () => {
-  const styles = fs.readFileSync(require.resolve('../public/styles.css'), 'utf8');
-  const profile = fs.readFileSync(require.resolve('../public/profile-extras.css'), 'utf8');
+  const styles = fs.readFileSync(require.resolve('../public/shell/styles.css'), 'utf8');
+  const profile = fs.readFileSync(require.resolve('../public/features/profile/profile-extras.css'), 'utf8');
   assert.match(
     styles,
     /\.checkin-calendar \.checkin-day\s*\{[^}]*border: 0;[^}]*background: none;[^}]*box-shadow: none;/s,

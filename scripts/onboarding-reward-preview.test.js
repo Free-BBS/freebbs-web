@@ -7,7 +7,7 @@ const {
   GUIDE_VERSION,
   LEGACY_GUIDE_VERSIONS,
   LATEST_RELEASE,
-} = require('../public/max-guide-releases');
+} = require('../public/features/max/max-guide-releases');
 const { TASK_IDS } = require('../backend/onboarding');
 
 async function rewardPreview(t) {

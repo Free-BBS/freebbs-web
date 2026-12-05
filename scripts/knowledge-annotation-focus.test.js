@@ -2,12 +2,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const { COLORS } = require('../public/knowledge-annotations');
+const { COLORS } = require('../public/features/knowledge/knowledge-annotations');
 
 // Execute the real controls and focus helpers against a bounded DOM. The fake
 // focus implementation intentionally refuses a DIV, hidden, or detached node.
 function annotationFocusHarness() {
-  const source = fs.readFileSync(require.resolve('../public/knowledge-annotations'), 'utf8');
+  const source = fs.readFileSync(require.resolve('../public/features/knowledge/knowledge-annotations'), 'utf8');
   const elements = new Map();
   const listeners = new Map();
   const document = { activeElement: null };

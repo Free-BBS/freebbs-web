@@ -1,5 +1,5 @@
-const engine = require('../public/circuit-engine');
-const layout = require('../public/circuit-layout');
+const engine = require('../public/features/circuit/circuit-engine');
+const layout = require('../public/features/circuit/circuit-layout');
 
 const FIXED_COMPONENT_IDS = ['V_IN', 'OUT', 'GND', 'VCC', 'VEE'];
 

@@ -110,7 +110,7 @@ test('oscillating bands have energy peaks and valleys with four separated positi
 });
 
 test('Wien challenges vary components and leave a usable strict startup |Q| interval', () => {
-  const wienModel = require('../public/wien-oscillator-model');
+  const wienModel = require('../public/features/labs/wien-oscillator-model');
   const combinations = new Set();
   for (let attempt = 0; attempt < 200; attempt += 1) {
     const generated = generateWienChallenge();

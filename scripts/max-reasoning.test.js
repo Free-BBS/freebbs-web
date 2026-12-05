@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const reasoning = require('../public/max-reasoning');
+const reasoning = require('../public/features/max/max-reasoning');
 
 const encoder = new TextEncoder();
 const event = (data) => `data: ${JSON.stringify(data)}\r\n\r\n`;
@@ -83,7 +83,7 @@ test('HTML SSE survives split UTF-8 frames and remains separate from reasoning',
 test('reasoning starts collapsed, remembers the preference, and preserves manual toggles on completion', () => {
   const fs = require('node:fs');
   const vm = require('node:vm');
-  const source = fs.readFileSync(require.resolve('../public/max-reasoning'), 'utf8');
+  const source = fs.readFileSync(require.resolve('../public/features/max/max-reasoning'), 'utf8');
   const panels = [];
   const storage = new Map();
   const checkbox = {

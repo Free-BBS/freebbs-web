@@ -297,7 +297,7 @@ test(
     await t.test(
       'ranch designs persist safely, serialize concurrent saves and expose only adopted sheep',
       async () => {
-        const { blank } = require('../public/ranch-design-data');
+        const { blank } = require('../public/features/ranch/ranch-design-data');
         // createUser inserts directly after startup; production registration assigns a UID.
         await db.execute('UPDATE users SET uid = ? WHERE id = ?', ['u_ranchqa01', outsider.id]);
         const first = await api('/ranch-designs/mine', { token: outsider.token });

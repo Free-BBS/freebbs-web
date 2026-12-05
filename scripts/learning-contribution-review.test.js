@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const { createLearningWorkspaceRouter } = require('../backend/learning-workspace');
 const { createMemoryLearningStore } = require('./fixtures/learning-memory-store');
 
-const source = fs.readFileSync(path.join(__dirname, '../public/knowledge-workspace.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../public/features/knowledge/knowledge-workspace.js'), 'utf8');
 const entry = (id, revision = 1) => ({
   id: String(id),
   revision,

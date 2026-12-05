@@ -194,13 +194,13 @@ async function main() {
     screenshots: [],
   };
   const watched = [
-    'knowledge.js',
-    'knowledge.html',
-    'knowledge-workspace.js',
-    'knowledge-workspace.css',
-    'knowledge-annotations.js',
-    'human-learning-annotations.css',
-    'learning-reader.js',
+    'features/knowledge/knowledge.js',
+    'pages/knowledge.html',
+    'features/knowledge/knowledge-workspace.js',
+    'features/knowledge/knowledge-workspace.css',
+    'features/knowledge/knowledge-annotations.js',
+    'features/learning/human-learning-annotations.css',
+    'features/learning/learning-reader.js',
   ].map((file) => path.resolve(__dirname, '../public', file));
   const hash = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
   const before = watched.map(hash);

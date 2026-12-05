@@ -10,8 +10,8 @@ const path = require('node:path');
 const puppeteer = require(process.env.PUPPETEER_MODULE || 'puppeteer');
 const { createLearningPreview } = require('./preview-learning-workspace');
 const { listenAllowedLoopback } = require('./fixtures/allowed-loopback');
-const reader = require('../public/learning-reader');
-const progress = require('../public/learning-progress');
+const reader = require('../public/features/learning/learning-reader');
+const progress = require('../public/features/learning/learning-progress');
 
 const POINT = 'SS-02-01';
 const repo = path.resolve(__dirname, '..');
@@ -142,7 +142,7 @@ function deterministicSizeControls() {
 }
 const sourceHashes = () =>
   Object.fromEntries(
-    ['public/learning-reader.js', 'public/knowledge.js', 'public/knowledge-workspace.js'].map(
+    ['public/features/learning/learning-reader.js', 'public/features/knowledge/knowledge.js', 'public/features/knowledge/knowledge-workspace.js'].map(
       (file) => [
         file,
         crypto

@@ -14,8 +14,8 @@ const {
 } = require('./preview-learning-workspace');
 const { TOKEN } = require('./preview-economy');
 const { listenAllowedLoopback, selectionMessage } = require('./fixtures/allowed-loopback');
-const { GUIDE_VERSION } = require('../public/max-guide-releases');
-const { STEPS } = require('../public/max-guide-stations');
+const { GUIDE_VERSION } = require('../public/features/max/max-guide-releases');
+const { STEPS } = require('../public/features/max/max-guide-stations');
 
 // Real HTTP routers and memory fixtures, not a real browser, MySQL or external AI.
 async function openPreview(t, factory = createCompleteLearningPreview) {

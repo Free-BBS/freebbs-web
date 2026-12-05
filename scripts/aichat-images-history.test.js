@@ -7,7 +7,7 @@ const sharp = require('sharp');
 const { validateVisionImages, validateImageContents } = require('../backend/ai-models');
 
 const backend = fs.readFileSync(path.join(__dirname, '../backend/server.js'), 'utf8');
-const frontend = fs.readFileSync(path.join(__dirname, '../public/app.js'), 'utf8');
+const frontend = fs.readFileSync(path.join(__dirname, '../public/shell/app.js'), 'utf8');
 function section(source, start, end) {
   const from = source.indexOf(start);
   const to = source.indexOf(end, from);

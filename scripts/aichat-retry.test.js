@@ -4,7 +4,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const source = fs.readFileSync(path.join(__dirname, '../public/app.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../public/shell/app.js'), 'utf8');
 const clone = (value) => JSON.parse(JSON.stringify(value));
 function section(start, end) {
   const from = source.indexOf(start);

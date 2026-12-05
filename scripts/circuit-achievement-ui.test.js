@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const source = fs.readFileSync(path.join(__dirname, '../public/circuit-challenge.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../public/features/circuit/circuit-challenge.js'), 'utf8');
 
 function harness({ unlocked = ['plate_circuit_master'], switchAccount = false } = {}) {
   const events = [];

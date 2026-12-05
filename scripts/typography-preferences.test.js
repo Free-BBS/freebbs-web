@@ -11,12 +11,12 @@ const defaults = { fontPreset: 'transistor-lab', typeScale: 'comfortable' };
 
 // Pages are read as served (with the shared shell); other files as they are on disk.
 function readPublic(file) {
-  if (file.endsWith('.html') && file !== 'development.html') return servedPage(file);
+  if (file.endsWith('.html') && file !== 'pages/development.html') return servedPage(file);
   return fs.readFileSync(path.join(publicDir, file), 'utf8');
 }
 
 test('book-style knowledge prose has two bundled real font weights', () => {
-  const css = readPublic('knowledge-typography.css');
+  const css = readPublic('features/knowledge/knowledge-typography.css');
   const faces = [...css.matchAll(/@font-face\s*\{([^}]+)\}/g)];
   assert.equal(faces.length, 2);
   for (const [index, [name, weight]] of [
@@ -47,7 +47,7 @@ test('book-style knowledge prose has two bundled real font weights', () => {
 });
 
 test('knowledge font override is limited to book-style prose and preserves semantic roles', () => {
-  const css = readPublic('knowledge-typography.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const css = readPublic('features/knowledge/knowledge-typography.css').replace(/\/\*[\s\S]*?\*\//g, '');
   const scoped = css.replace(/@font-face\s*\{[^}]+\}/g, '').trim();
   assert.match(
     scoped,
@@ -58,18 +58,18 @@ test('knowledge font override is limited to book-style prose and preserves seman
   assert.doesNotMatch(scoped, /--font-(?:zh-title|zh-ui|math|code|latin)\s*:/);
   assert.doesNotMatch(scoped, /!important/);
   assert.match(
-    readPublic('course.css'),
+    readPublic('features/course/course.css'),
     /\.course-material-body :where\(strong, b\)\s*\{[^}]*font-family:\s*inherit;[^}]*font-weight:\s*700;/,
   );
 });
 
 test('only the knowledge entry loads the prose font stylesheet after the theme layer', () => {
-  const html = readPublic('knowledge.html');
-  assert.equal((html.match(/href="\/knowledge-typography\.css"/g) || []).length, 1);
-  assert.ok(html.indexOf('/knowledge-typography.css') > html.indexOf('/ui-polish.css'));
-  for (const file of fs.readdirSync(publicDir).filter((entry) => entry.endsWith('.html'))) {
-    if (file !== 'knowledge.html')
-      assert.ok(!readPublic(file).includes('/knowledge-typography.css'));
+  const html = readPublic('pages/knowledge.html');
+  assert.equal((html.match(/href="\/features\/knowledge\/knowledge-typography\.css"/g) || []).length, 1);
+  assert.ok(html.indexOf('/features/knowledge/knowledge-typography.css') > html.indexOf('/shell/ui-polish.css'));
+  for (const file of fs.readdirSync(path.join(publicDir, 'pages')).map((name) => `pages/${name}`).filter((entry) => entry.endsWith('.html'))) {
+    if (file !== 'pages/knowledge.html')
+      assert.ok(!readPublic(file).includes('/features/knowledge/knowledge-typography.css'));
   }
 });
 
@@ -165,10 +165,10 @@ function createHarness({ raw, storage = new Map(), failReads = false, failWrites
 }
 
 function runShared(harness) {
-  vm.runInContext(readPublic('typography-preferences.js'), harness.context, {
-    filename: 'typography-preferences.js',
+  vm.runInContext(readPublic('shell/typography-preferences.js'), harness.context, {
+    filename: 'shell/typography-preferences.js',
   });
-  vm.runInContext(readPublic('typography.js'), harness.context, { filename: 'typography.js' });
+  vm.runInContext(readPublic('shell/typography.js'), harness.context, { filename: 'shell/typography.js' });
   return harness.window.freeBbsTypography;
 }
 
@@ -178,7 +178,7 @@ function preferences(api) {
 
 test('the shared font contract loads without DOM, storage or theme side effects', () => {
   const context = vm.createContext({ window: {} });
-  vm.runInContext(readPublic('typography-preferences.js'), context);
+  vm.runInContext(readPublic('shell/typography-preferences.js'), context);
   const contract = context.freeBbsTypographyPreferences;
   assert.ok(contract);
   assert.equal(context.window.freeBbsTypographyPreferences, contract);
@@ -238,7 +238,7 @@ test('all shared roles, reading weights and scales retain their existing values'
 
 test('missing font data keeps theme and settings usable without altering saved preferences', () => {
   const harness = createHarness({ failReads: true, failWrites: true });
-  vm.runInContext(readPublic('typography.js'), harness.context);
+  vm.runInContext(readPublic('shell/typography.js'), harness.context);
   assert.deepEqual(preferences(harness.window.freeBbsTypography), defaults);
   assert.equal(harness.window.freeBbsTheme.getCurrentMode(), 'dark');
   assert.equal(harness.window.freeBbsTheme.applyMode('light'), 'light');
@@ -251,7 +251,7 @@ test('missing font data keeps theme and settings usable without altering saved p
 });
 
 function runAppControls(harness) {
-  const appSource = readPublic('app.js');
+  const appSource = readPublic('shell/app.js');
   const start = appSource.indexOf('function getStoredTypographyPreferences(');
   const end = appSource.indexOf('function createThemeToggleButton(', start);
   assert.ok(start >= 0 && end > start, 'app typography controller block is missing');
@@ -409,25 +409,25 @@ function pageScripts(page) {
 }
 
 test('every app and authentication entry loads shared typography once before its controller', () => {
-  const pages = fs.readdirSync(publicDir).filter((file) => file.endsWith('.html'));
+  const pages = fs.readdirSync(path.join(publicDir, 'pages')).map((name) => `pages/${name}`).filter((file) => file.endsWith('.html'));
   let checked = 0;
   for (const file of pages) {
     const scripts = pageScripts(readPublic(file));
-    const controllerIndex = scripts.findIndex(({ src }) => src === 'app.js' || src === 'auth.js');
+    const controllerIndex = scripts.findIndex(({ src }) => src === 'shell/app.js' || src === 'features/auth/auth.js');
     if (controllerIndex === -1) continue;
     checked += 1;
-    const shared = scripts.filter(({ src }) => src === 'typography.js');
-    const schema = scripts.filter(({ src }) => src === 'typography-preferences.js');
+    const shared = scripts.filter(({ src }) => src === 'shell/typography.js');
+    const schema = scripts.filter(({ src }) => src === 'shell/typography-preferences.js');
     assert.equal(schema.length, 1, `${file}: load typography-preferences.js exactly once`);
     assert.ok(
-      scripts.findIndex(({ src }) => src === 'typography-preferences.js') <
-        scripts.findIndex(({ src }) => src === 'typography.js'),
+      scripts.findIndex(({ src }) => src === 'shell/typography-preferences.js') <
+        scripts.findIndex(({ src }) => src === 'shell/typography.js'),
       `${file}: the data contract must run before appearance initialization`,
     );
     assert.doesNotMatch(schema[0].tag, /\b(?:async|defer)\b/);
     assert.equal(shared.length, 1, `${file}: load typography.js exactly once`);
     assert.ok(
-      scripts.findIndex(({ src }) => src === 'typography.js') < controllerIndex,
+      scripts.findIndex(({ src }) => src === 'shell/typography.js') < controllerIndex,
       `${file}: typography must run before its consumer`,
     );
     assert.doesNotMatch(
@@ -447,9 +447,9 @@ test('every app and authentication entry loads shared typography once before its
 });
 
 for (const [file, mode, endpoint] of [
-  ['login.html', 'login', '/auth/login'],
-  ['register.html', 'register', '/auth/register'],
-  ['remake.html', 'remake', '/auth/reset-password'],
+  ['pages/login.html', 'login', '/auth/login'],
+  ['pages/register.html', 'register', '/auth/register'],
+  ['pages/remake.html', 'remake', '/auth/reset-password'],
 ]) {
   test(`${file} applies saved typography without settings DOM and keeps authentication working`, async () => {
     const page = readPublic(file);
@@ -496,7 +496,7 @@ for (const [file, mode, endpoint] of [
       };
     }
     for (const { src } of pageScripts(page)) {
-      if (['typography-preferences.js', 'typography.js', 'auth.js'].includes(src)) {
+      if (['shell/typography-preferences.js', 'shell/typography.js', 'features/auth/auth.js'].includes(src)) {
         vm.runInContext(readPublic(src), harness.context, { filename: src });
       }
     }

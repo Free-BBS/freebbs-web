@@ -10,13 +10,13 @@ const {
   companionPreference,
   companionHint,
 } = require('../backend/learning-companion');
-const { promptHintFromPreference } = require('../public/learning-start');
+const { promptHintFromPreference } = require('../public/features/learning/learning-start');
 
 const workspaceSource = fs.readFileSync(
-  path.join(__dirname, '../public/knowledge-workspace.js'),
+  path.join(__dirname, '../public/features/knowledge/knowledge-workspace.js'),
   'utf8',
 );
-const knowledgeSource = fs.readFileSync(path.join(__dirname, '../public/knowledge.js'), 'utf8');
+const knowledgeSource = fs.readFileSync(path.join(__dirname, '../public/features/knowledge/knowledge.js'), 'utf8');
 const extract = (source, start, end) => {
   const from = source.indexOf(start);
   const to = source.indexOf(end, from);

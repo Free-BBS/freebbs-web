@@ -7,7 +7,7 @@ const { marked } = require('marked');
 
 const root = path.join(__dirname, '..');
 const appSource = fs
-  .readFileSync(path.join(root, 'public', 'app.js'), 'utf8')
+  .readFileSync(path.join(root, 'public', 'shell/app.js'), 'utf8')
   .replace(/\r\n/g, '\n');
 const functionStart = appSource.indexOf('function protectMarkdownMath');
 const functionEnd = appSource.indexOf('\n\nfunction renderMarkdownContent', functionStart);
@@ -58,11 +58,11 @@ $$\int_0^1 x^2\,dx$$
 });
 
 test('讨论区明亮模式下的深色代码框使用浅色文字', () => {
-  const discussionHtml = fs.readFileSync(path.join(root, 'public', 'discussion.html'), 'utf8');
-  const discussionStyles = fs.readFileSync(path.join(root, 'public', 'discussion.css'), 'utf8');
+  const discussionHtml = fs.readFileSync(path.join(root, 'public', 'pages/discussion.html'), 'utf8');
+  const discussionStyles = fs.readFileSync(path.join(root, 'public', 'features/discussion/discussion.css'), 'utf8');
 
   assert.ok(
-    discussionHtml.indexOf('/discussion.css') > discussionHtml.indexOf('/ui-polish.css'),
+    discussionHtml.indexOf('/features/discussion/discussion.css') > discussionHtml.indexOf('/shell/ui-polish.css'),
     'discussion.css must load after shared theme styles',
   );
   assert.match(
@@ -72,7 +72,7 @@ test('讨论区明亮模式下的深色代码框使用浅色文字', () => {
 });
 
 test('讨论区表格保留语义结构并使用独立滚动容器与完整表格线', () => {
-  const discussionStyles = fs.readFileSync(path.join(root, 'public', 'discussion.css'), 'utf8');
+  const discussionStyles = fs.readFileSync(path.join(root, 'public', 'features/discussion/discussion.css'), 'utf8');
 
   assert.match(
     appSource,

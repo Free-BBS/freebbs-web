@@ -6,14 +6,14 @@ const path = require('node:path');
 // eslint-disable-next-line import/no-dynamic-require
 const puppeteer = require(process.env.PUPPETEER_MODULE || 'puppeteer');
 const { createOnboardingPreview } = require('./preview-onboarding');
-const { STEPS } = require('../public/max-guide-stations');
-const { GUIDE_VERSION } = require('../public/max-guide-releases');
+const { STEPS } = require('../public/features/max/max-guide-stations');
+const { GUIDE_VERSION } = require('../public/features/max/max-guide-releases');
 
 const MODULES = [
-  '/max-guide-releases.js',
-  '/max-guide-stations.js',
-  '/max-guide-geometry.js',
-  '/max-guide.js',
+  '/features/max/max-guide-releases.js',
+  '/features/max/max-guide-stations.js',
+  '/features/max/max-guide-geometry.js',
+  '/features/max/max-guide.js',
 ];
 const scenarios = [
   { name: 'desktop-first', width: 1440, height: 900, fullTour: true },
@@ -57,16 +57,16 @@ function installPreviewTransport(server, scenario, transport) {
           ...headers,
           'Cache-Control': status === 200 ? 'public, max-age=3600' : 'no-store',
         });
-      if (url.pathname === '/max-guide-stations.js' && transport.fault) {
+      if (url.pathname === '/features/max/max-guide-stations.js' && transport.fault) {
         if (transport.fault === 'disconnect') return request.socket.destroy();
         response.writeHead(404, { 'Content-Type': 'application/javascript' });
         return response.end('// Intentional first-load QA fault; not a production asset.');
       }
-      if (url.pathname === '/max-guide-stations.js' && url.searchParams.get('v') === 'old-qa') {
+      if (url.pathname === '/features/max/max-guide-stations.js' && url.searchParams.get('v') === 'old-qa') {
         response.writeHead(200, { 'Content-Type': 'application/javascript' });
         return response.end('/* old cached asset fixture: never executed */');
       }
-      if (url.pathname === '/max-guide-stations.js' && scenario.moduleDelay)
+      if (url.pathname === '/features/max/max-guide-stations.js' && scenario.moduleDelay)
         await networkDelay(scenario.moduleDelay);
     }
     if (url.pathname === '/api/courses/math/map' && scenario.mapDelay) {
@@ -302,7 +302,7 @@ async function runScenario(browser, scenario, output) {
       check('failed dependency leaves the page usable with an in-place retry');
       await page.waitForNetworkIdle({ idleTime: 250, timeout: 20000 });
       const successfulBefore = transport.moduleRequests.filter((entry) => !entry.fault);
-      assert.equal(successfulBefore.filter((entry) => entry.path === '/max-guide.js').length, 0);
+      assert.equal(successfulBefore.filter((entry) => entry.path === '/features/max/max-guide.js').length, 0);
       transport.fault = null;
       // Real pointer double-clicks exercise the busy guard. Only the failed
       // dependency may download again; controller creation happens once.
@@ -310,7 +310,7 @@ async function runScenario(browser, scenario, output) {
       await waitWelcome(page);
       assert.equal(await page.$(retry), null, 'recovery button must be removed after success');
       await page.waitForNetworkIdle({ idleTime: 250, timeout: 20000 });
-      for (const module of MODULES.filter((entry) => entry !== '/max-guide-stations.js'))
+      for (const module of MODULES.filter((entry) => entry !== '/features/max/max-guide-stations.js'))
         assert.equal(
           transport.moduleRequests.filter((entry) => entry.path === module).length,
           1,
@@ -318,7 +318,7 @@ async function runScenario(browser, scenario, output) {
         );
       assert.equal(
         transport.moduleRequests.filter(
-          (entry) => entry.path === '/max-guide-stations.js' && !entry.fault,
+          (entry) => entry.path === '/features/max/max-guide-stations.js' && !entry.fault,
         ).length,
         1,
       );
@@ -334,7 +334,7 @@ async function runScenario(browser, scenario, output) {
     if (scenario.warmCache) {
       // Seed an older URL through a read-only fetch; do not execute its text.
       await page.evaluate(async () => {
-        const response = await fetch('/max-guide-stations.js?v=old-qa');
+        const response = await fetch('/features/max/max-guide-stations.js?v=old-qa');
         await response.text();
       });
       for (let round = 1; round <= 3; round += 1) {
@@ -447,7 +447,7 @@ async function runScenario(browser, scenario, output) {
     ))
       assert.ok(modules <= STEPS.length + 10, `unbounded module loading: ${documentUrl}`);
     if (scenario.moduleDelay)
-      assert.ok(transport.moduleRequests.some((entry) => entry.path === '/max-guide-stations.js'));
+      assert.ok(transport.moduleRequests.some((entry) => entry.path === '/features/max/max-guide-stations.js'));
     if (scenario.mapDelay)
       assert.ok(transport.mapRequests >= 1, 'slow map dependency was not exercised');
     check(

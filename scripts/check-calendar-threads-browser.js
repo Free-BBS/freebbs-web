@@ -6,7 +6,7 @@ const path = require('node:path');
 const puppeteer = require(process.env.PUPPETEER_MODULE || 'puppeteer');
 const { createCalendarThreadsPreview } = require('./preview-calendar-threads');
 const { TOKEN } = require('./preview-economy');
-const { GUIDE_VERSION, LATEST_RELEASE } = require('../public/max-guide-releases');
+const { GUIDE_VERSION, LATEST_RELEASE } = require('../public/features/max/max-guide-releases');
 
 async function main() {
   const output = fs.mkdtempSync(path.join(os.tmpdir(), 'freebbs-calendar-threads-'));

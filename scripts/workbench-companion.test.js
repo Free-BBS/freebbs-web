@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
-const { installBubbleControls, selectTip } = require('../public/workbench-companion');
+const { installBubbleControls, selectTip } = require('../public/features/workbench/workbench-companion');
 
 function fixture() {
   const nodes = {};
@@ -101,7 +101,7 @@ test('closing all Max tips keeps the existing hide option and restoring Max keep
 
 test('HTML has a collapsed first paint and native buttons retain Enter and Space activation', () => {
   const root = path.resolve(__dirname, '..');
-  const html = fs.readFileSync(path.join(root, 'public/workbench.html'), 'utf8');
+  const html = fs.readFileSync(path.join(root, 'public/pages/workbench.html'), 'utf8');
   assert.match(html, /id="workbench-companion-bubble" hidden/);
   assert.match(
     html,
@@ -110,7 +110,7 @@ test('HTML has a collapsed first paint and native buttons retain Enter and Space
   for (const id of ['collapse', 'hide', 'show']) {
     assert.match(html, new RegExp(`<button[^>]*type="button"[^>]*id="workbench-companion-${id}"`));
   }
-  const planning = fs.readFileSync(path.join(root, 'public/workbench-planning.js'), 'utf8');
+  const planning = fs.readFileSync(path.join(root, 'public/features/workbench/workbench-planning.js'), 'utf8');
   assert.doesNotMatch(planning, /(?:toggleBubble|bubbleControls\.setOpen)\(true\)/);
   assert.match(planning, /tipsHidden = localStorage\.getItem\(hiddenKey\(\)\) === 'hidden'/);
 });

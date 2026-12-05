@@ -4,9 +4,9 @@ const path = require('node:path');
 const test = require('node:test');
 
 const projectRoot = path.resolve(__dirname, '..');
-const appSource = fs.readFileSync(path.join(projectRoot, 'public', 'app.js'), 'utf8');
+const appSource = fs.readFileSync(path.join(projectRoot, 'public', 'shell/app.js'), 'utf8');
 const serverSource = fs.readFileSync(path.join(projectRoot, 'server.js'), 'utf8');
-const developmentPagePath = path.join(projectRoot, 'public', 'development.html');
+const developmentPagePath = path.join(projectRoot, 'public', 'pages/development.html');
 test('shared navigation places development immediately before settings', () => {
   const developmentItem = "{ href: '/development', icon: 'star', label: '发展端' }";
   const settingsItem = "{ href: '/settings', icon: 'gear', label: '设置' }";
@@ -31,7 +31,7 @@ test('legacy development page opens the actual app instead of the construction m
   assert.equal(fs.existsSync(developmentPagePath), true, 'development entry is missing');
   const pageSource = fs.readFileSync(developmentPagePath, 'utf8');
   assert.match(pageSource, /<title>FREE-BBS - 发展端<\/title>/);
-  assert.match(pageSource, /src="\/development-entry\.js"/);
+  assert.match(pageSource, /src="\/features\/development\/development-entry\.js"/);
   assert.match(pageSource, /href="\/development\/">进入发展端/);
   assert.doesNotMatch(pageSource, /正在建设|规划中的能力|development-construction|<figure/);
 });

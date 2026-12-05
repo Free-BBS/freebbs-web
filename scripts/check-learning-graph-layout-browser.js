@@ -36,11 +36,11 @@ fs.mkdirSync(output, { recursive: true });
 const run = new Date().toISOString().replace(/[:.]/g, '-');
 const reportPath = path.join(output, `${run}-report.json`);
 const sourceFiles = [
-  'public/course.html',
-  'public/course-map.js',
-  'public/course-structure.js',
-  'public/course-structure.css',
-  'public/learning-graph-layout.js',
+  'public/pages/course.html',
+  'public/features/course/course-map.js',
+  'public/features/course/course-structure.js',
+  'public/features/course/course-structure.css',
+  'public/features/learning/learning-graph-layout.js',
 ];
 const sourceHashes = () =>
   Object.fromEntries(

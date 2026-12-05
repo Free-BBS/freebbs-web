@@ -70,7 +70,7 @@ function withLearningPolicyPage(preview) {
       });
       res.end(
         expandShellMarkers(
-          fs.readFileSync(path.resolve(__dirname, '../public/learning-policy-lab.html'), 'utf8'),
+          fs.readFileSync(path.resolve(__dirname, '../public/pages/learning-policy-lab.html'), 'utf8'),
         ),
       );
       return;

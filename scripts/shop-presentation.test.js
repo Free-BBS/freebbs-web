@@ -5,9 +5,9 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const publicDir = path.join(__dirname, '../public');
-const html = fs.readFileSync(path.join(publicDir, 'electromagnetic.html'), 'utf8');
-const css = fs.readFileSync(path.join(publicDir, 'shop-presentation.css'), 'utf8');
-const app = fs.readFileSync(path.join(publicDir, 'app.js'), 'utf8');
+const html = fs.readFileSync(path.join(publicDir, 'pages/electromagnetic.html'), 'utf8');
+const css = fs.readFileSync(path.join(publicDir, 'features/economy/shop-presentation.css'), 'utf8');
+const app = fs.readFileSync(path.join(publicDir, 'shell/app.js'), 'utf8');
 const hero = html.match(/<header class="economy-header shop-hero">([\s\S]*?)<\/header>/)[1];
 const navigation = html.match(/<nav class="shop-category-nav"[^>]*>([\s\S]*?)<\/nav>/)[1];
 
@@ -33,7 +33,7 @@ test('storefront category links follow the real catalog groups and existing guid
   });
   assert.doesNotMatch(html, /id="economy-balance-row"/, 'wallet lives in the shared navigation');
   assert.doesNotMatch(
-    fs.readFileSync(path.join(publicDir, 'workbench.html'), 'utf8'),
+    fs.readFileSync(path.join(publicDir, 'pages/workbench.html'), 'utf8'),
     /id="workbench-session-state"/,
   );
   assert.match(hero, /class="economy-inventory-link" href="\/inventory"/);
@@ -50,7 +50,7 @@ test('storefront art uses available local assets and stays decorative', () => {
     assert.match(tag, /alt=""/);
   });
   assert.match(hero, /class="shop-hero-art" aria-hidden="true"/);
-  assert.equal([...html.matchAll(/href="\/shop-presentation.css"/g)].length, 1);
+  assert.equal([...html.matchAll(/href="\/features\/economy\/shop-presentation.css"/g)].length, 1);
   assert.doesNotMatch(html, /src="\/shop-presentation.js"/);
 });
 

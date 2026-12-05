@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { preparePageShell, SITE_FOOTER, PROFILES } = require('../page-shell');
 
-const root = path.join(__dirname, '../public');
+const root = path.join(__dirname, '../public/pages');
 
 test('remote font CSS never blocks first paint, while local styles stay render-blocking', () => {
   const html = preparePageShell(fs.readFileSync(path.join(root, 'settings.html'), 'utf8'));
@@ -12,30 +12,30 @@ test('remote font CSS never blocks first paint, while local styles stay render-b
   assert.match(font, /media="print"/);
   assert.match(font, /this.media='all'/);
   assert.match(font, /display=optional/);
-  assert.match(html, /<link rel="stylesheet" href="\/styles.css" \/>/);
+  assert.match(html, /<link rel="stylesheet" href="\/shell\/styles.css" \/>/);
   assert.equal(preparePageShell(html), html);
 });
 
 test('ranch paints theme and public scenery before its loading placeholder, without account data', () => {
   const html = preparePageShell(fs.readFileSync(path.join(root, 'ranch.html'), 'utf8'));
-  const theme = html.indexOf('<script src="/typography.js"');
-  const scenery = html.indexOf('<script src="/ranch-environment.js"');
+  const theme = html.indexOf('<script src="/shell/typography.js"');
+  const scenery = html.indexOf('<script src="/features/ranch/ranch-environment.js"');
   assert.ok(theme < scenery && scenery < html.indexOf('<div class="page-shell'));
-  assert.equal(html.split('src="/ranch-environment.js"').length - 1, 1);
+  assert.equal(html.split('src="/features/ranch/ranch-environment.js"').length - 1, 1);
   assert.match(html, /class="ranch-loading"/);
 });
 
 test('versioned request consumers receive the shared runtime once and in order', () => {
   const source =
-    '<html><head></head><body><script src="/app.js?v=calendar-1"></script><script src="/notifications.js?v=2"></script></body></html>';
+    '<html><head></head><body><script src="/shell/app.js?v=calendar-1"></script><script src="/shell/notifications.js?v=2"></script></body></html>';
   const result = preparePageShell(source);
-  assert.equal(result.split('src="/request-runtime.js"').length - 1, 1);
+  assert.equal(result.split('src="/shell/request-runtime.js"').length - 1, 1);
   assert.ok(
-    result.indexOf('src="/request-runtime.js"') < result.indexOf('src="/app.js?v=calendar-1"'),
+    result.indexOf('src="/shell/request-runtime.js"') < result.indexOf('src="/shell/app.js?v=calendar-1"'),
   );
   assert.equal(preparePageShell(result), result);
-  assert.equal(result.split('src="/ui-state.js"').length - 1, 1);
-  assert.ok(result.indexOf('src="/ui-state.js"') < result.indexOf('src="/app.js?v=calendar-1"'));
+  assert.equal(result.split('src="/shell/ui-state.js"').length - 1, 1);
+  assert.ok(result.indexOf('src="/shell/ui-state.js"') < result.indexOf('src="/shell/app.js?v=calendar-1"'));
 });
 
 test("a page's base layer loads right after styles.css, under the shared polish layers", () => {
@@ -47,31 +47,31 @@ test("a page's base layer loads right after styles.css, under the shared polish 
   ]) {
     const result = preparePageShell(fs.readFileSync(path.join(root, filename), 'utf8'));
     const at = (href) => result.indexOf(`href="${href}"`);
-    assert.ok(at('/styles.css') >= 0 && at('/styles.css') < at('/course.css'), filename);
-    assert.ok(at('/course.css') < at('/ui-polish.css'), `${filename}: course.css under ui-polish`);
-    assert.equal(result.split('href="/course.css"').length - 1, 1, `${filename}: course.css once`);
+    assert.ok(at('/shell/styles.css') >= 0 && at('/shell/styles.css') < at('/features/course/course.css'), filename);
+    assert.ok(at('/features/course/course.css') < at('/shell/ui-polish.css'), `${filename}: course.css under ui-polish`);
+    assert.equal(result.split('href="/features/course/course.css"').length - 1, 1, `${filename}: course.css once`);
   }
 });
 
 test('generated appearance entries load the shared preference data before the early theme', () => {
-  for (const preferences of ['', '<script src="/typography-preferences.js"></script>']) {
-    const source = `<html><head></head><body><main></main><script src="/typography.js"></script>${preferences}</body></html>`;
+  for (const preferences of ['', '<script src="/shell/typography-preferences.js"></script>']) {
+    const source = `<html><head></head><body><main></main><script src="/shell/typography.js"></script>${preferences}</body></html>`;
     const result = preparePageShell(source);
-    assert.equal(result.split('src="/typography-preferences.js"').length - 1, 1);
+    assert.equal(result.split('src="/shell/typography-preferences.js"').length - 1, 1);
     assert.ok(
-      result.indexOf('src="/typography-preferences.js"') < result.indexOf('src="/typography.js"'),
+      result.indexOf('src="/shell/typography-preferences.js"') < result.indexOf('src="/shell/typography.js"'),
     );
-    assert.ok(result.indexOf('src="/typography-preferences.js"') < result.indexOf('</head>'));
-    assert.match(result, /<body[^>]*>\s*<script src="\/typography.js"><\/script>/);
+    assert.ok(result.indexOf('src="/shell/typography-preferences.js"') < result.indexOf('</head>'));
+    assert.match(result, /<body[^>]*>\s*<script src="\/shell\/typography.js"><\/script>/);
     assert.equal(preparePageShell(result), result);
   }
 });
 
 test('legacy development entry delegates to the app without a duplicate page shell', () => {
   const source = fs.readFileSync(path.join(root, 'development.html'), 'utf8');
-  assert.equal(source.split('src="/development-entry.js"').length - 1, 1);
+  assert.equal(source.split('src="/features/development/development-entry.js"').length - 1, 1);
   assert.match(source, /href="\/development\/"/);
-  assert.doesNotMatch(source, /<main\b|<footer\b|src="\/(?:app|notifications)\.js"/);
+  assert.doesNotMatch(source, /<main\b|<footer\b|src="\/shell\/(?:app|notifications)\.js"/);
   assert.ok(!preparePageShell(source).includes(SITE_FOOTER));
 });
 
@@ -87,7 +87,7 @@ for (const filename of fs
     const source = fs.readFileSync(path.join(root, filename), 'utf8');
     const result = preparePageShell(source);
     assert.equal(result.split(SITE_FOOTER).length - 1, 1);
-    assert.equal(result.split('href="/site-footer.css"').length - 1, 1);
+    assert.equal(result.split('href="/shell/site-footer.css"').length - 1, 1);
     for (const label of [
       '关于 FREE BBS',
       'FREE BBS 工作人员名单',
@@ -100,21 +100,21 @@ for (const filename of fs
     assert.doesNotMatch(result, /<!-- shell:/, 'every shell marker is expanded');
     const once = (needle) => assert.equal(result.split(needle).length - 1, 1, `${needle} once`);
     const before = (a, b) => assert.ok(result.indexOf(a) < result.indexOf(b), `${a} before ${b}`);
-    if (result.includes('src="/typography.js"')) {
-      once('src="/typography.js"');
-      once('src="/typography-preferences.js"');
-      before('src="/typography-preferences.js"', 'src="/typography.js"');
-      assert.match(result, /<body[^>]*>\s*<script src="\/typography.js"><\/script>/);
+    if (result.includes('src="/shell/typography.js"')) {
+      once('src="/shell/typography.js"');
+      once('src="/shell/typography-preferences.js"');
+      before('src="/shell/typography-preferences.js"', 'src="/shell/typography.js"');
+      assert.match(result, /<body[^>]*>\s*<script src="\/shell\/typography.js"><\/script>/);
     }
-    if (result.includes('src="/app.js"')) {
+    if (result.includes('src="/shell/app.js"')) {
       // The shared runtime loads once, in order, before the app and its consumers.
-      for (const src of ['/username-guard.js', '/request-runtime.js', '/ui-state.js', '/app.js'])
+      for (const src of ['/shell/username-guard.js', '/shell/request-runtime.js', '/shell/ui-state.js', '/shell/app.js'])
         once(`src="${src}"`);
-      before('src="/typography.js"', 'src="/request-runtime.js"');
-      before('src="/request-runtime.js"', 'src="/ui-state.js"');
-      before('src="/ui-state.js"', 'src="/app.js"');
-      if (result.includes('src="/notifications.js"'))
-        before('src="/app.js"', 'src="/notifications.js"');
+      before('src="/shell/typography.js"', 'src="/shell/request-runtime.js"');
+      before('src="/shell/request-runtime.js"', 'src="/shell/ui-state.js"');
+      before('src="/shell/ui-state.js"', 'src="/shell/app.js"');
+      if (result.includes('src="/shell/notifications.js"'))
+        before('src="/shell/app.js"', 'src="/shell/notifications.js"');
       // The header skeleton the app fills in.
       const header = result.match(/<header class="topbar[\s\S]*?<\/header>/)[0];
       for (const id of ['user-panel', 'user-name', 'user-status'])
@@ -137,7 +137,7 @@ for (const filename of fs
     const shared = [
       ...PROFILES[profile].styles.map((href) => `href="${href}"`),
       ...PROFILES[profile].scripts.concat(PROFILES[profile].app).map((src) => `src="${src}"`),
-      'href="/ui-system.css"',
+      'href="/shell/ui-system.css"',
     ];
     for (const needle of shared)
       assert.ok(!source.includes(needle), `${needle} comes from the shell`);

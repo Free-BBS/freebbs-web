@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const outline = require('../public/learning-outline');
+const outline = require('../public/features/learning/learning-outline');
 const { servedPage } = require('./helpers/served-page');
 
 function harness({ lateReady = false } = {}) {
@@ -305,8 +305,8 @@ test('a late outline script reads only a confirmed ready public context instead 
 });
 
 test('new reading assets load in dependency order, in the shared reader rather than inside authored prose', () => {
-  const html = servedPage(path.join(__dirname, '../public/knowledge.html'));
-  assert.ok(html.indexOf('/learning-reader.js"') < html.indexOf('/learning-outline.js"'));
+  const html = servedPage(path.join(__dirname, '../public/pages/knowledge.html'));
+  assert.ok(html.indexOf('/features/learning/learning-reader.js"') < html.indexOf('/features/learning/learning-outline.js"'));
   assert.equal((html.match(/id="learning-outline-open"/g) || []).length, 1);
   assert.match(
     html,

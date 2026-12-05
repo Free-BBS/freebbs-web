@@ -10,7 +10,7 @@ const root = path.resolve(__dirname, '..');
 
 test('main site redirects legacy entries directly to the peer SPA', () => {
   const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
-  const page = fs.readFileSync(path.join(root, 'public', 'development.html'), 'utf8');
+  const page = fs.readFileSync(path.join(root, 'public', 'pages/development.html'), 'utf8');
   assert.match(
     server,
     /\['\/development', '\/development\.html'\]\.includes\(requestUrl\.pathname\)/,
@@ -22,13 +22,13 @@ test('main site redirects legacy entries directly to the peer SPA', () => {
 });
 
 test('authentication accepts only same-origin development return paths', () => {
-  const auth = fs.readFileSync(path.join(root, 'public', 'auth.js'), 'utf8');
+  const auth = fs.readFileSync(path.join(root, 'public', 'features/auth/auth.js'), 'utf8');
   assert.match(auth, /next\.pathname\.startsWith\('\/development\/'\)/);
   assert.match(auth, /next\.origin === window\.location\.origin && allowed/);
 });
 
 test('shared profile and settings pages support the development embed shell', () => {
-  for (const page of ['profile.html', 'settings.html']) {
+  for (const page of ['pages/profile.html', 'pages/settings.html']) {
     const html = fs.readFileSync(path.join(root, 'public', page), 'utf8');
     assert.match(html, /development-commerce-embed\.js/);
     assert.match(html, /development-commerce-embed\.css/);
@@ -36,9 +36,9 @@ test('shared profile and settings pages support the development embed shell', ()
 });
 
 test('shared desktop chrome stays disabled inside the development shell', () => {
-  const shell = fs.readFileSync(path.join(root, 'public', 'desktop-shell.js'), 'utf8');
+  const shell = fs.readFileSync(path.join(root, 'public', 'shell/desktop-shell.js'), 'utf8');
   const embed = fs.readFileSync(
-    path.join(root, 'public', 'development-commerce-embed.css'),
+    path.join(root, 'public', 'features/development/development-commerce-embed.css'),
     'utf8',
   );
   assert.match(shell, /documentElement\.classList\.contains\('development-embedded'\)/);

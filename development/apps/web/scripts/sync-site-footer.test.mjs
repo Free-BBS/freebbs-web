@@ -32,7 +32,7 @@ function fixture(t, { source, destination } = {}) {
   mkdirSync(dirname(script), { recursive: true });
   copyFileSync(syncScript, script);
   for (const [path, content] of [
-    [join(root, 'public/site-footer.css'), source],
+    [join(root, 'public/shell/site-footer.css'), source],
     [target, destination],
   ]) {
     if (content !== undefined) {

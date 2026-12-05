@@ -3,7 +3,7 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { createController } = require('../public/settings-username');
+const { createController } = require('../public/features/settings/settings-username');
 
 function element() {
   return {
@@ -234,8 +234,8 @@ for (const action of ['load', 'submit']) {
 }
 
 test('settings makes the real name readonly and removes it from ordinary save requests', () => {
-  const html = fs.readFileSync(path.join(__dirname, '../public/settings.html'), 'utf8');
-  const source = fs.readFileSync(path.join(__dirname, '../public/app.js'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, '../public/pages/settings.html'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/shell/app.js'), 'utf8');
   assert.match(html, /<input\s+id="settings-full-name"[^>]*readonly/);
   const start = source.indexOf('async function handleSettingsSubmit(');
   const end = source.indexOf('async function handleSettingsPasswordSubmit(', start);
@@ -244,7 +244,7 @@ test('settings makes the real name readonly and removes it from ordinary save re
 });
 
 test('nickname and email session refresh preserve unsaved bio and website', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../public/app.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/shell/app.js'), 'utf8');
   const start = source.indexOf('function handleAccountIdentityUpdated(');
   const end = source.indexOf("window.addEventListener('storage'", start);
   assert.ok(start > 0 && end > start);

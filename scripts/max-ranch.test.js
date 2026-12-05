@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
-const world = require('../public/ranch-world-data');
+const world = require('../public/features/ranch/ranch-world-data');
 const {
   walkPose,
   standPose,
@@ -11,7 +11,7 @@ const {
   SPEED,
   legPath,
   mount,
-} = require('../public/max-ranch');
+} = require('../public/features/max/max-ranch');
 
 function ranchHarness(t, options = {}, reduced = false) {
   const oldWindow = global.window;
@@ -589,8 +589,8 @@ test('reduced motion holds wings still and hunger hides them', (t) => {
   assert.equal(node('[data-wings]').attributes.visibility, 'hidden');
 });
 test('pastoral scenery is layered, unfenced, palette-aware and the greeting label is animal-friendly', () => {
-  const js = readFileSync(path.join(__dirname, '../public/profile-extras.js'), 'utf8');
-  const css = readFileSync(path.join(__dirname, '../public/profile-extras.css'), 'utf8');
+  const js = readFileSync(path.join(__dirname, '../public/features/profile/profile-extras.js'), 'utf8');
+  const css = readFileSync(path.join(__dirname, '../public/features/profile/profile-extras.css'), 'utf8');
   const scene = js.slice(js.indexOf('<div class="ranch-scene'), js.indexOf('const ownerSign'));
   assert.match(scene, /ranch-landscape/);
   assert.match(scene, /ranch-wildflowers/);

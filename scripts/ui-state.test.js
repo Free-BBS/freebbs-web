@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const test = require('node:test');
 const vm = require('node:vm');
-const uiState = require('../public/ui-state');
+const uiState = require('../public/shell/ui-state');
 
 class Element {
   constructor(tag, doc) {
@@ -62,7 +62,7 @@ test('ready releases busy state without replacing the real data', () => {
 });
 
 test('legacy global text rules leave shared state messages under their semantic color contract', () => {
-  for (const file of ['public/styles.css', 'public/ui-polish.css']) {
+  for (const file of ['public/shell/styles.css', 'public/shell/ui-polish.css']) {
     const source = fs.readFileSync(file, 'utf8');
     assert.match(source, /:not\(\s*:where\(\.ui-state, \.ui-state \*\)\s*\)/);
   }
@@ -140,13 +140,13 @@ test('unknown kinds and tags cannot silently masquerade as a loaded empty state'
 
 test('browser entry exports the same presentation API without storage or fetch dependencies', () => {
   const context = { window: {} };
-  vm.runInNewContext(fs.readFileSync('public/ui-state.js', 'utf8'), context);
+  vm.runInNewContext(fs.readFileSync('public/shell/ui-state.js', 'utf8'), context);
   assert.deepEqual(Object.keys(context.window.freeBbsUiState), ['set', 'create', 'render']);
   assert.ok(Object.isFrozen(context.window.freeBbsUiState));
 });
 
 test('a missing presentation asset still allows native state messages and explicit retries', () => {
-  const source = fs.readFileSync('public/app.js', 'utf8');
+  const source = fs.readFileSync('public/shell/app.js', 'utf8');
   const fallback = source.slice(
     source.indexOf('function installUiStateFallback()'),
     source.indexOf('const DEFAULT_AVATAR'),

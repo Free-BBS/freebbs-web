@@ -14,8 +14,8 @@ const { check, relations, layout } = require('../docs/course-authoring/tools/检
 const { validateNodePatch } = require('../backend/course-upload');
 const { splitLegacyKnowledgeDocument } = require('../backend/course-maps');
 const { parseAssessmentMarkdown, gradeAnswer } = require('../backend/learning-assessment');
-const content = require('../public/learning-content');
-const overview = require('../public/knowledge-overview');
+const content = require('../public/features/learning/learning-content');
+const overview = require('../public/features/knowledge/knowledge-overview');
 
 const base = path.join(__dirname, '../docs/course-authoring');
 const source = fs.readFileSync(path.join(base, 'examples/知识点/SS-01-01.md'), 'utf8');

@@ -6,11 +6,11 @@ const vm = require('node:vm');
 const sharp = require('sharp');
 
 const projectRoot = path.resolve(__dirname, '..');
-const pageSource = fs.readFileSync(path.join(projectRoot, 'public', 'world.html'), 'utf8');
-const scriptSource = fs.readFileSync(path.join(projectRoot, 'public', 'world.js'), 'utf8');
-const styleSource = fs.readFileSync(path.join(projectRoot, 'public', 'world.css'), 'utf8');
+const pageSource = fs.readFileSync(path.join(projectRoot, 'public', 'pages/world.html'), 'utf8');
+const scriptSource = fs.readFileSync(path.join(projectRoot, 'public', 'features/world/world.js'), 'utf8');
+const styleSource = fs.readFileSync(path.join(projectRoot, 'public', 'features/world/world.css'), 'utf8');
 const planetStyleSource = fs.readFileSync(
-  path.join(projectRoot, 'public', 'planet-materials.css'),
+  path.join(projectRoot, 'public', 'features/world/planet-materials.css'),
   'utf8',
 );
 
@@ -581,7 +581,7 @@ test('active islands open a course-planet layer with the three real course route
 });
 
 test('course planet illustrations have transparent responsive assets without spherical clipping or duplicate markings', async () => {
-  assert.match(pageSource, /href="\/planet-materials\.css"/);
+  assert.match(pageSource, /href="\/features\/world\/planet-materials\.css"/);
   assert.match(
     planetStyleSource,
     /body\.world-page \.island-course-planet::before\s*\{[^}]*border-radius:\s*0;[^}]*background:\s*var\(--course-art-image\) center \/ contain no-repeat;/,
@@ -662,7 +662,7 @@ test('central knowledge island uses the warm Max palette asset with real transpa
 
 test('shared world refinements shade transparent course art without a rectangular shadow', () => {
   const refinements = fs.readFileSync(
-    path.join(projectRoot, 'public/world-refinements.css'),
+    path.join(projectRoot, 'public/features/world/world-refinements.css'),
     'utf8',
   );
   const rule = refinements.match(/body\.world-page \.island-course-planet::before\s*\{([^}]+)\}/);
@@ -677,7 +677,7 @@ test('shared world refinements shade transparent course art without a rectangula
     /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.island-course-node:nth-child\(n\)[\s\S]*transition: none;/,
   );
   assert.ok(
-    pageSource.indexOf('/world-refinements.css') > pageSource.indexOf('/planet-materials.css'),
+    pageSource.indexOf('/features/world/world-refinements.css') > pageSource.indexOf('/features/world/planet-materials.css'),
   );
 });
 

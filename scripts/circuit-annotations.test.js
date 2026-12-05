@@ -3,9 +3,9 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const engine = require('../public/circuit-engine');
-const plot = require('../public/circuit-plot');
-const annotations = require('../public/circuit-annotations');
+const engine = require('../public/features/circuit/circuit-engine');
+const plot = require('../public/features/circuit/circuit-plot');
+const annotations = require('../public/features/circuit/circuit-annotations');
 
 function result(extra = {}) {
   return {
@@ -269,7 +269,7 @@ test('marker creation allocates stable IDs, permits marker-only notes, and enfor
 test('single-point DC and typed numeric arrays work in standalone browser execution', () => {
   const context = vm.createContext({});
   vm.runInContext(
-    fs.readFileSync(path.join(__dirname, '../public/circuit-annotations.js'), 'utf8'),
+    fs.readFileSync(path.join(__dirname, '../public/features/circuit/circuit-annotations.js'), 'utf8'),
     context,
   );
   const api = context.FreeBbsCircuitAnnotations;

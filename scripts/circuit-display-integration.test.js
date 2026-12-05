@@ -2,9 +2,9 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { once } = require('node:events');
 const express = require('express');
-const engine = require('../public/circuit-engine');
-const plot = require('../public/circuit-plot');
-const actions = require('../public/circuit-ai-actions');
+const engine = require('../public/features/circuit/circuit-engine');
+const plot = require('../public/features/circuit/circuit-plot');
+const actions = require('../public/features/circuit/circuit-ai-actions');
 const { createCircuitsRouter, validateCircuitInput } = require('../backend/circuits');
 const { enrichAgentCircuitContext } = require('../backend/agent-circuits');
 const {

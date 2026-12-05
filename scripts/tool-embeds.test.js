@@ -3,11 +3,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const test = require('node:test');
-const { parseReference, sandboxDocument, viewportFitScale } = require('../public/tool-embeds');
+const { parseReference, sandboxDocument, viewportFitScale } = require('../public/features/tools/tool-embeds');
 
 const origin = 'https://www.free-bbs.cn';
 const tid = 't_0123456789abcdef';
-const source = fs.readFileSync(path.join(__dirname, '../public/tool-embeds.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../public/features/tools/tool-embeds.js'), 'utf8');
 
 test('viewport fitting preserves responsive sizes and never enlarges content', () => {
   assert.equal(viewportFitScale(1098, 666, 1098, 666), 1);
@@ -207,10 +207,10 @@ test('private, mismatched, oversized and failed tool responses never create an i
 });
 
 test('discussion Markdown and workshop previews use the shared embed integration', () => {
-  const app = fs.readFileSync(path.join(__dirname, '../public/app.js'), 'utf8');
+  const app = fs.readFileSync(path.join(__dirname, '../public/shell/app.js'), 'utf8');
   assert.match(app, /enhanceToolReferences\(root\);/);
-  assert.match(app, /script.src = '\/tool-embeds\.js'/);
+  assert.match(app, /script.src = '\/features\/tools\/tool-embeds\.js'/);
   assert.match(app, /FreeBbsToolEmbeds.enhance\(root, \{ apiBase: API_BASE_URL \}\)/);
-  const workshop = fs.readFileSync(path.join(__dirname, '../public/tool-workshop.js'), 'utf8');
+  const workshop = fs.readFileSync(path.join(__dirname, '../public/features/tools/tool-workshop.js'), 'utf8');
   assert.match(workshop, /const \{ sandboxDocument \} = window.FreeBbsToolEmbeds/);
 });

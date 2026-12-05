@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
 const { fields, join, adopted, serialize } = require('./ranch-designs');
-const world = require('../public/ranch-world-data');
+const world = require('../public/features/ranch/ranch-world-data');
 
 async function ensureRanchWorldTables(pool) {
   const sql = fs.readFileSync(

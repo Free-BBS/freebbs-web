@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN" data-shell="app" data-shell-without="notifications">
+  <head>
+    <!-- shell:head base="/vendor/katex/dist/katex.min.css /vendor/@highlightjs/cdn-assets/styles/github-dark.min.css" -->
+    <title>FREE-BBS - 发表</title>
+    <link rel="stylesheet" href="/features/discussion/discussion.css" />
+    <link rel="stylesheet" href="/features/economy/shop-effects.css" />
+    <link rel="stylesheet" href="/features/profile/profile-extras.css" />
+    <link rel="stylesheet" href="/features/discussion/discussion-surfaces.css" />
+    <link rel="stylesheet" href="/features/discussion/publish.css" />
+    <!-- shell:head-end -->
+  </head>
+
+  <body class="publish-page">
+    <!-- shell:header class="publish-mobile-header" brand="off" mobile-nav="off" -->
+    <div hidden>
+      <button id="user-name" type="button"></button>
+      <div id="user-status"></div>
+    </div>
+    <main class="publish-editor">
+      <header class="publish-header">
+        <a href="/discussion" aria-label="返回讨论区" class="publish-back"><img class="ui-icon" src="/assets/icons/arrow-left.svg" alt="" aria-hidden="true" /></a
+        ><span id="publish-draft-status" role="status">发表帖子</span
+        ><button
+          class="publish-submit bbs-action"
+          data-action-tone="primary"
+          type="submit"
+          form="discussion-compose-form"
+        >
+          发布
+        </button>
+      </header>
+      <section
+        class="discussion-compose hidden"
+        id="circuit-discussion-handoff"
+        aria-label="电路发帖草稿"
+      >
+        <p
+          class="discussion-message"
+          id="circuit-discussion-status"
+          role="status"
+          aria-live="polite"
+        ></p>
+        <div class="discussion-compose-actions">
+          <button
+            class="discussion-editor-button"
+            id="circuit-discussion-append"
+            type="button"
+            hidden
+          >
+            将电路引用追加到草稿
+          </button>
+          <a class="discussion-editor-button" id="circuit-discussion-login" href="/login" hidden
+            >登录后返回此页继续</a
+          >
+          <button class="discussion-editor-button" id="circuit-discussion-dismiss" type="button">
+            关闭提示
+          </button>
+        </div>
+      </section>
+      <form class="discussion-compose" id="discussion-compose-form">
+        <div class="discussion-compose-grid">
+          <label class="auth-field">
+            <span>版块</span>
+            <select id="discussion-compose-board" required></select>
+          </label>
+          <label class="auth-field">
+            <span class="sr-only">标题</span>
+            <input
+              placeholder="标题"
+              aria-label="标题"
+              id="discussion-compose-title"
+              type="text"
+              maxlength="120"
+              required
+            />
+          </label>
+        </div>
+        <label class="auth-field">
+          <span class="sr-only">正文</span>
+          <div class="discussion-editor-toolbar">
+            <button
+              class="discussion-editor-button"
+              aria-label="插入图片"
+              id="discussion-insert-image"
+              type="button"
+            >
+              插入图片
+            </button>
+            <input
+              class="hidden"
+              id="discussion-image-input"
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              multiple
+            />
+          </div>
+          <textarea
+            id="discussion-compose-content"
+            rows="10"
+            aria-label="正文"
+            maxlength="20000"
+            placeholder="分享你的想法，或提出一个问题…"
+            required
+          ></textarea>
+        </label>
+        <details class="publish-options">
+          <summary>发布设置 · 默认登录后可见</summary>
+          <label class="discussion-option">
+            <input id="discussion-login-required" type="checkbox" checked />登录后可见
+            <small>关闭后，未登录的访客也可阅读；作者和管理员可随时修改</small>
+          </label>
+          <label id="discussion-anonymous-option" class="discussion-option hidden">
+            <input id="discussion-anonymous" type="checkbox" />匿名发帖
+            <small>仅日常分区 · 公开显示“匿名用户”，管理员可查真实作者</small>
+          </label>
+        </details>
+        <div class="discussion-compose-actions">
+          <p
+            class="discussion-message"
+            id="discussion-compose-message"
+            role="status"
+            aria-live="polite"
+          ></p>
+        </div>
+      </form>
+      <p class="publish-help">支持 Markdown 与数学公式；图片上传后可在正文中调整位置。</p>
+    </main>
+    <nav class="mobile-nav" aria-label="主导航"></nav>
+    <!-- shell:scripts -->
+    <link rel="stylesheet" href="/features/moderation/moderation-notice.css" />
+    <script src="/features/moderation/moderation-notice.js"></script>
+    <!-- shell:app -->
+    <script src="/features/discussion/publish.js"></script>
+    <script src="/features/circuit/circuit-discussion.js"></script>
+  </body>
+</html>

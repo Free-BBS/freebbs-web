@@ -36,39 +36,39 @@ fs.mkdirSync(output, { recursive: true });
 const run = new Date().toISOString().replace(/[:.]/g, '-');
 const reportPath = path.join(output, `${run}-report.json`);
 const sources = [
-  'public/course.html',
-  'public/knowledge.html',
-  'public/course-map.js',
-  'public/course-navigation.js',
-  'public/knowledge.js',
-  'public/knowledge-workspace.js',
-  'public/learning-analytics.js',
-  'public/learning-reader.js',
-  'public/learning-outline.js',
-  'public/learning-outline.css',
-  'public/learning-next-steps.js',
-  'public/learning-progress.js',
-  'public/learning-start.js',
-  'public/learning-stars.js',
-  'public/learning-graph-layout.js',
-  'public/knowledge-overview.js',
-  'public/learning-content.js',
-  'public/course-structure.js',
-  'public/course-structure.css',
-  'public/learning-route.js',
-  'public/course-learning-route.js',
-  'public/course-learning-route.css',
-  'public/course-catalog.js',
-  'public/course-catalog.css',
-  'public/learning-guide.js',
-  'public/knowledge-workspace.css',
-  'public/max-guide-stations.js',
-  'public/world.js',
-  'public/world.css',
-  'public/world.html',
-  'public/world-refinements.css',
-  'public/world-course-directory.css',
-  'public/course-orbit.css',
+  'public/pages/course.html',
+  'public/pages/knowledge.html',
+  'public/features/course/course-map.js',
+  'public/features/course/course-navigation.js',
+  'public/features/knowledge/knowledge.js',
+  'public/features/knowledge/knowledge-workspace.js',
+  'public/features/learning/learning-analytics.js',
+  'public/features/learning/learning-reader.js',
+  'public/features/learning/learning-outline.js',
+  'public/features/learning/learning-outline.css',
+  'public/features/learning/learning-next-steps.js',
+  'public/features/learning/learning-progress.js',
+  'public/features/learning/learning-start.js',
+  'public/features/learning/learning-stars.js',
+  'public/features/learning/learning-graph-layout.js',
+  'public/features/knowledge/knowledge-overview.js',
+  'public/features/learning/learning-content.js',
+  'public/features/course/course-structure.js',
+  'public/features/course/course-structure.css',
+  'public/features/learning/learning-route.js',
+  'public/features/course/course-learning-route.js',
+  'public/features/course/course-learning-route.css',
+  'public/features/course/course-catalog.js',
+  'public/features/course/course-catalog.css',
+  'public/features/learning/learning-guide.js',
+  'public/features/knowledge/knowledge-workspace.css',
+  'public/features/max/max-guide-stations.js',
+  'public/features/world/world.js',
+  'public/features/world/world.css',
+  'public/pages/world.html',
+  'public/features/world/world-refinements.css',
+  'public/features/world/world-course-directory.css',
+  'public/features/course/course-orbit.css',
 ];
 const hashes = () =>
   Object.fromEntries(
@@ -77,12 +77,12 @@ const hashes = () =>
         (file) =>
           options.get('--scope') !== 'core' ||
           ![
-            'public/world.js',
-            'public/world.css',
-            'public/world.html',
-            'public/world-refinements.css',
-            'public/world-course-directory.css',
-            'public/course-orbit.css',
+            'public/features/world/world.js',
+            'public/features/world/world.css',
+            'public/pages/world.html',
+            'public/features/world/world-refinements.css',
+            'public/features/world/world-course-directory.css',
+            'public/features/course/course-orbit.css',
           ].includes(file),
       )
       .map((file) => [
@@ -1099,7 +1099,7 @@ async function overviewFallbackScenario(page, result, scene) {
         value: undefined,
       });
     });
-  else await page.route('**/knowledge-overview.js?*', (route) => route.abort('failed'));
+  else await page.route('**/features/knowledge/knowledge-overview.js?*', (route) => route.abort('failed'));
   await page.goto(`${base}/course?course=math&as=student`, { waitUntil: 'domcontentloaded' });
   await courseReady(page);
   const id = 'CAL-02-002';
@@ -1148,7 +1148,7 @@ async function overviewFallbackScenario(page, result, scene) {
   });
 }
 async function chapterFallbackScenario(page, result, localBase) {
-  await page.route('**/learning-graph-layout.js?*', (route) => route.abort('failed'));
+  await page.route('**/features/learning/learning-graph-layout.js?*', (route) => route.abort('failed'));
   await page.goto(`${localBase}/knowledge?course=signals&point=SS-01-00&view=reading`, {
     waitUntil: 'domcontentloaded',
   });
@@ -1319,7 +1319,7 @@ async function main() {
     {
       key: 'resilience-graph-helper-dark-320',
       kind: 'missing-helper',
-      asset: 'learning-graph-layout.js',
+      asset: 'features/learning/learning-graph-layout.js',
       width: 320,
       height: 640,
       theme: 'dark',
@@ -1327,7 +1327,7 @@ async function main() {
     {
       key: 'resilience-route-helper-dark-390',
       kind: 'missing-helper',
-      asset: 'learning-route.js',
+      asset: 'features/learning/learning-route.js',
       width: 390,
       height: 844,
       theme: 'dark',
@@ -1335,7 +1335,7 @@ async function main() {
     {
       key: 'resilience-route-view-dark-1440',
       kind: 'missing-helper',
-      asset: 'course-learning-route.js',
+      asset: 'features/course/course-learning-route.js',
       width: 1440,
       height: 1000,
       theme: 'dark',

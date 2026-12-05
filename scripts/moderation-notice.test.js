@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { NOTICE_VERSION, noticeFor } = require('../backend/moderation-production');
 
-const source = fs.readFileSync(path.join(__dirname, '../public/moderation-notice.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../public/features/moderation/moderation-notice.js'), 'utf8');
 function confirm(status, isCurrent = () => true) {
   const window = {};
   vm.runInNewContext(source, { window }); // No DOM: submitting never opens a dialog.

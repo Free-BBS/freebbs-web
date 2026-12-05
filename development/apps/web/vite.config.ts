@@ -27,9 +27,9 @@ export default defineConfig(({ mode }) => {
       fs: {
         allow: [
           searchForWorkspaceRoot(process.cwd()),
-          fileURLToPath(new URL('../../../public/request-runtime.js', import.meta.url)),
-          fileURLToPath(new URL('../../../public/typography-preferences.js', import.meta.url)),
-          fileURLToPath(new URL('../../../public/actions.css', import.meta.url)),
+          fileURLToPath(new URL('../../../public/shell/request-runtime.js', import.meta.url)),
+          fileURLToPath(new URL('../../../public/shell/typography-preferences.js', import.meta.url)),
+          fileURLToPath(new URL('../../../public/shell/actions.css', import.meta.url)),
         ],
       },
       proxy: {

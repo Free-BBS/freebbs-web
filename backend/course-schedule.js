@@ -8,7 +8,7 @@ const {
   holidayForDate,
 } = require('./course-calendar-options');
 const { loadCourseOverrides, applyOverride } = require('./campus-schedule-overrides');
-const { DEFAULTS } = require('../public/academic-calendar');
+const { DEFAULTS } = require('../public/features/workbench/academic-calendar');
 
 const DAY_MS = 86400000;
 const MAX_WEEKS = 53;

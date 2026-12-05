@@ -9,10 +9,10 @@ const { chromium } = require(
 );
 const { createCourseThreadsPreview } = require('./preview-course-threads');
 const { TOKEN } = require('./preview-economy');
-const { GUIDE_VERSION, LATEST_RELEASE } = require('../public/max-guide-releases');
+const { GUIDE_VERSION, LATEST_RELEASE } = require('../public/features/max/max-guide-releases');
 
 async function main() {
-  const preview = createCourseThreadsPreview({ extraPages: { '/adminusers': 'adminusers.html' } });
+  const preview = createCourseThreadsPreview({ extraPages: { '/adminusers': 'pages/adminusers.html' } });
   const { server } = preview;
   await new Promise((resolve) => {
     server.listen(0, '127.0.0.1', resolve);

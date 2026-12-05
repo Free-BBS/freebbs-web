@@ -7,7 +7,7 @@ const {
   saveHours,
   storageKey,
   layoutDay,
-} = require('../public/workbench-hours');
+} = require('../public/features/workbench/workbench-hours');
 
 test('display hours accept integer hours only and strictly increasing same-day ranges', () => {
   assert.deepEqual(DEFAULT_HOURS, { start: 8, end: 24 });

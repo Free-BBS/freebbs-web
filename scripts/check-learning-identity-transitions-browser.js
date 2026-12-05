@@ -60,7 +60,7 @@ function createIdentityPreview() {
       }
       if (url.pathname === '/login' && req.method === 'GET') {
         const html = fs
-          .readFileSync(path.join(ROOT, 'public/login.html'), 'utf8')
+          .readFileSync(path.join(ROOT, 'public/pages/login.html'), 'utf8')
           .replace(/<link\b[^>]*href=["']https?:[^>]*>/gi, '');
         send(200, html);
         return;

@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { split } = require('../public/max-file-preview');
+const { split } = require('../public/features/max/max-file-preview');
 test('sent and restored file messages expose a short question and separate preview content', () => {
   const message =
     '帮我总结\n\n--- 附件：notes.md ---\n# 正文\n' + '长文字'.repeat(1000) + '\n--- 附件结束 ---';

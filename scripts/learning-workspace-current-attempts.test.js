@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const source = fs.readFileSync(path.join(__dirname, '../public/knowledge-workspace.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../public/features/knowledge/knowledge-workspace.js'), 'utf8');
 test('workspace preserves an authoritative empty current summary and undefined for old events', () => {
   const handlers = new Map();
   const sandbox = {

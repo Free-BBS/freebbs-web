@@ -1,11 +1,11 @@
 const express = require('express');
 const sharp = require('sharp');
-const { catalog } = require('../public/circuit-engine');
+const { catalog } = require('../public/features/circuit/circuit-engine');
 const {
   assertSafeJson,
   assertFields,
   validateEditorDocument,
-} = require('../public/circuit-ai-actions');
+} = require('../public/features/circuit/circuit-ai-actions');
 const { validateCircuitInput } = require('./circuits');
 const { normalizeRecognizedCircuitLayout } = require('./circuit-recognition-layout');
 

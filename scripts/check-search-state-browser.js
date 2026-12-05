@@ -4,10 +4,10 @@ const assert = require('node:assert/strict');
 const puppeteer = require(process.env.PUPPETEER_MODULE || 'puppeteer');
 const { createOnboardingPreview } = require('./preview-onboarding');
 const { TOKEN } = require('./preview-economy');
-const { GUIDE_VERSION, LATEST_RELEASE } = require('../public/max-guide-releases');
+const { GUIDE_VERSION, LATEST_RELEASE } = require('../public/features/max/max-guide-releases');
 
 async function main() {
-  const { server } = createOnboardingPreview({ extraPages: { '/search': 'search.html' } });
+  const { server } = createOnboardingPreview({ extraPages: { '/search': 'pages/search.html' } });
   await new Promise((resolve) => {
     server.listen(0, '127.0.0.1', resolve);
   });
@@ -39,7 +39,7 @@ async function main() {
       const url = new URL(request.url());
       if (['data:', 'blob:', 'about:'].includes(url.protocol)) return request.continue();
       if (url.origin !== origin) return request.abort();
-      if (missingUi && url.pathname === '/ui-state.js')
+      if (missingUi && url.pathname === '/shell/ui-state.js')
         return request.respond({ status: 404, contentType: 'application/javascript', body: '' });
       if (url.pathname !== '/api/search') return request.continue();
       calls += 1;

@@ -3,9 +3,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { feedbackValues, percentage, visibleOwnProfile } = require('../public/learning-research');
+const { feedbackValues, percentage, visibleOwnProfile } = require('../public/features/learning/learning-research');
 
-const source = fs.readFileSync(path.join(__dirname, '../public/learning-research.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../public/features/learning/learning-research.js'), 'utf8');
 function deferred() {
   let resolve;
   let reject;

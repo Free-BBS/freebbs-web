@@ -69,7 +69,7 @@ async function main() {
     pageErrors: [],
     writes: [],
   };
-  const production = ['public/knowledge-workspace.js', 'public/learning-next-steps.js'].map(
+  const production = ['public/features/knowledge/knowledge-workspace.js', 'public/features/learning/learning-next-steps.js'].map(
     (file) => path.resolve(__dirname, '..', file),
   );
   const beforeHashes = production.map(digest);
@@ -216,7 +216,7 @@ async function main() {
       report.findings.push({
         id: 'late-path-save-ack-overwrites-newer-human-adjustment',
         source:
-          'public/knowledge-workspace.js:717 changePlan; :994 only save disabled; :1049-1052 ACK clears planDirty then loadEntries; :680 refreshPlan reads saved A',
+          'public/features/knowledge/knowledge-workspace.js:717 changePlan; :994 only save disabled; :1049-1052 ACK clears planDirty then loadEntries; :680 refreshPlan reads saved A',
         reproduction:
           'Native click 保存路径 for A; memory router stores A but holds ACK; click 完成 and ↓ to form B; release old ACK. B disappears, completed mark and reorder revert to A, status says 已保存.',
         impact:

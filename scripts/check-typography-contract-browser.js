@@ -63,9 +63,9 @@ async function main() {
               expectedMath: normalizedFamily(fonts.math),
               rootSize: style('html').fontSize,
               expectedRootSize: contract.mainSiteVariables(choice)['--main-site-ui-size'],
-              dataScripts: document.querySelectorAll('script[src="/typography-preferences.js"]')
+              dataScripts: document.querySelectorAll('script[src="/shell/typography-preferences.js"]')
                 .length,
-              controllerScripts: document.querySelectorAll('script[src="/typography.js"]').length,
+              controllerScripts: document.querySelectorAll('script[src="/shell/typography.js"]').length,
             };
           },
           { fontPreset, typeScale },

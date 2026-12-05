@@ -47,7 +47,7 @@ function identity(req) {
 
 async function createLab() {
   const preview = createCompleteLearningPreview({
-    extraPages: { '/adminusers': 'adminusers.html' },
+    extraPages: { '/adminusers': 'pages/adminusers.html' },
     transformHtml(html) {
       // Choose a synthetic identity before the real app restores its session.
       // The normal fixture always installs TOKEN, so only its inline setup is replaced.

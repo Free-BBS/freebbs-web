@@ -1,4 +1,4 @@
-// Retired WASM compiler assets stay closed; the current lab uses /language-lab.js and an isolated server runtime.
+// Retired WASM compiler assets stay closed; the current lab uses /features/labs/language-lab.js and an isolated server runtime.
 const path = require('node:path');
 
 function servePausedCodeLab(request, response, pathname) {

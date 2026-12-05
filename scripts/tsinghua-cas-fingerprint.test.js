@@ -6,11 +6,11 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const root = path.join(__dirname, '..');
-const wrapperPath = path.join(root, 'public', 'tsinghua-cas-fingerprint.js');
+const wrapperPath = path.join(root, 'public', 'features/auth/tsinghua-cas-fingerprint.js');
 const vendorPath = path.join(root, 'public', 'assets', 'vendor', 'fingerprint2-1.5.1.min.js');
 const licensePath = path.join(root, 'public', 'assets', 'vendor', 'fingerprintjs2-LICENSE.txt');
 const wrapperSource = fs.readFileSync(wrapperPath, 'utf8');
-const createFingerprintApi = require('../public/tsinghua-cas-fingerprint');
+const createFingerprintApi = require('../public/features/auth/tsinghua-cas-fingerprint');
 
 const expectedOptions = {
   excludeUserAgent: true,

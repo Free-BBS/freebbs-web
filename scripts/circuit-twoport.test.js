@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const engine = require('../public/circuit-engine');
+const engine = require('../public/features/circuit/circuit-engine');
 
 function circuit(parts, links, analysis = { type: 'dc' }) {
   const endpoint = (reference) => {

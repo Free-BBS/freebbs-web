@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const navigation = require('../public/course-navigation');
+const navigation = require('../public/features/course/course-navigation');
 
 const sample = {
   course: 'signals',
@@ -23,7 +23,7 @@ const sample = {
 test('navigation context exposes a DOM-free UMD global and never requires storage or user state', () => {
   const sandbox = { window: {}, URLSearchParams };
   vm.runInNewContext(
-    fs.readFileSync(path.join(__dirname, '../public/course-navigation.js'), 'utf8'),
+    fs.readFileSync(path.join(__dirname, '../public/features/course/course-navigation.js'), 'utf8'),
     sandbox,
   );
   assert.equal(typeof sandbox.window.FreeBbsCourseNavigation.encode, 'function');
@@ -245,7 +245,7 @@ test('control characters or encoded control characters are rejected, not silentl
 });
 
 function knowledgeFunctions(returnTo, nodeId = 'SS-02-001', { helper = true } = {}) {
-  const file = fs.readFileSync(path.join(__dirname, '../public/knowledge.js'), 'utf8');
+  const file = fs.readFileSync(path.join(__dirname, '../public/features/knowledge/knowledge.js'), 'utf8');
   const source = file.slice(
     file.indexOf('  function knowledgeHref('),
     file.indexOf('  function setSequenceLink('),
@@ -292,7 +292,7 @@ test('missing helper and hostile returnTo safely retain the existing ordinary co
 });
 
 function drawerHref(getReturnTo, { helper = true } = {}) {
-  const source = fs.readFileSync(path.join(__dirname, '../public/knowledge-overview.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/knowledge/knowledge-overview.js'), 'utf8');
   assert.match(source, /function createDrawer\(\{ app, courseSlug, getReturnTo \}\)/);
   const block = source.slice(
     source.indexOf('      const studyQuery ='),
@@ -331,7 +331,7 @@ test('production overview study link captures the callback context without makin
 });
 
 test('return context code never reads or writes learning storage, backend records, stars or assessment evidence', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../public/course-navigation.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/course/course-navigation.js'), 'utf8');
   assert.doesNotMatch(
     source,
     /localStorage|sessionStorage|fetch\(|callApi\(|FreeBbsLearningProgress|FreeBbsLearningStars/,

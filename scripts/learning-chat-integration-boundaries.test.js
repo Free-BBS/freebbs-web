@@ -5,9 +5,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
-const { createDraftStore } = require('../public/learning-chat-drafts');
+const { createDraftStore } = require('../public/features/learning/learning-chat-drafts');
 
-const source = fs.readFileSync(path.join(__dirname, '../public/knowledge.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../public/features/knowledge/knowledge.js'), 'utf8');
 function slice(start, end) {
   const first = source.indexOf(start);
   const last = source.indexOf(end, first);

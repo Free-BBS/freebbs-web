@@ -63,7 +63,7 @@ const privateEntries = {
     },
   ],
 };
-const source = fs.readFileSync('public/system-settings-surveys.js', 'utf8');
+const source = fs.readFileSync('public/features/admin/system-settings-surveys.js', 'utf8');
 const flush = () =>
   new Promise((resolve) => {
     setImmediate(resolve);
@@ -237,7 +237,7 @@ test('management pagination exposes older activities and can return to the first
 });
 test('management content participates in the shared permission container', () => {
   assert.match(
-    fs.readFileSync('public/system-settings-surveys.html', 'utf8'),
+    fs.readFileSync('public/pages/system-settings-surveys.html', 'utf8'),
     /id="admin-content"[^>]*data-admin-content/,
   );
 });

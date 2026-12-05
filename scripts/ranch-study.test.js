@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
-const { createTimer, countdown } = require('../public/ranch-study');
+const { createTimer, countdown } = require('../public/features/ranch/ranch-study');
 
 test('focus countdown uses an absolute deadline, including background and sleep time', () => {
   const timer = createTimer(25);
@@ -60,8 +60,8 @@ test('countdown rounds up without going negative or showing 00:00 prematurely', 
 
 test('study mode is ranch-only, desktop-gated, accessible and handles native fullscreen and Escape', () => {
   const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
-  const source = read('public/ranch-study.js');
-  const css = read('public/ranch-study.css');
+  const source = read('public/features/ranch/ranch-study.js');
+  const css = read('public/features/ranch/ranch-study.css');
   assert.match(source, /matchMedia\('\(min-width: 901px\)'\)/);
   assert.match(source, /root.requestFullscreen \|\| root.webkitRequestFullscreen/);
   assert.match(source, /document.exitFullscreen \|\| document.webkitExitFullscreen/);
@@ -72,6 +72,6 @@ test('study mode is ranch-only, desktop-gated, accessible and handles native ful
   assert.match(source, /role="status"/);
   assert.match(css, /\.is-study-mode[\s\S]*?\.ranch-scene-actions/);
   assert.match(css, /prefers-reduced-motion/);
-  assert.match(read('public/ranch.html'), /ranch-study.js/);
-  assert.doesNotMatch(read('public/profile.html'), /ranch-study.js/);
+  assert.match(read('public/pages/ranch.html'), /ranch-study.js/);
+  assert.doesNotMatch(read('public/pages/profile.html'), /ranch-study.js/);
 });

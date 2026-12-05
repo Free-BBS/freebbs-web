@@ -46,11 +46,11 @@ test('ranch state showcase is loopback-only, read-only, and leaves all demo acco
   assert.match(response.headers['content-security-policy'], /connect-src 'none'/);
   const html = response.body;
   assert.match(html, /仅本地视觉预览/);
-  assert.match(html, /href="\/profile-extras.css"/);
-  assert.match(html, /src="\/max-ranch.js"/);
+  assert.match(html, /href="\/features\/profile\/profile-extras.css"/);
+  assert.match(html, /src="\/features\/max\/max-ranch.js"/);
   assert.doesNotMatch(
     html,
-    /localStorage|sessionStorage|fetch\(|free_bbs_auth_token|src="\/app.js"/,
+    /localStorage|sessionStorage|fetch\(|free_bbs_auth_token|src="\/shell\/app.js"/,
   );
   assert.equal(
     (await requestPreview(server, '/preview/ranch-states', { method: 'HEAD' })).status,
@@ -65,7 +65,7 @@ test('ranch state showcase is loopback-only, read-only, and leaves all demo acco
   });
   assert.equal(foreignHost.status, 403);
   assert.ok((await requestPreview(server, '/scripts/fixtures/ranch-states.html')).status >= 400);
-  for (const file of ['max-ranch.js', 'profile-extras.css']) {
+  for (const file of ['features/max/max-ranch.js', 'features/profile/profile-extras.css']) {
     const actual = await requestPreview(server, `/${file}`);
     assert.equal(actual.status, 200);
     assert.equal(actual.body, fs.readFileSync(path.join(__dirname, '../public', file), 'utf8'));

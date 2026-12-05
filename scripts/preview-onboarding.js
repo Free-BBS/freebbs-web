@@ -19,29 +19,29 @@ const {
 } = require('../backend/onboarding');
 const { ONBOARDING_REWARD_AMOUNTS } = require('../backend/onboarding-reward');
 const catalog = require('../public/data/shop-items.json');
-const privacyPolicy = require('../public/privacy-policy.json');
+const privacyPolicy = require('../public/features/privacy/privacy-policy.json');
 
 const PREVIEW_PAGES = {
-  '/': 'index.html',
-  '/about': 'about.html',
-  '/staff': 'staff.html',
-  '/laboratory': 'laboratory.html',
-  '/code-lab': 'code-lab.html',
-  '/pbl': 'pbl.html',
-  '/creative-workshop': 'creative-workshop.html',
-  '/tool-workshop': 'tool-workshop.html',
-  '/circuit-challenge': 'circuit-challenge.html',
-  '/guide': 'guide.html',
-  '/world': 'world.html',
-  '/course': 'course.html',
-  '/knowledge': 'knowledge.html',
-  '/publish': 'publish.html',
-  '/aichat': 'aichat.html',
-  '/workbench': 'workbench.html',
-  '/circuit': 'circuit.html',
-  '/circuits': 'circuit.html',
-  '/surveys': 'surveys.html',
-  '/development': 'development.html',
+  '/': 'pages/index.html',
+  '/about': 'pages/about.html',
+  '/staff': 'pages/staff.html',
+  '/laboratory': 'pages/laboratory.html',
+  '/code-lab': 'pages/code-lab.html',
+  '/pbl': 'pages/pbl.html',
+  '/creative-workshop': 'pages/creative-workshop.html',
+  '/tool-workshop': 'pages/tool-workshop.html',
+  '/circuit-challenge': 'pages/circuit-challenge.html',
+  '/guide': 'pages/guide.html',
+  '/world': 'pages/world.html',
+  '/course': 'pages/course.html',
+  '/knowledge': 'pages/knowledge.html',
+  '/publish': 'pages/publish.html',
+  '/aichat': 'pages/aichat.html',
+  '/workbench': 'pages/workbench.html',
+  '/circuit': 'pages/circuit.html',
+  '/circuits': 'pages/circuit.html',
+  '/surveys': 'pages/surveys.html',
+  '/development': 'pages/development.html',
   '/activities': 'activities.html',
 };
 

@@ -1,6 +1,6 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const policy = require('../public/privacy-policy.json');
+const policy = require('../public/features/privacy/privacy-policy.json');
 
 const PRIVACY_POLICY_VERSION = policy.version;
 const schemaPromises = new WeakMap();

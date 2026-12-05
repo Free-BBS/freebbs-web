@@ -2,8 +2,8 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
-const { parseReference } = require('../public/circuit-embeds');
-const { getPins, formatValue } = require('../public/circuit-renderer');
+const { parseReference } = require('../public/features/circuit/circuit-embeds');
+const { getPins, formatValue } = require('../public/features/circuit/circuit-renderer');
 
 const origin = 'https://www.free-bbs.cn';
 const cid = 'c_0123456789abcdef01234567';
@@ -72,12 +72,12 @@ test('instrument readings display SI prefixes without inventing nonfinite measur
 });
 
 test('the common Markdown enhancement enables references for posts, replies and knowledge content', () => {
-  const source = fs.readFileSync(path.join(__dirname, '..', 'public/app.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '..', 'public/shell/app.js'), 'utf8');
   const functionBody = source.slice(
     source.indexOf('function enhanceMarkdownContent'),
     source.indexOf('\nfunction setAiChatStatus'),
   );
   assert.match(functionBody, /enhanceCircuitReferences\(root\)/);
-  assert.match(source, /script\.src = '\/circuit-embeds\.js'/);
+  assert.match(source, /script\.src = '\/features\/circuit\/circuit-embeds\.js'/);
   assert.match(source, /'\/circuits': '电路实验室'/);
 });

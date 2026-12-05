@@ -20,11 +20,11 @@ async function localPage(browser, omitEmbedStyles = false) {
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
     if (url.origin !== origin) return route.abort();
-    if (omitEmbedStyles && url.pathname === '/development-commerce-embed.css') {
+    if (omitEmbedStyles && url.pathname === '/features/development/development-commerce-embed.css') {
       return route.fulfill({ contentType: 'text/css', body: '' });
     }
     // Run the real embed activation, but isolate layout from account/API scripts.
-    if (url.pathname.endsWith('.js') && url.pathname !== '/development-commerce-embed.js') {
+    if (url.pathname.endsWith('.js') && url.pathname !== '/features/development/development-commerce-embed.js') {
       return route.fulfill({ contentType: 'application/javascript', body: '' });
     }
     const pathname = url.pathname === '/ranch-gallery' ? '/ranch-gallery.html' : url.pathname;

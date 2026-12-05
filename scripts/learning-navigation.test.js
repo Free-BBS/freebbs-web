@@ -7,8 +7,8 @@ const vm = require('node:vm');
 // Executes the actual loading/view/initialize functions with a small DOM and deferred GETs.
 // Course data, renderer dependencies and storage are fixtures, not real HTTP/Chrome/DB.
 function loadingFixture({ point = 'SS-02-01' } = {}) {
-  const source = fs.readFileSync(path.join(__dirname, '../public/knowledge.js'), 'utf8');
-  const html = fs.readFileSync(path.join(__dirname, '../public/knowledge.html'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/knowledge/knowledge.js'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, '../public/pages/knowledge.html'), 'utf8');
   const elements = new Map();
   [...html.matchAll(/\bid="([^"]+)"/g)].forEach((match) => {
     const attributes = new Map();
@@ -352,7 +352,7 @@ test('actual renderer claims missing origin only after loaded data, and hides th
 
 // Actual chat functions with a lightweight geometry/DOM fixture; not native layout or focus QA.
 function chatFixture(width = 390, viewport = { height: 640, offsetTop: 0 }) {
-  const source = fs.readFileSync(path.join(__dirname, '../public/knowledge.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/knowledge/knowledge.js'), 'utf8');
   const properties = new Map();
   const timers = [];
   const frames = [];
@@ -459,7 +459,7 @@ function chatFixture(width = 390, viewport = { height: 640, offsetTop: 0 }) {
 }
 
 test('narrow chat source contract overrides implicit grid/static/min-height only at the inclusive 920 breakpoint', () => {
-  const css = fs.readFileSync(path.join(__dirname, '../public/knowledge-workspace.css'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '../public/features/knowledge/knowledge-workspace.css'), 'utf8');
   const override = css.slice(css.indexOf('/* Narrow interaction is a viewport drawer'));
   assert.match(override, /@media \(max-width: 920px\)/);
   assert.match(override, /72px \+ env\(safe-area-inset-top, 0px\)/);
@@ -550,7 +550,7 @@ test('actual visual viewport shrink/offset updates only local chat metrics and k
 });
 
 test('returning to the course carries the actual current point rather than losing its location', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../public/knowledge.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/knowledge/knowledge.js'), 'utf8');
   const start = source.indexOf('  function courseDirectoryHref() {');
   const end = source.indexOf('  function setSequenceLink(', start);
   assert.ok(start >= 0 && end > start);
@@ -571,7 +571,7 @@ test('returning to the course carries the actual current point rather than losin
 });
 
 function fixture() {
-  const source = fs.readFileSync(path.join(__dirname, '../public/knowledge.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/knowledge/knowledge.js'), 'utf8');
   const code = source.slice(
     source.indexOf('  let pendingQuestionNavigation'),
     source.indexOf('  let chatSessionToken'),

@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const engine = require('../public/circuit-engine');
+const engine = require('../public/features/circuit/circuit-engine');
 
 // Synthetic four-device cascode mirror. No exported user document is a fixture.
 function mirror({ polarity = 'n', reference = 1e-5, resistance = 1000, acAmplitude = 0 } = {}) {

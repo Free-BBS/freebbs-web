@@ -20,9 +20,9 @@ const {
   paginateMatches,
   normalizePickerState,
   relationGroups,
-} = require('../public/course-structure');
+} = require('../public/features/course/course-structure');
 const { isValidNodeId: isValidPublishedNodeId } = require('../backend/course-maps');
-const learningContent = require('../public/learning-content');
+const learningContent = require('../public/features/learning/learning-content');
 
 const nodes = [
   { id: 'SS-01-00', title: '时域分析', summary: '课程组正式板块概览' },
@@ -653,19 +653,19 @@ function readerFixture(inputNodes, inputEdges = [], fixtureOptions = {}) {
       },
     },
     location: {},
-    FreeBbsKnowledgeOverview: require('../public/knowledge-overview'),
+    FreeBbsKnowledgeOverview: require('../public/features/knowledge/knowledge-overview'),
     FreeBbsLearningContent: learningContent,
-    FreeBbsLearningGraphLayout: require('../public/learning-graph-layout'),
-    FreeBbsCourseLearningRoute: require('../public/course-learning-route'),
-    FreeBbsCourseCatalog: require('../public/course-catalog'),
-    FreeBbsCourseNavigation: require('../public/course-navigation'),
+    FreeBbsLearningGraphLayout: require('../public/features/learning/learning-graph-layout'),
+    FreeBbsCourseLearningRoute: require('../public/features/course/course-learning-route'),
+    FreeBbsCourseCatalog: require('../public/features/course/course-catalog'),
+    FreeBbsCourseNavigation: require('../public/features/course/course-navigation'),
   };
   if (Object.hasOwn(fixtureOptions, 'graphLayout'))
     window.FreeBbsLearningGraphLayout = fixtureOptions.graphLayout;
   if (Object.hasOwn(fixtureOptions, 'catalogView'))
     window.FreeBbsCourseCatalog = fixtureOptions.catalogView;
   vm.runInNewContext(
-    fs.readFileSync(path.join(__dirname, '../public/course-structure.js'), 'utf8'),
+    fs.readFileSync(path.join(__dirname, '../public/features/course/course-structure.js'), 'utf8'),
     { window, URLSearchParams },
   );
   const controller = window.FreeBbsCourseStructure.render({
@@ -1490,7 +1490,7 @@ test('a missing or failing optional graph never blocks the learning route or dir
   for (const graphLayout of [
     undefined,
     {
-      ...require('../public/learning-graph-layout'),
+      ...require('../public/features/learning/learning-graph-layout'),
       layout() {
         throw new Error('Optional layout is unavailable');
       },
@@ -1531,7 +1531,7 @@ test('recent reading links preserve live search and pagination for normal, keybo
     h.byClass('course-route-next').click();
     link.dispatch(event);
     const href = new URL(link.href, 'http://localhost');
-    const context = require('../public/course-navigation').parse(
+    const context = require('../public/features/course/course-navigation').parse(
       href.searchParams.get('returnTo'),
       'signals',
     );
@@ -1620,7 +1620,7 @@ test('catalog source is restored explicitly without leaking its reopen state int
 test('mobile reader CSS reserves the document focus scrollport above navigation without changing its layer or desktop layout', () => {
   // Source contract only: actual Chromium Tab scrolling and occlusion need the
   // separate native browser check, not this lightweight DOM fixture.
-  const css = fs.readFileSync(path.join(__dirname, '../public/course-structure.css'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '../public/features/course/course-structure.css'), 'utf8');
   const mobile = css.slice(css.indexOf('@media (max-width: 900px)'));
   assert.match(
     mobile,

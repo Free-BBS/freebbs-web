@@ -268,7 +268,7 @@ const { createEconomyPreview } = require('./preview-economy');
         originalControls,
       );
     const originalStyles = await readStyles();
-    await page.locator('link[href="/profile-extras.css"]').evaluate((el) => {
+    await page.locator('link[href="/features/profile/profile-extras.css"]').evaluate((el) => {
       el.disabled = true;
     });
     assert.deepEqual(
@@ -276,7 +276,7 @@ const { createEconomyPreview } = require('./preview-economy');
       originalStyles,
       'new stylesheet leaves original fonts and colors unchanged',
     );
-    await page.locator('link[href="/profile-extras.css"]').evaluate((el) => {
+    await page.locator('link[href="/features/profile/profile-extras.css"]').evaluate((el) => {
       el.disabled = false;
     });
     await page.locator('#settings-bio').fill('未保存的个人简介');

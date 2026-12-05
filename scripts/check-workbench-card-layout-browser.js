@@ -84,7 +84,7 @@ async function main() {
   const mutations = [];
   const report = { layouts: [], checks: [], screenshots: [] };
   const { server } = createEconomyPreview({
-    extraPages: { '/workbench': 'workbench.html' },
+    extraPages: { '/workbench': 'pages/workbench.html' },
     previewApiHandler: async (request) => {
       if (request.route.startsWith('/api/workbench/') && !['GET', 'HEAD'].includes(request.method))
         mutations.push({ route: request.route, method: request.method });

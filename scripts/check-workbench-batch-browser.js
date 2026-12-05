@@ -21,7 +21,7 @@ async function main() {
   const errors = [];
   const report = { now: new Date(NOW).toISOString(), checks: [], styles: [], screenshots: [] };
   const { server } = createEconomyPreview({
-    extraPages: { '/workbench': 'workbench.html' },
+    extraPages: { '/workbench': 'pages/workbench.html' },
     previewApiHandler: async (request) => {
       const result = await preview.handle(request);
       if (request.route.startsWith('/api/workbench/schedule-planner/')) {

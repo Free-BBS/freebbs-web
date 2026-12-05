@@ -3,7 +3,7 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const engine = require('../public/circuit-engine');
+const engine = require('../public/features/circuit/circuit-engine');
 const {
   gridSize,
   snapPoint,
@@ -11,7 +11,7 @@ const {
   moveWireSegment,
   getWireRoute,
   insertWirePoint,
-} = require('../public/circuit-renderer');
+} = require('../public/features/circuit/circuit-renderer');
 
 function sample() {
   return {
@@ -252,7 +252,7 @@ function harness(document = sample(), overrides = {}) {
   const dom = { createElementNS: (_, tag) => new Element(tag, dom), activeElement: null };
   const context = vm.createContext({ document: dom, FreeBbsCircuitEngine: engine });
   vm.runInContext(
-    fs.readFileSync(path.join(__dirname, '../public/circuit-renderer.js'), 'utf8'),
+    fs.readFileSync(path.join(__dirname, '../public/features/circuit/circuit-renderer.js'), 'utf8'),
     context,
   );
   const container = new Element('div', dom);

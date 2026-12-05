@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const test = require('node:test');
 const vm = require('node:vm');
-const runtime = require('../public/request-runtime');
+const runtime = require('../public/shell/request-runtime');
 
 function harness(fetcher, { blocked = false, storedToken = 'saved-token', timeoutMs = 1000 } = {}) {
   const requests = [];
@@ -24,7 +24,7 @@ function harness(fetcher, { blocked = false, storedToken = 'saved-token', timeou
     },
     setTimeout,
   };
-  vm.runInNewContext(fs.readFileSync('public/surveys-common.js', 'utf8'), context);
+  vm.runInNewContext(fs.readFileSync('public/features/surveys/surveys-common.js', 'utf8'), context);
   return { api: context.window.SurveyUI.api, requests };
 }
 

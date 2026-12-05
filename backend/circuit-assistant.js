@@ -1,6 +1,6 @@
 const express = require('express');
 const { validateVisionImages } = require('./ai-models');
-const { buildNets, catalog } = require('../public/circuit-engine');
+const { buildNets, catalog } = require('../public/features/circuit/circuit-engine');
 const {
   assertSafeJson,
   assertFields,
@@ -9,7 +9,7 @@ const {
   isEditingAction,
   validDocumentTraceId,
   coordinateInAnalysis,
-} = require('../public/circuit-ai-actions');
+} = require('../public/features/circuit/circuit-ai-actions');
 
 const MAX_DOCUMENT_BYTES = 256 * 1024;
 const MAX_RESPONSE_BYTES = 128 * 1024;

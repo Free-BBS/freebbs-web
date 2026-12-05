@@ -3,8 +3,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
-const engine = require('../public/circuit-engine');
-const recognition = require('../public/circuit-recognition');
+const engine = require('../public/features/circuit/circuit-engine');
+const recognition = require('../public/features/circuit/circuit-recognition');
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
 const imageDataUrl = 'data:image/png;base64,aW1hZ2U=';
@@ -97,7 +97,7 @@ function harness({
   previewError = null,
 } = {}) {
   const elements = new Map();
-  const html = fs.readFileSync(path.join(__dirname, '../public/circuit.html'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, '../public/pages/circuit.html'), 'utf8');
   for (const match of html.matchAll(/id="(circuit-recogn[^" ]*)"/g))
     elements.set(match[1], element());
   const dom = { getElementById: (id) => elements.get(id), createElement: element };
@@ -370,8 +370,8 @@ test('guests see the login action and never send recognition requests', async ()
 });
 
 test('mobile camera capture requests the rear camera and preserves the separate gallery input', () => {
-  const html = fs.readFileSync(path.join(__dirname, '../public/circuit.html'), 'utf8');
-  const css = fs.readFileSync(path.join(__dirname, '../public/circuit-recognition.css'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, '../public/pages/circuit.html'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '../public/features/circuit/circuit-recognition.css'), 'utf8');
   const cameraInput = html.match(/<input\s+id="circuit-recognition-camera-file"[\s\S]*?\/>/)[0];
   const galleryInput = html.match(/<input\s+id="circuit-recognition-file"[\s\S]*?\/>/)[0];
   assert.match(html, /id="circuit-recognition-camera"[\s\S]*?>\s*拍照识别\s*<\/button>/);
@@ -475,7 +475,7 @@ test('late camera results after closing, switching accounts or changing circuits
 });
 
 function editorHarness({ storageFails = false } = {}) {
-  const source = fs.readFileSync(path.join(__dirname, '../public/circuit.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/circuit/circuit.js'), 'utf8');
   const bridge = source.slice(
     source.indexOf('  function recognitionBackupKey('),
     source.indexOf('  async function copyReference('),

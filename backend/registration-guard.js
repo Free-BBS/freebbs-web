@@ -1,7 +1,7 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const wienModel = require('../public/wien-oscillator-model');
+const wienModel = require('../public/features/labs/wien-oscillator-model');
 
 const COMMUNITY_AGREEMENT_VERSION = '2026-09-09';
 const CHALLENGE_TTL_SECONDS = 300;

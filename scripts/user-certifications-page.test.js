@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { installUserCertifications } = require('../public/user-certifications');
-const { installAdminCertifications } = require('../public/admin-certifications');
+const { installUserCertifications } = require('../public/shell/user-certifications');
+const { installAdminCertifications } = require('../public/features/admin/admin-certifications');
 
 // A small DOM fixture for controller behavior; full browser layout is checked separately.
 class Element {

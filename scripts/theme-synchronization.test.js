@@ -68,10 +68,10 @@ function harness({ mode, failReads = false, failWrites = false, parent } = {}) {
   window.parent ||= window;
   const context = vm.createContext({ document, window, localStorage });
   vm.runInContext(
-    fs.readFileSync(path.join(publicDir, 'typography-preferences.js'), 'utf8'),
+    fs.readFileSync(path.join(publicDir, 'shell/typography-preferences.js'), 'utf8'),
     context,
   );
-  vm.runInContext(fs.readFileSync(path.join(publicDir, 'typography.js'), 'utf8'), context);
+  vm.runInContext(fs.readFileSync(path.join(publicDir, 'shell/typography.js'), 'utf8'), context);
   return {
     context,
     window,
@@ -109,8 +109,8 @@ test('shared startup restores a theme and renders matching controls without stor
 });
 
 for (const [file, boundary] of [
-  ['auth.js', 'function initializeThemeMode('],
-  ['app.js', 'function getStoredTypographyPreferences('],
+  ['features/auth/auth.js', 'function initializeThemeMode('],
+  ['shell/app.js', 'function getStoredTypographyPreferences('],
 ]) {
   test(`${file} theme switching remains usable when storage reads and writes are blocked`, () => {
     const h = harness({ failReads: true, failWrites: true });

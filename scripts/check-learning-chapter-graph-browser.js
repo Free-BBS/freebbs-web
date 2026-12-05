@@ -26,7 +26,7 @@ const output = path.resolve(
 );
 const run = new Date().toISOString().replace(/[:.]/g, '-');
 const reportPath = path.join(output, `${run}-chapter-report.json`);
-const files = ['learning-graph-layout.js', 'learning-content.js', 'knowledge-workspace.css'];
+const files = ['features/learning/learning-graph-layout.js', 'features/learning/learning-content.js', 'features/knowledge/knowledge-workspace.css'];
 const sourceHashes = () =>
   Object.fromEntries(
     files.map((file) => [
@@ -117,7 +117,7 @@ function html(scene, theme) {
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>课程组章图示例（非生产数据）</title>
-<link rel="stylesheet" href="/knowledge-workspace.css">
+<link rel="stylesheet" href="/features/knowledge/knowledge-workspace.css">
 <style>
 :root{--font-ui:"Segoe UI","Microsoft YaHei",sans-serif;--ui-text:#173e46;--ui-surface:#fff;--ui-surface-soft:#edf5f5;--ui-line:#c9dcdf;color-scheme:light}
 *{box-sizing:border-box}body{margin:0;padding:24px;color:var(--learning-ink);background:#f4f7f8;font:18px/1.55 var(--font-ui)}
@@ -125,7 +125,7 @@ body.theme-dark{background:#0a1c22;color-scheme:dark}main{max-width:1240px;margi
 .example-label{margin:0 0 8px;font-size:14px;letter-spacing:.02em;opacity:.7}.example-scenario{margin:0;font-size:17px}
 .chapter-network h3{margin:0 0 16px;font-size:22px}.learning-caption{font-size:14px;margin:12px 0 0}
 .test-after{display:inline-block;margin-top:10px;color:inherit}@media(max-width:520px){body{padding:12px}.chapter-network{padding:12px;margin-block:18px}}
-</style><script defer src="/learning-graph-layout.js"></script><script defer src="/learning-content.js"></script>
+</style><script defer src="/features/learning/learning-graph-layout.js"></script><script defer src="/features/learning/learning-content.js"></script>
 </head><body class="knowledge-page${theme === 'dark' ? ' theme-dark' : ''}"><main>
 <p class="example-label">课程组章图示例（非生产数据）</p><h1>信号表示与系统分析</h1><p class="example-scenario">${fixture.label}</p>
 <section id="network" class="chapter-network" aria-label="课程组章图示例"></section>

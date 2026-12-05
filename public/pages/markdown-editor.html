@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN" data-shell="app">
+  <head>
+    <!-- shell:head base="/features/course/course.css /vendor/katex/dist/katex.min.css /vendor/@highlightjs/cdn-assets/styles/github-dark.min.css" -->
+    <title>FREE-BBS - Markdown 编辑器</title>
+    <!-- shell:head-end -->
+  </head>
+  <body class="knowledge-page markdown-editor-page">
+    <div class="page-shell page-shell-settings">
+      <!-- shell:header -->
+      <main class="main-content settings-main knowledge-main" data-markdown-editor>
+        <section class="markdown-editor-shell">
+          <header class="markdown-editor-header">
+            <div>
+              <p class="course-kicker" id="markdown-course-name">Course Material</p>
+              <h1 id="markdown-node-title">Markdown 编辑器</h1>
+              <p id="markdown-editor-subtitle">支持 KaTeX 公式、代码高亮与图片上传。</p>
+            </div>
+            <div class="course-map-actions">
+              <a id="markdown-back-link" href="/course-map-editor">返回地图</a>
+              <button
+                class="bbs-action"
+                data-action-tone="primary"
+                id="markdown-save"
+                type="button"
+              >
+                保存文档
+              </button>
+            </div>
+          </header>
+          <nav class="markdown-section-tabs" id="markdown-section-tabs" aria-label="内容分区">
+            <button class="is-active" data-markdown-section="knowledgeMarkdown" type="button">
+              <strong>知识正文</strong>
+              <small>学生阅读的核心内容</small>
+            </button>
+            <button data-markdown-section="basicInfoMarkdown" type="button">
+              <strong>基本信息</strong>
+              <small>别名、符号和课程要求</small>
+            </button>
+            <button data-markdown-section="applicationsMarkdown" type="button">
+              <strong>应用与拓展</strong>
+              <small>应用场景和延伸内容</small>
+            </button>
+          </nav>
+          <div class="markdown-toolbar" id="markdown-toolbar" aria-label="Markdown 工具栏">
+            <button data-wrap="**|**" type="button">加粗</button>
+            <button data-prefix="## " type="button">标题</button>
+            <button data-wrap="`|`" type="button">行内代码</button>
+            <button data-block="code" type="button">代码块</button>
+            <button data-wrap="$|$" type="button">行内公式</button>
+            <button data-block="formula" type="button">公式块</button>
+            <button id="markdown-upload-button" type="button">上传图片</button>
+            <input class="hidden" id="markdown-image-input" type="file" accept="image/*" />
+            <span class="markdown-save-status" id="markdown-save-status"></span>
+          </div>
+          <section class="markdown-workspace">
+            <label class="markdown-source-panel">
+              <span id="markdown-source-label">知识正文 Markdown</span>
+              <textarea
+                id="markdown-source"
+                spellcheck="false"
+                aria-label="Markdown 正文"
+              ></textarea>
+            </label>
+            <section class="markdown-preview-panel" aria-label="实时预览">
+              <span>预览</span>
+              <article class="discussion-markdown-body" id="markdown-preview"></article>
+            </section>
+          </section>
+        </section>
+      </main>
+    </div>
+    <script src="/vendor/marked/lib/marked.umd.js"></script>
+    <script src="/vendor/@highlightjs/cdn-assets/highlight.min.js"></script>
+    <script src="/vendor/katex/dist/katex.min.js"></script>
+    <script src="/vendor/katex/dist/contrib/auto-render.min.js"></script>
+    <!-- shell:scripts -->
+    <script src="/features/knowledge/markdown-editor.js"></script>
+  </body>
+</html>

@@ -7,26 +7,26 @@ const cheerio = require('cheerio');
 
 const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 const pages = {
-  'login.html': 1,
-  'register.html': 2,
-  'remake.html': 2,
-  'settings.html': 12,
-  'adminusers.html': 6,
-  'aichat.html': 3,
-  'discussion.html': 2,
-  'guide.html': 4,
-  'inventory.html': 7,
-  'knowledge.html': 11,
-  'markdown-editor.html': 1,
-  'publish.html': 1,
-  'staff.html': 1,
-  'surveys.html': 1,
-  'system-settings-course-materials.html': 2,
-  'system-settings-model.html': 6,
-  'system-settings-rewards.html': 10,
-  'system-settings-surveys.html': 10,
-  'tool-workshop.html': 8,
-  'workbench.html': 27,
+  'pages/login.html': 1,
+  'pages/register.html': 2,
+  'pages/remake.html': 2,
+  'pages/settings.html': 12,
+  'pages/adminusers.html': 6,
+  'pages/aichat.html': 3,
+  'pages/discussion.html': 2,
+  'pages/guide.html': 4,
+  'pages/inventory.html': 7,
+  'pages/knowledge.html': 11,
+  'pages/markdown-editor.html': 1,
+  'pages/publish.html': 1,
+  'pages/staff.html': 1,
+  'pages/surveys.html': 1,
+  'pages/system-settings-course-materials.html': 2,
+  'pages/system-settings-model.html': 6,
+  'pages/system-settings-rewards.html': 10,
+  'pages/system-settings-surveys.html': 10,
+  'pages/tool-workshop.html': 8,
+  'pages/workbench.html': 27,
 };
 
 for (const [file, count] of Object.entries(pages)) {
@@ -67,10 +67,10 @@ test('destructive operations and normal submits retain explicit distinct roles',
     ['workbench', '#workbench-course-import-confirm', 'primary'],
   ];
   for (const [file, selector, tone] of cases) {
-    const $ = cheerio.load(read(`public/${file}.html`));
+    const $ = cheerio.load(read(`public/pages/${file}.html`));
     assert.equal($(selector).attr('data-action-tone'), tone, `${file} ${selector}`);
   }
-  const workbench = cheerio.load(read('public/workbench.html'));
+  const workbench = cheerio.load(read('public/pages/workbench.html'));
   assert.equal(
     workbench('.workbench-course-import-toolbar [type="submit"]').attr('data-action-tone'),
     'secondary',
@@ -78,20 +78,20 @@ test('destructive operations and normal submits retain explicit distinct roles',
 });
 
 test('migration keeps native hiding, disabling, and delegated business selectors', () => {
-  const settings = cheerio.load(read('public/settings.html'));
+  const settings = cheerio.load(read('public/pages/settings.html'));
   for (const action of ['confirm', 'cancel']) {
     const button = settings(`[data-avatar-action="${action}"]`);
     assert.ok(button.is('[hidden]'));
     assert.equal(button.attr('type'), 'button');
   }
-  const inventory = cheerio.load(read('public/inventory.html'));
+  const inventory = cheerio.load(read('public/pages/inventory.html'));
   assert.ok(inventory('#wallet-ledger-more').is('[hidden]'));
-  const surveys = cheerio.load(read('public/system-settings-surveys.html'));
+  const surveys = cheerio.load(read('public/pages/system-settings-surveys.html'));
   assert.ok(surveys('#previous-page').is('[disabled]'));
   assert.ok(surveys('#export').is('[disabled]'));
-  const tool = cheerio.load(read('public/tool-workshop.html'));
+  const tool = cheerio.load(read('public/pages/tool-workshop.html'));
   assert.ok(tool('#tool-cancel').is('[hidden]'));
-  const model = cheerio.load(read('public/system-settings-model.html'));
+  const model = cheerio.load(read('public/pages/system-settings-model.html'));
   for (const selector of [
     '#moderation-settings-form [type="submit"]',
     '#moderation-settings-key-clear',
@@ -104,15 +104,15 @@ test('migration keeps native hiding, disabling, and delegated business selectors
 
 test('icon toggles, tabs, scenic controls and editor tools are not ordinary actions', () => {
   const cases = [
-    ['knowledge.html', '#knowledge-tools-toggle, #knowledge-chat-toggle, .knowledge-tag-button'],
-    ['markdown-editor.html', '#markdown-upload-button'],
-    ['system-settings-model.html', '#system-model-api-key-toggle'],
-    ['system-settings-model.html', '#moderation-settings-key-toggle'],
+    ['pages/knowledge.html', '#knowledge-tools-toggle, #knowledge-chat-toggle, .knowledge-tag-button'],
+    ['pages/markdown-editor.html', '#markdown-upload-button'],
+    ['pages/system-settings-model.html', '#system-model-api-key-toggle'],
+    ['pages/system-settings-model.html', '#moderation-settings-key-toggle'],
     [
-      'workbench.html',
+      'pages/workbench.html',
       '#workbench-companion-avatar, #workbench-week-previous, #workbench-view-toggle',
     ],
-    ['discussion.html', '.discussion-filter-chip'],
+    ['pages/discussion.html', '.discussion-filter-chip'],
   ];
   for (const [file, selector] of cases) {
     const $ = cheerio.load(read(`public/${file}`));
@@ -120,10 +120,10 @@ test('icon toggles, tabs, scenic controls and editor tools are not ordinary acti
     assert.equal($(selector).filter('.bbs-action').length, 0);
   }
   for (const file of [
-    'world.html',
-    'circuit.html',
-    'circuit-challenge.html',
-    'course-map-editor.html',
+    'pages/world.html',
+    'pages/circuit.html',
+    'pages/circuit-challenge.html',
+    'pages/course-map-editor.html',
   ]) {
     assert.equal(cheerio.load(read(`public/${file}`))('.bbs-action').length, 0, file);
   }
@@ -134,7 +134,7 @@ test('icon toggles, tabs, scenic controls and editor tools are not ordinary acti
 });
 
 test('survey factory maps normal and destructive roles without changing its session guard', () => {
-  const source = read('public/system-settings-surveys.js');
+  const source = read('public/features/admin/system-settings-surveys.js');
   const factory = source
     .match(/ {2}function button\([\s\S]*?\n {2}function entryRows/)[0]
     .replace(/\n {2}function entryRows$/, '');
@@ -181,11 +181,11 @@ test('survey factory maps normal and destructive roles without changing its sess
 
 test('dynamic DOM roles remain explicit and do not appropriate business data-action', () => {
   for (const file of [
-    'surveys.js',
-    'system-settings-surveys.js',
-    'course-upload.js',
-    'admin-rewards.js',
-    'admin-account-credentials.js',
+    'features/surveys/surveys.js',
+    'features/admin/system-settings-surveys.js',
+    'features/course/course-upload.js',
+    'features/admin/admin-rewards.js',
+    'features/admin/admin-account-credentials.js',
   ]) {
     const source = read(`public/${file}`);
     assert.match(source, /bbs-action/);
@@ -196,18 +196,18 @@ test('dynamic DOM roles remain explicit and do not appropriate business data-act
     );
   }
   assert.match(
-    read('public/surveys.js'),
+    read('public/features/surveys/surveys.js'),
     /link\.dataset\.actionTone = status\(survey\) === '报名中' \? 'primary' : 'secondary'/,
   );
-  assert.match(read('public/course-upload.js'), /revoke\.dataset\.actionTone = 'danger'/);
+  assert.match(read('public/features/course/course-upload.js'), /revoke\.dataset\.actionTone = 'danger'/);
   assert.match(
-    read('public/admin-account-credentials.js'),
+    read('public/features/admin/admin-account-credentials.js'),
     /button\.dataset\.actionTone = action === 'approve' \? 'primary' : 'danger'/,
   );
 });
 
 test('legacy paint adapters keep their old fallbacks and cannot move ordinary role targets', () => {
-  const actions = read('public/actions.css');
+  const actions = read('public/shell/actions.css');
   assert.match(actions, /--action-target-transform:\s*none;/);
   assert.match(
     actions,
@@ -218,10 +218,10 @@ test('legacy paint adapters keep their old fallbacks and cannot move ordinary ro
     /\.bbs-action\[aria-disabled='true'\]\s*\{\s*--action-hover-fill:\s*var\(--action-fill\);/,
   );
   for (const file of [
-    'surveys.css',
-    'course-upload.css',
-    'account-identity.css',
-    'tool-workshop.css',
+    'features/surveys/surveys.css',
+    'features/course/course-upload.css',
+    'shell/account-identity.css',
+    'features/tools/tool-workshop.css',
   ]) {
     const css = read(`public/${file}`);
     assert.match(css, /var\(--action-foreground, /, file);
@@ -233,19 +233,19 @@ test('legacy paint adapters keep their old fallbacks and cannot move ordinary ro
     );
   }
   assert.match(
-    read('public/page-transitions.css'),
+    read('public/shell/page-transitions.css'),
     /\.settings-logout-button:active:where\(:not\(\.bbs-action\)\)/,
   );
   assert.match(
-    read('public/adminusers.css'),
+    read('public/features/admin/adminusers.css'),
     /\.admin-button:not\(:disabled\):active:where\(:not\(\.bbs-action\)\)/,
   );
   assert.match(
-    read('public/tool-workshop.css'),
+    read('public/features/tools/tool-workshop.css'),
     /transform:\s*var\(--action-target-transform, translateY\(1px\)\)/,
   );
   assert.match(
-    read('public/tool-workshop.css'),
+    read('public/features/tools/tool-workshop.css'),
     /transform:\s*scale\(0\.25\)/,
     'embedded tool viewport transforms remain unchanged',
   );

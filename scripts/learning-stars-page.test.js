@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { displayModel } = require('../public/learning-stars');
+const { displayModel } = require('../public/features/learning/learning-stars');
 
 test('ordinary nodes show independent stars without exposing pending deep mastery', () => {
   const model = displayModel({
@@ -104,7 +104,7 @@ function runtime({ knowledgePage = false, coursePage = false } = {}) {
       null,
     querySelector: (selector) => (selector === '[data-knowledge-page]' ? page : null),
   };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../public/learning-stars.js'), 'utf8'), {
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../public/features/learning/learning-stars.js'), 'utf8'), {
     window,
     document,
     URLSearchParams,

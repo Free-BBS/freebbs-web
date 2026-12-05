@@ -10,7 +10,7 @@ const { createWorkbenchPreviewApi } = require('./workbench-preview-api');
 
 async function main() {
   const { server } = createEconomyPreview({
-    extraPages: { '/workbench': 'workbench.html' },
+    extraPages: { '/workbench': 'pages/workbench.html' },
     previewApiHandler: createWorkbenchPreviewApi().handle,
   });
   await new Promise((resolve) => {

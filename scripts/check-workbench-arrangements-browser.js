@@ -8,7 +8,7 @@ const path = require('node:path');
 const puppeteer = require(process.env.PUPPETEER_MODULE || 'puppeteer');
 const { createOnboardingPreview } = require('./preview-onboarding');
 const { TOKEN } = require('./preview-economy');
-const { GUIDE_VERSION, LATEST_RELEASE } = require('../public/max-guide-releases');
+const { GUIDE_VERSION, LATEST_RELEASE } = require('../public/features/max/max-guide-releases');
 
 async function main() {
   const now = Date.parse('2026-09-30T00:00:00Z'); // Wednesday, not Monday.

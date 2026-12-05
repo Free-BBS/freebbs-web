@@ -20,7 +20,7 @@ const {
 const { createMysqlLearningStore, documentVersion } = require('./learning-workspace');
 const { getOriginDocumentVersion } = require('./course-maps');
 const { createMemoryLearningStore } = require('../scripts/fixtures/learning-memory-store');
-const { normalizePreference, promptHintFromPreference } = require('../public/learning-start');
+const { normalizePreference, promptHintFromPreference } = require('../public/features/learning/learning-start');
 
 const quiz = {
   schemaVersion: 1,
@@ -987,7 +987,7 @@ test('canary: source disclosure rejects late owner and course receipts during sa
     createElement: () => ({ textContent: '' }),
   };
   vm.runInNewContext(
-    fs.readFileSync(path.join(__dirname, '../public/learning-companion-memory.js'), 'utf8'),
+    fs.readFileSync(path.join(__dirname, '../public/features/learning/learning-companion-memory.js'), 'utf8'),
     {
       window: {
         freeBbsApp: app,

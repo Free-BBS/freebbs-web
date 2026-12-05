@@ -3,8 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const workflow = require('../public/learning-workflow');
-const policy = require('../public/learning-policy');
+const workflow = require('../public/features/learning/learning-workflow');
+const policy = require('../public/features/learning/learning-policy');
 
 const { createSession, reduceSession, normalizeSession, stepContext } = workflow;
 const levels = ['new', 'familiar', 'basic', 'advanced'];
@@ -198,7 +198,7 @@ test('the browser API is pure and needs no account, storage or network capabilit
   const browser = { window: {} };
   vm.createContext(browser);
   vm.runInContext(
-    fs.readFileSync(path.join(__dirname, '../public/learning-workflow.js'), 'utf8'),
+    fs.readFileSync(path.join(__dirname, '../public/features/learning/learning-workflow.js'), 'utf8'),
     browser,
   );
   assert.deepEqual(

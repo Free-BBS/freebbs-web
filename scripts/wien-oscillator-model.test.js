@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { evaluate, validParameters, sampleTransient } = require('../public/wien-oscillator-model');
+const { evaluate, validParameters, sampleTransient } = require('../public/features/labs/wien-oscillator-model');
 
 const parameters = {
   rgOhms: 10000,

@@ -129,7 +129,7 @@ const entry = (id, fields = {}) => ({
 
 test('wallet fetches only when opened and renders precise deltas, reasons and after-balances', async () => {
   let calls = 0;
-  const h = setup('wallet-ledger.js', async () => {
+  const h = setup('features/economy/wallet-ledger.js', async () => {
     calls += 1;
     return {
       entries: [
@@ -161,7 +161,7 @@ test('wallet fetches only when opened and renders precise deltas, reasons and af
 
 test('wallet pagination retains loaded rows on error and retries the same cursor', async () => {
   const urls = [];
-  const h = setup('wallet-ledger.js', async (url) => {
+  const h = setup('features/economy/wallet-ledger.js', async (url) => {
     urls.push(url);
     if (urls.length === 2) throw new Error('模拟离线');
     return { entries: [entry(urls.length)], nextCursor: urls.length === 1 ? '45' : null };
@@ -183,7 +183,7 @@ test('wallet pagination retains loaded rows on error and retries the same cursor
 test('wallet discards a late response after a filter or session change', async () => {
   const releases = [];
   const h = setup(
-    'wallet-ledger.js',
+    'features/economy/wallet-ledger.js',
     () =>
       new Promise((resolve) => {
         releases.push(resolve);
@@ -209,7 +209,7 @@ test('wallet discards a late response after a filter or session change', async (
 });
 
 test('empty and failed wallet views expose an actionable status', async () => {
-  const h = setup('wallet-ledger.js');
+  const h = setup('features/economy/wallet-ledger.js');
   await h.get('wallet-ledger-open').emit('click');
   await flush();
   assert.match(h.get('wallet-ledger-status').textContent, /白纸/);
@@ -223,7 +223,7 @@ test('empty and failed wallet views expose an actionable status', async () => {
 });
 
 async function saleSetup(callApi) {
-  const h = setup('inventory-sales.js', callApi);
+  const h = setup('features/economy/inventory-sales.js', callApi);
   await h.app.refreshEconomy();
   h.open = async (key = 'ordinary_fishbone') =>
     h.get('bone-recycling').emit('click', {
@@ -382,7 +382,7 @@ test('a confirmed sale closes before an inventory refresh stalls and the refresh
 });
 
 function walletStyleRule(selector, mobile = false) {
-  const css = fs.readFileSync(path.join(__dirname, '../public/wallet-ledger.css'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '../public/features/economy/wallet-ledger.css'), 'utf8');
   const boundary = css.indexOf('@media (max-width: 560px)');
   const scope = mobile ? css.slice(boundary) : css.slice(0, boundary);
   const start = scope.indexOf(`${selector} {`);

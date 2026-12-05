@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { validateDocument, buildNets, simulate } = require('../public/circuit-engine');
-const { getPins, getWireRoute, transformPoint } = require('../public/circuit-renderer');
+const { validateDocument, buildNets, simulate } = require('../public/features/circuit/circuit-engine');
+const { getPins, getWireRoute, transformPoint } = require('../public/features/circuit/circuit-renderer');
 const { normalizeRecognizedCircuitLayout } = require('./circuit-recognition-layout');
 
 function component(id, type, x, y, rotation = 0, params = {}) {

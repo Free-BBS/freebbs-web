@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
-const graph = require('../public/learning-graph-layout');
+const graph = require('../public/features/learning/learning-graph-layout');
 
 const nodes = (count) =>
   Array.from({ length: count }, (_, index) => ({
@@ -133,7 +133,7 @@ function validate(result, { compact = false } = {}) {
 test('UMD exports the same pure geometry helper without requiring a DOM', () => {
   const sandbox = { window: {} };
   vm.runInNewContext(
-    fs.readFileSync(path.join(__dirname, '../public/learning-graph-layout.js'), 'utf8'),
+    fs.readFileSync(path.join(__dirname, '../public/features/learning/learning-graph-layout.js'), 'utf8'),
     sandbox,
   );
   assert.equal(typeof sandbox.window.FreeBbsLearningGraphLayout.layout, 'function');

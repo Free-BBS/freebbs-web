@@ -1,0 +1,1476 @@
+<!doctype html>
+<html lang="zh-CN" data-shell="app">
+  <head>
+    <!-- shell:head base="/features/course/course.css /vendor/katex/dist/katex.min.css /vendor/@highlightjs/cdn-assets/styles/github-dark.min.css" -->
+    <title>FREE-BBS - 知识点</title>
+    <link rel="stylesheet" href="/features/knowledge/knowledge-typography.css" />
+    <link rel="stylesheet" href="/features/knowledge/knowledge-editor.css" />
+    <link rel="stylesheet" href="/features/knowledge/knowledge-overview.css" />
+    <link rel="stylesheet" href="/features/knowledge/knowledge-workspace.css" />
+    <link rel="stylesheet" href="/features/learning/learning-outline.css" />
+    <link rel="stylesheet" href="/features/learning/learning-stars.css" />
+    <link rel="stylesheet" href="/features/learning/learning-start.css" />
+    <link rel="stylesheet" href="/features/learning/learning-workflow-panel.css" />
+    <link rel="stylesheet" href="/features/learning/human-learning-annotations.css" />
+    <link rel="stylesheet" href="/features/learning/learning-research.css" />
+    <link rel="stylesheet" href="/features/learning/learning-companion-memory.css" />
+    <!-- shell:head-end -->
+  </head>
+  <body class="knowledge-page">
+    <div class="page-shell page-shell-settings">
+      <!-- shell:header -->
+
+      <main
+        class="knowledge-main course-material-immersive"
+        data-shell-mode="immersive"
+        data-knowledge-page
+        aria-busy="true"
+      >
+        <nav class="knowledge-return-bar" aria-label="返回课程">
+          <a
+            class="course-map-reader-control course-material-back"
+            id="knowledge-course-link"
+            href="/course?course=signals"
+            aria-label="返回课程目录"
+          >
+            <span aria-hidden="true"><img class="ui-icon" src="/assets/icons/arrow-left.svg" alt="" aria-hidden="true" /></span>
+            <strong>课程目录</strong>
+          </a>
+        </nav>
+        <div class="knowledge-workbench" id="knowledge-workbench">
+          <aside class="knowledge-tools" id="knowledge-tools" aria-label="知识点工具栏">
+            <header class="knowledge-tools-header">
+              <span>
+                <small>Workspace</small>
+                <strong>工具</strong>
+              </span>
+              <button
+                id="knowledge-tools-toggle"
+                type="button"
+                aria-label="收起工具栏"
+                aria-expanded="true"
+                aria-controls="knowledge-tools-list"
+              >
+                <img class="ui-icon" src="/assets/icons/arrow-left.svg" alt="" aria-hidden="true" />
+              </button>
+            </header>
+            <div class="knowledge-tools-list" id="knowledge-tools-list">
+              <section class="knowledge-tag-panel" aria-labelledby="knowledge-tag-title">
+                <header class="knowledge-tag-panel-header">
+                  <small>MY TAGS</small>
+                  <strong id="knowledge-tag-title">知识标签</strong>
+                  <span>点击为当前知识点标记</span>
+                </header>
+                <div class="knowledge-tag-controls" role="group" aria-label="给当前知识点贴标签">
+                  <button
+                    class="knowledge-tag-button is-important"
+                    type="button"
+                    data-knowledge-tag="important"
+                    aria-pressed="false"
+                    title="标记为重要知识点"
+                  >
+                    <span class="knowledge-tag-icon" aria-hidden="true"><img class="ui-icon" src="/assets/icons/star.svg" alt="" aria-hidden="true" /></span>
+                    <span class="knowledge-tag-copy">
+                      <strong>重要</strong>
+                      <small>需要重点回看</small>
+                    </span>
+                    <i class="knowledge-tag-state" aria-hidden="true"><img class="ui-icon" src="/assets/icons/plus.svg" alt="" aria-hidden="true" /></i>
+                  </button>
+                  <button
+                    class="knowledge-tag-button is-learned"
+                    type="button"
+                    data-knowledge-tag="learned"
+                    aria-pressed="false"
+                    title="标记为已学习"
+                  >
+                    <span class="knowledge-tag-icon" aria-hidden="true"><img class="ui-icon" src="/assets/icons/check.svg" alt="" aria-hidden="true" /></span>
+                    <span class="knowledge-tag-copy">
+                      <strong>已学习</strong>
+                      <small>已经完成初次学习</small>
+                    </span>
+                    <i class="knowledge-tag-state" aria-hidden="true"><img class="ui-icon" src="/assets/icons/plus.svg" alt="" aria-hidden="true" /></i>
+                  </button>
+                  <button
+                    class="knowledge-tag-button is-consolidated"
+                    type="button"
+                    data-knowledge-tag="consolidated"
+                    aria-pressed="false"
+                    title="标记为已巩固"
+                  >
+                    <span class="knowledge-tag-icon" aria-hidden="true"><img class="ui-icon" src="/assets/icons/diamond.svg" alt="" aria-hidden="true" /></span>
+                    <span class="knowledge-tag-copy">
+                      <strong>已巩固</strong>
+                      <small>能够稳定理解和运用</small>
+                    </span>
+                    <i class="knowledge-tag-state" aria-hidden="true"><img class="ui-icon" src="/assets/icons/plus.svg" alt="" aria-hidden="true" /></i>
+                  </button>
+                </div>
+              </section>
+
+              <nav class="knowledge-tool-navigation" aria-label="学习工具">
+                <button
+                  class="is-active"
+                  type="button"
+                  data-knowledge-tool="content"
+                  aria-pressed="true"
+                >
+                  <span aria-hidden="true"><img class="ui-icon" src="/assets/icons/book.svg" alt="" aria-hidden="true" /></span>
+                  <strong>知识正文</strong>
+                </button>
+                <button type="button" data-knowledge-tool="resources" aria-pressed="false">
+                  <span aria-hidden="true"><img class="ui-icon" src="/assets/icons/diamond.svg" alt="" aria-hidden="true" /></span>
+                  <strong>学习资源</strong>
+                </button>
+                <button type="button" data-knowledge-tool="feedback" aria-pressed="false">
+                  <span aria-hidden="true"><img class="ui-icon" src="/assets/icons/arrow-up-right.svg" alt="" aria-hidden="true" /></span>
+                  <strong>学习反馈</strong>
+                </button>
+                <button type="button" data-knowledge-tool="continue" aria-pressed="false">
+                  <span aria-hidden="true"><img class="ui-icon" src="/assets/icons/run.svg" alt="" aria-hidden="true" /></span>
+                  <strong>继续学习</strong>
+                </button>
+                <button type="button" data-knowledge-tool="notes" aria-pressed="false">
+                  <span aria-hidden="true"><img class="ui-icon" src="/assets/icons/edit.svg" alt="" aria-hidden="true" /></span>
+                  <strong>批注</strong>
+                </button>
+                <button type="button" data-knowledge-tool="contribute" aria-pressed="false">
+                  <span aria-hidden="true"><img class="ui-icon" src="/assets/icons/plus.svg" alt="" aria-hidden="true" /></span>
+                  <strong>参与共建</strong>
+                </button>
+              </nav>
+            </div>
+            <footer class="knowledge-tools-status" id="knowledge-tools-status" aria-live="polite">
+              <span aria-hidden="true"></span>
+              <p>标签仅对你可见</p>
+            </footer>
+          </aside>
+
+          <article class="course-material-reader">
+            <nav class="course-material-context" aria-label="课程上下文">
+              <span class="course-kicker" id="knowledge-course-name">信号系统</span>
+              <span class="knowledge-status-badge" id="knowledge-status" aria-live="polite"
+                >未标记</span
+              >
+            </nav>
+            <header class="course-material-header">
+              <div class="course-material-heading">
+                <p class="course-kicker" id="knowledge-node-id">Knowledge Point</p>
+                <h1 id="knowledge-title">正在载入知识点…</h1>
+                <p id="knowledge-summary"></p>
+              </div>
+              <button
+                class="knowledge-edit-toggle"
+                id="knowledge-edit-toggle"
+                type="button"
+                aria-controls="knowledge-editor"
+                aria-expanded="false"
+                hidden
+              >
+                <span aria-hidden="true"><img class="ui-icon" src="/assets/icons/edit.svg" alt="" aria-hidden="true" /></span>
+                编辑知识点
+              </button>
+            </header>
+            <div class="learning-reader-controls">
+              <section id="learning-start-selector" aria-label="课程学习起点"></section>
+              <button class="learning-guide-open" id="learning-guide-open" type="button">
+                学习指南
+              </button>
+            </div>
+            <section
+              id="learning-workflow-strip"
+              class="learning-workflow-strip"
+              aria-label="当前学习任务"
+              hidden
+            ></section>
+            <p class="knowledge-edit-notice" id="knowledge-edit-notice" role="status" hidden></p>
+            <section
+              class="knowledge-editor"
+              id="knowledge-editor"
+              aria-labelledby="knowledge-editor-title"
+              hidden
+            >
+              <header class="knowledge-editor-heading">
+                <h2 id="knowledge-editor-title">编辑知识点</h2>
+                <p>修改当前知识点的内容，保存后课程成员即可查看。</p>
+              </header>
+              <nav class="knowledge-editor-sections" aria-label="选择编辑内容">
+                <button
+                  type="button"
+                  data-knowledge-editor-section="knowledgeMarkdown"
+                  aria-pressed="true"
+                >
+                  正文
+                </button>
+                <button
+                  type="button"
+                  data-knowledge-editor-section="basicInfoMarkdown"
+                  aria-pressed="false"
+                >
+                  基本信息
+                </button>
+                <button
+                  type="button"
+                  data-knowledge-editor-section="applicationsMarkdown"
+                  aria-pressed="false"
+                >
+                  应用与拓展
+                </button>
+              </nav>
+              <div class="knowledge-editor-workspace">
+                <div class="knowledge-editor-modes" role="group" aria-label="编辑器视图">
+                  <button type="button" data-knowledge-editor-mode="edit" aria-pressed="true">
+                    编辑
+                  </button>
+                  <button type="button" data-knowledge-editor-mode="preview" aria-pressed="false">
+                    预览
+                  </button>
+                </div>
+                <div id="knowledge-editor-edit-pane">
+                  <div
+                    class="knowledge-editor-toolbar"
+                    id="knowledge-editor-toolbar"
+                    role="group"
+                    aria-label="Markdown 格式工具"
+                  >
+                    <button type="button" data-wrap="**|**" title="加粗" aria-label="加粗">
+                      <strong aria-hidden="true">B</strong>
+                    </button>
+                    <button type="button" data-wrap="*|*" title="斜体" aria-label="斜体">
+                      <em aria-hidden="true">I</em>
+                    </button>
+                    <button type="button" data-wrap="`|`" title="行内代码" aria-label="行内代码">
+                      <span aria-hidden="true">&lt;/&gt;</span>
+                    </button>
+                    <button type="button" data-prefix="## " title="二级标题" aria-label="二级标题">
+                      <span aria-hidden="true">H2</span>
+                    </button>
+                    <button type="button" data-prefix="- " title="无序列表" aria-label="无序列表">
+                      <span aria-hidden="true">• 列表</span>
+                    </button>
+                    <button type="button" data-prefix="1. " title="有序列表" aria-label="有序列表">
+                      <span aria-hidden="true">1. 列表</span>
+                    </button>
+                    <button type="button" data-prefix="> " title="引用" aria-label="引用">
+                      引用
+                    </button>
+                    <button type="button" data-wrap="[|](https://)" title="插入链接">链接</button>
+                    <button type="button" data-block="code" title="插入代码块">代码块</button>
+                    <button type="button" data-block="formula" title="插入数学公式">公式</button>
+                    <button
+                      class="knowledge-editor-upload"
+                      id="knowledge-editor-upload"
+                      type="button"
+                    >
+                      <span aria-hidden="true"><img class="ui-icon" src="/assets/icons/plus.svg" alt="" aria-hidden="true" /></span> 上传图片
+                    </button>
+                    <input
+                      id="knowledge-editor-image-input"
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+                      aria-label="上传知识点图片"
+                      hidden
+                    />
+                  </div>
+                  <label
+                    class="knowledge-editor-source-label"
+                    id="knowledge-editor-source-label"
+                    for="knowledge-editor-source"
+                  >
+                    正文 Markdown
+                  </label>
+                  <textarea
+                    id="knowledge-editor-source"
+                    rows="18"
+                    spellcheck="false"
+                    aria-describedby="knowledge-editor-help"
+                    placeholder="使用 Markdown 编写知识点，支持标题、列表、代码、公式和图片。"
+                  ></textarea>
+                </div>
+                <section
+                  class="knowledge-editor-preview-pane"
+                  id="knowledge-editor-preview-pane"
+                  aria-label="Markdown 效果预览"
+                  hidden
+                >
+                  <div class="discussion-markdown-body" id="knowledge-editor-preview"></div>
+                </section>
+              </div>
+              <p class="knowledge-editor-help" id="knowledge-editor-help">
+                支持 Markdown 与数学公式；图片支持 PNG、JPG、WebP、GIF、AVIF，单张不超过 20 MB。
+              </p>
+              <footer class="knowledge-editor-footer">
+                <p class="knowledge-editor-status" id="knowledge-editor-status" role="status"></p>
+                <div class="knowledge-editor-actions">
+                  <button
+                    class="bbs-action"
+                    data-action-tone="secondary"
+                    id="knowledge-editor-cancel"
+                    type="button"
+                  >
+                    取消
+                  </button>
+                  <button
+                    class="knowledge-editor-save bbs-action"
+                    data-action-tone="primary"
+                    id="knowledge-editor-save"
+                    type="button"
+                  >
+                    保存
+                  </button>
+                </div>
+              </footer>
+              <div
+                class="knowledge-editor-discard"
+                id="knowledge-editor-discard"
+                role="alert"
+                hidden
+              >
+                <p>还有未保存的修改，是否放弃？</p>
+                <div class="knowledge-editor-actions">
+                  <button
+                    class="bbs-action"
+                    data-action-tone="danger"
+                    id="knowledge-editor-discard-confirm"
+                    type="button"
+                  >
+                    放弃修改
+                  </button>
+                  <button
+                    class="bbs-action"
+                    data-action-tone="secondary"
+                    id="knowledge-editor-discard-keep"
+                    type="button"
+                  >
+                    继续编辑
+                  </button>
+                </div>
+              </div>
+            </section>
+            <section
+              class="course-material-section knowledge-overview"
+              id="knowledge-overview"
+              tabindex="-1"
+            >
+              <header class="course-material-section-heading">
+                <div>
+                  <h2>学习概览</h2>
+                </div>
+              </header>
+              <div id="knowledge-overview-brief">
+                <p role="status">正在载入知识点资料…</p>
+              </div>
+              <section class="knowledge-supplementary" id="knowledge-supplementary">
+                <details class="knowledge-supplementary-card hidden" id="knowledge-basic-info-card">
+                  <summary>
+                    <span>
+                      <small>ABOUT</small>
+                      <strong>资料信息（原文）</strong>
+                    </span>
+                    <i aria-hidden="true"><img class="ui-icon" src="/assets/icons/plus.svg" alt="" aria-hidden="true" /></i>
+                  </summary>
+                  <div
+                    class="discussion-markdown-body knowledge-supplementary-body"
+                    id="knowledge-basic-info"
+                  ></div>
+                </details>
+                <details
+                  class="knowledge-supplementary-card hidden"
+                  id="knowledge-applications-card"
+                >
+                  <summary>
+                    <span>
+                      <small>APPLICATIONS</small>
+                      <strong>背景与应用（原文）</strong>
+                    </span>
+                    <i aria-hidden="true"><img class="ui-icon" src="/assets/icons/plus.svg" alt="" aria-hidden="true" /></i>
+                  </summary>
+                  <div
+                    class="discussion-markdown-body knowledge-supplementary-body"
+                    id="knowledge-applications"
+                  ></div>
+                </details>
+              </section>
+              <p class="knowledge-overview-empty hidden" id="knowledge-overview-empty">
+                可直接阅读正文。
+              </p>
+              <button
+                class="knowledge-overview-start bbs-action"
+                data-action-tone="primary"
+                id="knowledge-start-reading"
+                type="button"
+                disabled
+              >
+                <span id="knowledge-start-reading-label">正在载入正文…</span>
+                <span id="knowledge-start-reading-arrow" aria-hidden="true" hidden><img class="ui-icon" src="/assets/icons/arrow-right.svg" alt="" aria-hidden="true" /></span>
+              </button>
+            </section>
+            <section
+              class="course-material-section hidden"
+              id="knowledge-reading"
+              aria-label="课程资料正文"
+              tabindex="-1"
+            >
+              <header class="course-material-section-heading">
+                <div>
+                  <h2>正文</h2>
+                </div>
+                <div class="knowledge-reading-actions">
+                  <button
+                    class="learning-reading-notes"
+                    id="learning-outline-open"
+                    type="button"
+                    hidden
+                  >
+                    本页目录
+                  </button>
+                  <button
+                    class="learning-reading-notes"
+                    type="button"
+                    data-learning-go="notes"
+                    aria-controls="learning-annotation-toolbar"
+                    aria-pressed="false"
+                  >
+                    批注
+                  </button>
+                  <button
+                    class="knowledge-reading-back"
+                    id="knowledge-return-overview"
+                    type="button"
+                  >
+                    <img class="ui-icon" src="/assets/icons/arrow-left.svg" alt="" aria-hidden="true" /> 返回概览
+                  </button>
+                </div>
+              </header>
+              <aside
+                class="knowledge-history"
+                id="knowledge-history"
+                aria-label="知识起源与学习动机"
+              >
+                <button
+                  class="knowledge-history-toggle"
+                  id="knowledge-history-toggle"
+                  type="button"
+                  aria-expanded="true"
+                  aria-controls="knowledge-history-content"
+                  aria-label="收起知识起源说明"
+                >
+                  <span>知识起源</span>
+                  <span id="knowledge-history-toggle-label" aria-hidden="true">收起 −</span>
+                </button>
+                <div class="knowledge-history-content" id="knowledge-history-content">
+                  <h2>我们为什么要学习这个知识点？</h2>
+                  <p class="knowledge-history-question">为了解决什么问题，出现了这个知识？</p>
+                  <div class="discussion-markdown-body" id="knowledge-history-prose"></div>
+                  <div
+                    class="knowledge-history-placeholder"
+                    id="knowledge-history-empty"
+                    role="status"
+                  >
+                    正在载入知识起源…
+                  </div>
+                </div>
+              </aside>
+              <div
+                id="learning-annotation-toolbar"
+                class="learning-annotation-toolbar"
+                data-annotation-ui="compact"
+                role="toolbar"
+                aria-label="正文与知识起源批注工具"
+                hidden
+              >
+                <div class="learning-annotation-split">
+                  <button
+                    type="button"
+                    class="learning-annotation-icon"
+                    data-annotation-action="highlight"
+                    aria-label="高亮选中文本"
+                    title="高亮"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="m14 3 7 7-9 9H5v-7L14 3Z M12 5l7 7 M5 12l7 7 M3 22h18" />
+                    </svg>
+                    <span
+                      class="learning-annotation-color-line"
+                      data-annotation-color-preview="highlight"
+                      aria-hidden="true"
+                    ></span>
+                  </button>
+                  <button
+                    type="button"
+                    class="learning-annotation-menu-toggle"
+                    data-annotation-menu="highlight"
+                    aria-label="选择高亮颜色"
+                    title="高亮颜色"
+                    aria-expanded="false"
+                    aria-controls="learning-annotation-highlight-colors"
+                  >
+                    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
+                  </button>
+                  <div
+                    id="learning-annotation-highlight-colors"
+                    class="learning-annotation-colors"
+                    role="group"
+                    aria-label="高亮颜色"
+                    hidden
+                  >
+                    <button
+                      type="button"
+                      data-annotation-palette="highlight"
+                      data-annotation-color="yellow"
+                      data-annotation-color-label="黄"
+                      aria-label="黄色高亮"
+                      title="黄色"
+                      aria-pressed="true"
+                    ></button>
+                    <button
+                      type="button"
+                      data-annotation-palette="highlight"
+                      data-annotation-color="green"
+                      data-annotation-color-label="绿"
+                      aria-label="绿色高亮"
+                      title="绿色"
+                      aria-pressed="false"
+                    ></button>
+                    <button
+                      type="button"
+                      data-annotation-palette="highlight"
+                      data-annotation-color="blue"
+                      data-annotation-color-label="蓝"
+                      aria-label="蓝色高亮"
+                      title="蓝色"
+                      aria-pressed="false"
+                    ></button>
+                    <button
+                      type="button"
+                      data-annotation-palette="highlight"
+                      data-annotation-color="purple"
+                      data-annotation-color-label="紫"
+                      aria-label="紫色高亮"
+                      title="紫色"
+                      aria-pressed="false"
+                    ></button>
+                  </div>
+                </div>
+                <div class="learning-annotation-split">
+                  <button
+                    type="button"
+                    class="learning-annotation-icon"
+                    data-annotation-action="underline"
+                    aria-label="为选中文本添加下划线"
+                    title="下划线"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M6 3v8a6 6 0 0 0 12 0V3 M4 22h16" />
+                    </svg>
+                    <span
+                      class="learning-annotation-color-line"
+                      data-annotation-color-preview="underline"
+                      aria-hidden="true"
+                    ></span>
+                  </button>
+                  <button
+                    type="button"
+                    class="learning-annotation-menu-toggle"
+                    data-annotation-menu="underline"
+                    aria-label="选择下划线颜色"
+                    title="下划线颜色"
+                    aria-expanded="false"
+                    aria-controls="learning-annotation-underline-colors"
+                  >
+                    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
+                  </button>
+                  <div
+                    id="learning-annotation-underline-colors"
+                    class="learning-annotation-colors"
+                    role="group"
+                    aria-label="下划线颜色"
+                    hidden
+                  >
+                    <button
+                      type="button"
+                      data-annotation-palette="underline"
+                      data-annotation-color="yellow"
+                      data-annotation-color-label="黄"
+                      aria-label="黄色下划线"
+                      title="黄色"
+                      aria-pressed="false"
+                    ></button>
+                    <button
+                      type="button"
+                      data-annotation-palette="underline"
+                      data-annotation-color="green"
+                      data-annotation-color-label="绿"
+                      aria-label="绿色下划线"
+                      title="绿色"
+                      aria-pressed="false"
+                    ></button>
+                    <button
+                      type="button"
+                      data-annotation-palette="underline"
+                      data-annotation-color="blue"
+                      data-annotation-color-label="蓝"
+                      aria-label="蓝色下划线"
+                      title="蓝色"
+                      aria-pressed="false"
+                    ></button>
+                    <button
+                      type="button"
+                      data-annotation-palette="underline"
+                      data-annotation-color="purple"
+                      data-annotation-color-label="紫"
+                      aria-label="紫色下划线"
+                      title="紫色"
+                      aria-pressed="true"
+                    ></button>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  class="learning-annotation-icon"
+                  data-annotation-action="comment"
+                  aria-label="批注选中内容"
+                  title="批注"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      d="M20 15a2 2 0 0 1-2 2H9l-5 4V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10Z M8 8h8 M8 12h6"
+                    />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  class="learning-annotation-icon"
+                  data-annotation-action="correction"
+                  aria-label="对选中内容提出纠错"
+                  title="纠错"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="m4 16 12-12 4 4L8 20H4v-4Z M13 7l4 4 M3 4l4 4 M7 4 3 8" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  class="learning-annotation-icon"
+                  data-annotation-action="ask"
+                  aria-label="就选中内容问问 Max"
+                  title="问问 Max"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5L12 3Z M20 3v4 M18 5h4"
+                    />
+                  </svg>
+                </button>
+                <span class="learning-annotation-separator" aria-hidden="true"></span>
+                <button
+                  type="button"
+                  class="learning-annotation-icon"
+                  data-annotation-action="undo"
+                  aria-label="撤销最近一次批注操作"
+                  title="撤销"
+                  disabled
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      d="M4 10h9a7 7 0 0 1 0 14 M4 10l6-6 M4 10l6 6"
+                      transform="translate(0 -3)"
+                    />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  class="learning-annotation-icon"
+                  id="learning-reader-overview"
+                  aria-label="返回知识概览"
+                  title="知识概览"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="3" y="3" width="7" height="7" rx="1" />
+                    <rect x="14" y="3" width="7" height="7" rx="1" />
+                    <rect x="3" y="14" width="7" height="7" rx="1" />
+                    <rect x="14" y="14" width="7" height="7" rx="1" />
+                  </svg>
+                </button>
+              </div>
+              <div
+                id="learning-reading-notes-host"
+                class="learning-inline-notes learning-workspace"
+              ></div>
+              <div class="discussion-markdown-body course-material-body" id="knowledge-body"></div>
+              <section
+                id="knowledge-chapter-network"
+                class="chapter-network"
+                hidden
+                aria-label="章节知识网络"
+              ></section>
+            </section>
+            <section
+              class="learning-workspace"
+              id="learning-workspace"
+              hidden
+              aria-label="学习工具内容"
+            >
+              <header class="learning-heading">
+                <p class="course-kicker" id="learning-eyebrow" hidden></p>
+                <h2 id="learning-heading" tabindex="-1">继续学习</h2>
+                <p id="learning-description"></p>
+              </header>
+              <p class="learning-session" id="learning-session" role="status"></p>
+              <section data-learning-panel="resources" hidden>
+                <div class="learning-empty">
+                  <h3>学习资源</h3>
+                  <div id="learning-resources-content" aria-live="polite"></div>
+                  <div class="learning-actions">
+                    <button type="button" data-learning-go="content">回到正文</button>
+                    <button type="button" id="learning-resource-submit">推荐资料</button>
+                  </div>
+                </div>
+              </section>
+              <section data-learning-panel="feedback" hidden>
+                <div
+                  id="learning-selftest-stars"
+                  class="learning-star-strip"
+                  aria-live="polite"
+                ></div>
+                <div class="learning-section-title">
+                  <nav id="learning-quiz-tabs" class="learning-segments" aria-label="题目分类">
+                    <button type="button" data-quiz-view="practice" aria-pressed="false">
+                      练习题
+                    </button>
+                    <button type="button" data-quiz-view="quick" aria-pressed="true">自测</button>
+                    <button type="button" data-quiz-view="mistakes" aria-pressed="false">
+                      订正
+                    </button>
+                  </nav>
+                  <details class="learning-grading-rules">
+                    <summary>判分规则</summary>
+                    <ul>
+                      <li>按课程组公布的分值与通过标准判定。</li>
+                      <li>多选题全部选对得分；计算题按题目指定的误差范围判定。</li>
+                      <li>主观题等待课程组复核，不提前记为通过或未通过。</li>
+                    </ul>
+                  </details>
+                </div>
+                <p id="learning-quiz-status" class="learning-form-status" role="status"></p>
+                <div id="learning-quiz-list" class="learning-question-list"></div>
+                <div id="learning-quiz-results" class="learning-records" aria-live="polite"></div>
+                <details class="learning-secondary-section" id="learning-reflection-section">
+                  <summary>学习复盘</summary>
+                  <form id="learning-reflection-form" class="learning-card learning-form">
+                    <h3>记录理解与疑问</h3>
+                    <fieldset>
+                      <legend>当前状态</legend>
+                      <div class="learning-options">
+                        <label
+                          ><input
+                            type="radio"
+                            name="feeling"
+                            value="stuck"
+                            checked
+                          />还没理顺</label
+                        >
+                        <label
+                          ><input type="radio" name="feeling" value="getting" />能说出思路</label
+                        >
+                        <label
+                          ><input type="radio" name="feeling" value="practice" />想做点练习</label
+                        >
+                      </div>
+                    </fieldset>
+                    <label
+                      >小结<textarea
+                        name="content"
+                        rows="5"
+                        maxlength="8000"
+                        required
+                        placeholder="理解了什么，哪一步还没想通？"
+                      ></textarea>
+                    </label>
+                    <div class="learning-actions">
+                      <button class="learning-primary" type="submit">保存复盘</button
+                      ><button type="button" data-learning-go="continue">下一步</button>
+                    </div>
+                    <p class="learning-form-status" role="status"></p>
+                  </form>
+                  <div class="learning-section-title">
+                    <h3>我的复盘</h3>
+                    <button type="button" data-learning-refresh>刷新记录</button>
+                  </div>
+                  <div id="learning-reflections" class="learning-records"></div>
+                </details>
+              </section>
+              <section data-learning-panel="continue" hidden>
+                <div class="learning-plan">
+                  <div class="learning-section-title">
+                    <div>
+                      <h3 id="learning-plan-title">下一步</h3>
+                      <p id="learning-plan-reason" class="learning-caption"></p>
+                    </div>
+                    <button type="button" id="learning-open-max">打开 Max</button>
+                  </div>
+                  <ol
+                    id="learning-plan-steps"
+                    class="learning-plan-steps"
+                    aria-label="学习步骤"
+                  ></ol>
+                  <div class="learning-actions">
+                    <button class="learning-primary" id="learning-plan-save" type="button">
+                      保存路径
+                    </button>
+                    <button id="learning-plan-reset" type="button">重新推荐</button>
+                    <span id="learning-plan-total" class="learning-caption"></span>
+                  </div>
+                  <p id="learning-plan-status" class="learning-form-status" role="status"></p>
+                  <p id="learning-plan-tip" class="learning-plan-tip"></p>
+                </div>
+                <details class="learning-secondary-section">
+                  <summary>平台学习支持反馈与研究</summary>
+                  <section
+                    data-learning-research-personal
+                    aria-label="平台学习支持反馈与研究"
+                    hidden
+                  ></section>
+                </details>
+              </section>
+              <section data-learning-panel="notes" hidden>
+                <div class="learning-section-title">
+                  <h3>我的批注</h3>
+                  <button type="button" data-learning-go="content">收起</button>
+                  <button type="button" id="learning-annotation-toggle" aria-pressed="false">
+                    打开批注工具
+                  </button>
+                </div>
+                <details class="learning-secondary-section" id="learning-note-composer">
+                  <summary>补充笔记</summary>
+                  <form id="learning-note-form" class="learning-card learning-form">
+                    <h3 id="learning-note-form-title">补充笔记</h3>
+                    <label
+                      >标题<input name="title" maxlength="120" placeholder="笔记标题" required
+                    /></label>
+                    <label
+                      >笔记<textarea
+                        name="content"
+                        maxlength="8000"
+                        rows="7"
+                        required
+                        placeholder="自己的解释、补充资料，或保存的 Max 回答"
+                      ></textarea>
+                    </label>
+                    <div class="learning-actions">
+                      <button class="learning-primary" type="submit">保存笔记</button
+                      ><button id="learning-note-cancel" type="button" hidden>取消编辑</button>
+                    </div>
+                    <p class="learning-form-status" role="status"></p>
+                  </form>
+                </details>
+                <div class="learning-section-title">
+                  <h3>这个知识点的笔记</h3>
+                  <button type="button" data-learning-refresh>刷新记录</button>
+                </div>
+                <div id="learning-notes" class="learning-records"></div>
+              </section>
+              <section data-learning-panel="contribute" hidden>
+                <form id="learning-contribution-form" class="learning-card learning-form">
+                  <h3>提交给课程组</h3>
+                  <label
+                    >共建类型<select name="category">
+                      <option value="correction">内容纠错</option>
+                      <option value="improvement">改进建议</option>
+                      <option value="resource">资源投稿</option>
+                    </select></label
+                  >
+                  <label
+                    >简要说明<input name="title" maxlength="120" required placeholder="标题"
+                  /></label>
+                  <label id="learning-contribution-excerpt-field"
+                    >相关原文（可选）<textarea
+                      name="excerpt"
+                      maxlength="600"
+                      rows="2"
+                      placeholder="可从原文选中内容后点击“纠错”"
+                    ></textarea>
+                  </label>
+                  <label id="learning-contribution-scope-field" hidden
+                    >建议方向<select name="scope">
+                      <option value="content">正文内容</option>
+                      <option value="structure">组织结构</option>
+                      <option value="relation">知识点关系</option>
+                      <option value="presentation">学习呈现</option>
+                    </select></label
+                  >
+                  <fieldset id="learning-resource-fields" class="learning-resource-fields" hidden>
+                    <label
+                      >资料级别<select name="resourceLevel">
+                        <option value="knowledge">知识点级资料</option>
+                        <option value="course">课程级资料</option>
+                      </select></label
+                    >
+                    <label
+                      >资料链接<input
+                        name="sourceUrl"
+                        type="url"
+                        maxlength="2048"
+                        placeholder="https://"
+                    /></label>
+                    <label id="learning-resource-coverage-field" hidden
+                      >覆盖范围<input
+                        name="coverage"
+                        maxlength="600"
+                        placeholder="涉及的章节或课程内容"
+                    /></label>
+                    <label
+                      >来源<input
+                        name="resourceSource"
+                        maxlength="600"
+                        placeholder="作者、机构或原始出处"
+                    /></label>
+                    <label
+                      >授权情况<input
+                        name="resourceLicense"
+                        maxlength="600"
+                        placeholder="自有作品、已获授权或开放许可及依据"
+                    /></label>
+                  </fieldset>
+                  <label
+                    >具体建议与依据<textarea
+                      name="content"
+                      maxlength="8000"
+                      rows="5"
+                      required
+                      placeholder="具体内容及依据"
+                    ></textarea>
+                  </label>
+                  <p class="learning-caption">课程组审核后处理。</p>
+                  <button class="learning-primary" type="submit">提交给课程组</button>
+                  <p class="learning-form-status" role="status"></p>
+                </form>
+                <div class="learning-section-title">
+                  <h3>我的提交</h3>
+                  <button type="button" data-learning-refresh>刷新记录</button>
+                </div>
+                <div id="learning-contributions" class="learning-records"></div>
+                <section id="learning-review-section" hidden>
+                  <div class="learning-section-title">
+                    <h3>课程组收件箱</h3>
+                    <button id="learning-review-refresh" type="button">刷新待处理</button>
+                  </div>
+                  <div id="learning-review-records" class="learning-records"></div>
+                </section>
+              </section>
+              <div class="learning-pagination">
+                <button id="learning-load-more" type="button" hidden>加载更早记录</button>
+              </div>
+            </section>
+            <nav class="knowledge-sequence-navigation" aria-label="前后知识点导航">
+              <a
+                class="knowledge-sequence-link is-previous is-disabled"
+                id="knowledge-previous-link"
+                aria-disabled="true"
+              >
+                <span aria-hidden="true"><img class="ui-icon" src="/assets/icons/arrow-left.svg" alt="" aria-hidden="true" /></span>
+                <span>
+                  <small>目录上一点</small>
+                  <strong id="knowledge-previous-title">正在载入前后知识点…</strong>
+                </span>
+              </a>
+              <a
+                class="knowledge-sequence-link is-next is-disabled"
+                id="knowledge-next-link"
+                aria-disabled="true"
+              >
+                <span>
+                  <small>目录下一点</small>
+                  <strong id="knowledge-next-title">正在载入前后知识点…</strong>
+                </span>
+                <span aria-hidden="true"><img class="ui-icon" src="/assets/icons/arrow-right.svg" alt="" aria-hidden="true" /></span>
+              </a>
+            </nav>
+          </article>
+
+          <div
+            class="knowledge-panel-resizer hidden"
+            id="knowledge-panel-resizer"
+            role="separator"
+            aria-label="调整右侧交互区宽度"
+            aria-orientation="vertical"
+            aria-valuemin="320"
+            aria-valuemax="720"
+            aria-valuenow="480"
+            tabindex="0"
+          >
+            <span aria-hidden="true"><img class="ui-icon" src="/assets/icons/resize.svg" alt="" aria-hidden="true" /></span>
+          </div>
+
+          <div class="knowledge-chat" data-knowledge-chat>
+            <aside
+              class="knowledge-chat-panel hidden"
+              id="knowledge-chat-panel"
+              aria-labelledby="knowledge-chat-title"
+            >
+              <header class="knowledge-chat-header">
+                <span class="knowledge-chat-avatar" aria-hidden="true">M</span>
+                <div>
+                  <p>Course companion</p>
+                  <h2 id="knowledge-chat-title">课程学习面板</h2>
+                </div>
+                <span class="knowledge-chat-demo-badge">当前课程</span>
+                <button
+                  class="knowledge-chat-close"
+                  id="knowledge-chat-close"
+                  type="button"
+                  aria-label="关闭课程学习面板"
+                >
+                  <img class="ui-icon" src="/assets/icons/close.svg" alt="" aria-hidden="true" />
+                </button>
+              </header>
+
+              <nav class="knowledge-chat-tabs" role="tablist" aria-label="课程学习面板分页">
+                <button
+                  class="knowledge-chat-tab is-active"
+                  id="knowledge-chat-tab-max"
+                  type="button"
+                  role="tab"
+                  aria-selected="true"
+                  aria-controls="knowledge-chat-view-max"
+                  data-knowledge-chat-tab="max"
+                >
+                  <span aria-hidden="true"><img class="ui-icon" src="/assets/icons/ai.svg" alt="" aria-hidden="true" /></span>
+                  问问 Max
+                  <small>RAG</small>
+                </button>
+                <button
+                  class="knowledge-chat-tab"
+                  id="knowledge-chat-tab-discussion"
+                  type="button"
+                  role="tab"
+                  aria-selected="false"
+                  aria-controls="knowledge-chat-view-discussion"
+                  data-knowledge-chat-tab="discussion"
+                  tabindex="-1"
+                >
+                  <span aria-hidden="true"><img class="ui-icon" src="/assets/icons/chats.svg" alt="" aria-hidden="true" /></span>
+                  课程讨论
+                  <small id="knowledge-discussion-count">…</small>
+                </button>
+              </nav>
+
+              <section
+                class="knowledge-chat-view knowledge-chat-max-view is-active"
+                id="knowledge-chat-view-max"
+                role="tabpanel"
+                aria-labelledby="knowledge-chat-tab-max"
+                data-knowledge-chat-view="max"
+              >
+                <div class="knowledge-chat-context">
+                  <span>当前知识点</span>
+                  <strong id="knowledge-chat-context">正在载入…</strong>
+                </div>
+
+                <div class="knowledge-companion-sources" data-learning-companion-sources>
+                  <p>Max 可参考本知识点已保存的笔记、批注、复盘和作答，仅用于帮助你。</p>
+                  <details>
+                    <summary>Max 的参考资料</summary>
+                    <p data-companion-source-status role="status">提问时会读取最新保存版本。</p>
+                    <ul data-companion-source-list></ul>
+                    <button type="button" data-companion-source-refresh>刷新资料</button>
+                  </details>
+                </div>
+                <div class="knowledge-chat-thread" id="knowledge-chat-thread" aria-live="polite">
+                  <article class="knowledge-chat-message is-assistant">
+                    <span>Max</span>
+                    <div class="knowledge-chat-message-body" id="knowledge-chat-welcome">
+                      我会检索课程资料，并围绕当前知识点帮你梳理思路。
+                    </div>
+                  </article>
+                </div>
+
+                <div class="knowledge-chat-prompts" aria-label="快捷提问">
+                  <button type="button" data-chat-prompt="用直觉解释这个知识点">直觉解释</button>
+                  <button type="button" data-chat-prompt="这个知识点有哪些易错点">易错点</button>
+                  <button
+                    type="button"
+                    data-chat-prompt="给我一道检查理解的小题"
+                    title="Max 生成练习，不计正式自测与星标"
+                  >
+                    练习小题
+                  </button>
+                </div>
+
+                <form class="knowledge-chat-form" id="knowledge-chat-form">
+                  <textarea
+                    id="knowledge-chat-input"
+                    rows="2"
+                    maxlength="4000"
+                    aria-label="向 Max 提问"
+                    placeholder="围绕当前知识点提问…"
+                  ></textarea>
+                  <button type="submit" aria-label="发送问题">发送</button>
+                </form>
+                <p class="knowledge-chat-privacy" id="knowledge-chat-status">
+                  Max 小题不计正式自测 · 对话不写入讨论区
+                </p>
+                <p
+                  class="knowledge-chat-privacy"
+                  id="knowledge-chat-draft-status"
+                  role="status"
+                  hidden
+                ></p>
+              </section>
+
+              <section
+                class="knowledge-chat-view knowledge-discussion-view hidden"
+                id="knowledge-chat-view-discussion"
+                role="tabpanel"
+                aria-labelledby="knowledge-chat-tab-discussion"
+                data-knowledge-chat-view="discussion"
+                hidden
+              >
+                <header class="knowledge-discussion-toolbar">
+                  <div>
+                    <p>Course board</p>
+                    <h3 id="knowledge-discussion-board-name">课程讨论</h3>
+                  </div>
+                  <div class="knowledge-discussion-toolbar-actions">
+                    <button id="knowledge-discussion-compose-toggle" type="button">发帖子</button>
+                    <button
+                      class="bbs-action"
+                      data-action-tone="quiet"
+                      id="knowledge-discussion-refresh"
+                      type="button"
+                    >
+                      刷新
+                    </button>
+                    <a id="knowledge-discussion-board-link" href="/discussion">完整讨论区 <img class="ui-icon" src="/assets/icons/arrow-up-right.svg" alt="" aria-hidden="true" /></a>
+                  </div>
+                </header>
+
+                <section
+                  class="knowledge-discussion-compose"
+                  id="knowledge-discussion-compose"
+                  aria-labelledby="knowledge-discussion-compose-heading"
+                  hidden
+                >
+                  <header class="knowledge-discussion-compose-heading">
+                    <h3 id="knowledge-discussion-compose-heading">发起课程讨论</h3>
+                    <p>帖子会发布到当前课程的讨论区。</p>
+                  </header>
+                  <form id="knowledge-discussion-compose-form" novalidate>
+                    <label for="knowledge-discussion-compose-title">标题</label>
+                    <input
+                      id="knowledge-discussion-compose-title"
+                      type="text"
+                      maxlength="120"
+                      required
+                      placeholder="用一句话说明你想讨论的问题"
+                    />
+                    <div
+                      class="knowledge-discussion-compose-modes"
+                      role="group"
+                      aria-label="帖子正文视图"
+                    >
+                      <button
+                        type="button"
+                        data-knowledge-discussion-compose-mode="edit"
+                        aria-pressed="true"
+                      >
+                        编辑
+                      </button>
+                      <button
+                        type="button"
+                        data-knowledge-discussion-compose-mode="preview"
+                        aria-pressed="false"
+                      >
+                        预览
+                      </button>
+                    </div>
+                    <div id="knowledge-discussion-compose-edit-pane">
+                      <label for="knowledge-discussion-compose-content">正文 Markdown</label>
+                      <textarea
+                        id="knowledge-discussion-compose-content"
+                        rows="7"
+                        maxlength="20000"
+                        required
+                        placeholder="写下问题、思路或分享，支持 Markdown 与数学公式。"
+                      ></textarea>
+                    </div>
+                    <section
+                      id="knowledge-discussion-compose-preview-pane"
+                      aria-label="帖子正文预览"
+                      hidden
+                    >
+                      <div
+                        class="discussion-markdown-body"
+                        id="knowledge-discussion-compose-preview"
+                      ></div>
+                    </section>
+                    <p
+                      class="knowledge-discussion-form-status"
+                      id="knowledge-discussion-compose-status"
+                      role="status"
+                    ></p>
+                    <a
+                      class="knowledge-discussion-login"
+                      id="knowledge-discussion-compose-login"
+                      href="/login"
+                      hidden
+                      >登录后返回此页</a
+                    >
+                    <div class="knowledge-discussion-form-actions">
+                      <button
+                        class="bbs-action"
+                        data-action-tone="secondary"
+                        id="knowledge-discussion-compose-cancel"
+                        type="button"
+                      >
+                        返回列表
+                      </button>
+                      <button
+                        class="knowledge-discussion-publish bbs-action"
+                        data-action-tone="primary"
+                        id="knowledge-discussion-compose-submit"
+                        type="submit"
+                      >
+                        发布帖子
+                      </button>
+                    </div>
+                  </form>
+                </section>
+
+                <div class="knowledge-discussion-list-view" id="knowledge-discussion-list-view">
+                  <p
+                    class="knowledge-discussion-status"
+                    id="knowledge-discussion-status"
+                    role="status"
+                  >
+                    正在载入课程讨论…
+                  </p>
+                  <div
+                    class="knowledge-discussion-list"
+                    id="knowledge-discussion-list"
+                    aria-live="polite"
+                  ></div>
+                </div>
+
+                <article
+                  class="knowledge-discussion-detail hidden"
+                  id="knowledge-discussion-detail"
+                  aria-live="polite"
+                  hidden
+                >
+                  <nav class="knowledge-discussion-detail-actions" aria-label="帖子详情操作">
+                    <button
+                      class="bbs-action"
+                      data-action-tone="secondary"
+                      id="knowledge-discussion-back"
+                      type="button"
+                    >
+                      <img class="ui-icon" src="/assets/icons/arrow-left.svg" alt="" aria-hidden="true" /> 返回帖子列表
+                    </button>
+                    <a id="knowledge-discussion-post-link" href="/discussion">在讨论区打开 <img class="ui-icon" src="/assets/icons/arrow-up-right.svg" alt="" aria-hidden="true" /></a>
+                  </nav>
+                  <div class="knowledge-discussion-detail-heading">
+                    <div
+                      class="knowledge-discussion-badges"
+                      id="knowledge-discussion-detail-badges"
+                    ></div>
+                    <h3 id="knowledge-discussion-detail-title">正在载入帖子…</h3>
+                    <p id="knowledge-discussion-detail-meta"></p>
+                  </div>
+                  <div
+                    class="discussion-markdown-body knowledge-discussion-detail-body"
+                    id="knowledge-discussion-detail-body"
+                  ></div>
+                  <footer
+                    class="knowledge-discussion-detail-stats"
+                    id="knowledge-discussion-detail-stats"
+                  ></footer>
+                  <section
+                    class="knowledge-discussion-comments-section"
+                    aria-labelledby="knowledge-discussion-comments-heading"
+                  >
+                    <h4 id="knowledge-discussion-comments-heading">评论</h4>
+                    <div
+                      class="knowledge-discussion-comments"
+                      id="knowledge-discussion-comments"
+                      aria-live="polite"
+                    ></div>
+                    <form
+                      class="knowledge-discussion-comment-form"
+                      id="knowledge-discussion-comment-form"
+                      novalidate
+                    >
+                      <div
+                        class="knowledge-discussion-comment-target"
+                        id="knowledge-discussion-comment-target"
+                        hidden
+                      >
+                        <span
+                          >回复 <strong id="knowledge-discussion-comment-target-name"></strong
+                        ></span>
+                        <button
+                          class="bbs-action"
+                          data-action-tone="secondary"
+                          id="knowledge-discussion-comment-target-cancel"
+                          type="button"
+                        >
+                          取消回复
+                        </button>
+                      </div>
+                      <label for="knowledge-discussion-comment-content">参与讨论</label>
+                      <textarea
+                        id="knowledge-discussion-comment-content"
+                        rows="3"
+                        maxlength="5000"
+                        required
+                        placeholder="写下你的回复，支持 Markdown。"
+                      ></textarea>
+                      <p
+                        class="knowledge-discussion-form-status"
+                        id="knowledge-discussion-comment-status"
+                        role="status"
+                      ></p>
+                      <a
+                        class="knowledge-discussion-login"
+                        id="knowledge-discussion-comment-login"
+                        href="/login"
+                        hidden
+                        >登录后返回此页</a
+                      >
+                      <div class="knowledge-discussion-form-actions">
+                        <button
+                          class="knowledge-discussion-publish bbs-action"
+                          data-action-tone="primary"
+                          id="knowledge-discussion-comment-submit"
+                          type="submit"
+                        >
+                          发布评论
+                        </button>
+                      </div>
+                    </form>
+                  </section>
+                </article>
+              </section>
+            </aside>
+          </div>
+        </div>
+
+        <section
+          id="learning-annotation-popover"
+          class="learning-annotation-popover"
+          role="dialog"
+          aria-labelledby="learning-annotation-popover-title"
+          tabindex="-1"
+          hidden
+        >
+          <header class="learning-annotation-popover-header">
+            <h3 id="learning-annotation-popover-title">批注</h3>
+            <button
+              type="button"
+              class="learning-annotation-icon"
+              data-annotation-ui="dismiss"
+              aria-label="关闭批注，保留草稿"
+              title="关闭"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12 M6 18 18 6" /></svg>
+            </button>
+          </header>
+          <p id="learning-annotation-popover-info" class="learning-annotation-popover-info"></p>
+          <blockquote id="learning-annotation-popover-quote"></blockquote>
+          <div
+            id="learning-annotation-popover-content"
+            class="learning-annotation-popover-content"
+          ></div>
+          <label
+            id="learning-annotation-comment-field"
+            class="learning-annotation-comment-field"
+            hidden
+          >
+            <span id="learning-annotation-comment-label">批注</span>
+            <textarea
+              id="learning-annotation-comment"
+              rows="4"
+              maxlength="8000"
+              placeholder="写下你的理解、疑问或修改建议"
+            ></textarea>
+          </label>
+          <p id="learning-annotation-popover-status" class="learning-form-status" role="status"></p>
+          <p id="learning-annotation-status" class="learning-form-status" role="status"></p>
+          <footer
+            id="learning-annotation-popover-actions"
+            class="learning-annotation-popover-actions"
+          >
+            <button type="button" data-annotation-ui="edit">编辑</button>
+            <button type="button" data-annotation-action="remove">删除批注</button>
+            <button type="button" data-annotation-ui="close">取消</button>
+            <button type="button" class="learning-primary" data-annotation-action="comment-save">
+              保存
+            </button>
+          </footer>
+        </section>
+        <dialog
+          id="learning-annotation-directory"
+          class="learning-annotation-directory"
+          aria-labelledby="learning-annotation-directory-title"
+        >
+          <header class="learning-annotation-popover-header">
+            <h3 id="learning-annotation-directory-title">我的批注</h3>
+            <button type="button" data-annotation-ui="close-directory" aria-label="关闭批注列表">
+              <img class="ui-icon" src="/assets/icons/close.svg" alt="" aria-hidden="true" />
+            </button>
+          </header>
+          <div id="learning-annotation-list" class="learning-records"></div>
+        </dialog>
+        <button
+          class="knowledge-chat-fab"
+          id="knowledge-chat-toggle"
+          type="button"
+          aria-label="打开课程学习面板"
+          aria-controls="knowledge-chat-panel"
+          aria-expanded="false"
+        >
+          <span
+            class="knowledge-chat-fab-symbol"
+            id="knowledge-chat-toggle-symbol"
+            aria-hidden="true"
+            >AI</span
+          >
+          <span class="knowledge-chat-fab-tooltip">打开交互区</span>
+        </button>
+      </main>
+    </div>
+
+    <script src="/vendor/marked/lib/marked.umd.js"></script>
+    <script src="/vendor/@highlightjs/cdn-assets/highlight.min.js"></script>
+    <script src="/vendor/@highlightjs/cdn-assets/languages/matlab.min.js"></script>
+    <script src="/vendor/katex/dist/katex.min.js"></script>
+    <script src="/vendor/katex/dist/contrib/auto-render.min.js"></script>
+    <!-- shell:scripts -->
+    <script src="/features/learning/learning-stars.js"></script>
+    <script src="/features/course/course-navigation.js"></script>
+    <script src="/features/knowledge/knowledge-overview.js"></script>
+    <script src="/features/learning/learning-graph-layout.js"></script>
+    <script src="/features/learning/learning-content.js"></script>
+    <script src="/features/learning/learning-progress.js"></script>
+    <script src="/features/learning/learning-analytics.js"></script>
+    <script src="/features/learning/learning-companion-memory.js"></script>
+    <script src="/features/learning/learning-research.js"></script>
+    <script src="/features/learning/learning-policy.js"></script>
+    <script src="/features/learning/learning-workflow.js"></script>
+    <script src="/features/learning/learning-workflow-panel.js"></script>
+    <script src="/features/learning/learning-strategies.js"></script>
+    <script src="/features/learning/learning-start.js"></script>
+    <script src="/features/learning/learning-next-steps.js"></script>
+    <script src="/features/learning/learning-chat-drafts.js"></script>
+    <script src="/features/knowledge/knowledge.js"></script>
+    <script src="/features/knowledge/knowledge-history.js"></script>
+    <script src="/features/learning/learning-answer-drafts.js"></script>
+    <script src="/features/learning/learning-assessment.js"></script>
+    <script src="/features/learning/learning-resources.js"></script>
+    <script src="/features/knowledge/knowledge-annotations.js"></script>
+    <script src="/features/knowledge/knowledge-workspace.js"></script>
+    <script src="/features/learning/learning-reader.js"></script>
+    <script src="/features/learning/learning-outline.js"></script>
+    <script src="/features/learning/learning-guide.js"></script>
+    <script src="/features/knowledge/knowledge-editor.js"></script>
+  </body>
+</html>

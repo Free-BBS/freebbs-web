@@ -77,7 +77,7 @@ function definition() {
 
 async function createResearchPreview({ seed = true } = {}) {
   const preview = createCompleteLearningPreview({
-    extraPages: { '/adminusers': 'adminusers.html' },
+    extraPages: { '/adminusers': 'pages/adminusers.html' },
     transformHtml(html) {
       return html
         .replace(

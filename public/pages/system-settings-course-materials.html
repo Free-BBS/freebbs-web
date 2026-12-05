@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN" data-shell="app">
+  <head>
+    <!-- shell:head -->
+    <meta name="description" content="配置 FREE-BBS 课程资料在服务器上的根目录。" />
+    <title>FREE-BBS - 课程资料</title>
+    <link rel="stylesheet" href="/features/admin/admin-navigation.css" />
+    <!-- shell:head-end -->
+  </head>
+  <body class="system-settings-page system-settings-course-page admin-settings-detail-page">
+    <div class="page-shell page-shell-settings">
+      <!-- shell:header -->
+
+      <main
+        class="main-content settings-main system-settings-main hidden"
+        id="system-settings-content"
+        data-admin-content
+      >
+        <nav class="admin-settings-navigation" aria-label="管理员页面导航">
+          <a
+            class="system-settings-back bbs-action"
+            data-action-tone="secondary"
+            href="/system-settings"
+            ><img class="ui-icon" src="/assets/icons/arrow-left.svg" alt="" aria-hidden="true" /> 返回系统设置</a
+          >
+        </nav>
+        <section
+          class="system-settings-shell system-settings-detail-shell"
+          aria-labelledby="system-course-title"
+        >
+          <header class="system-settings-intro">
+            <h1 class="visually-hidden" id="system-course-title">课程资料</h1>
+            <p>
+              设置服务器上的绝对目录。Agent 会以此为根解析相对的 RAG
+              索引路径；保存时会检查目录是否存在且可读。
+            </p>
+          </header>
+
+          <form class="system-settings-form" id="system-course-form" aria-label="课程资料设置">
+            <div class="system-settings-form-heading">
+              <div>
+                <h2>课程资料根目录</h2>
+                <p>更改根目录会切换 Agent 的资料索引位置，但不会自动创建或重建索引。</p>
+              </div>
+              <strong id="system-course-config-state" role="status" aria-live="polite"
+                >等待读取</strong
+              >
+            </div>
+
+            <label class="system-settings-field" for="system-course-root">
+              <span>服务器绝对路径</span>
+              <input
+                id="system-course-root"
+                type="text"
+                name="rootDirectory"
+                autocomplete="off"
+                autocapitalize="none"
+                spellcheck="false"
+                placeholder="/data/free-bbs/course-materials"
+                required
+                aria-describedby="system-course-root-help"
+              />
+            </label>
+            <p class="system-settings-help" id="system-course-root-help">
+              请输入后端服务进程可读取的目录；相对路径和普通文件不会被接受。
+            </p>
+
+            <div class="system-settings-form-actions">
+              <button
+                class="system-settings-submit bbs-action"
+                data-action-tone="primary"
+                type="submit"
+              >
+                验证并保存
+              </button>
+            </div>
+
+            <p
+              class="system-settings-message"
+              id="system-course-message"
+              role="status"
+              aria-live="polite"
+            ></p>
+          </form>
+        </section>
+      </main>
+    </div>
+
+    <!-- shell:scripts -->
+    <script src="/features/admin/system-settings.js"></script>
+  </body>
+</html>

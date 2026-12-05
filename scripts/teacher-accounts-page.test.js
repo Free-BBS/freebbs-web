@@ -86,7 +86,7 @@ async function fixture(callApi) {
     },
   };
   vm.runInNewContext(
-    fs.readFileSync(path.join(__dirname, '../public/account-identity.js'), 'utf8'),
+    fs.readFileSync(path.join(__dirname, '../public/shell/account-identity.js'), 'utf8'),
     {
       window,
       document: { getElementById: () => root },

@@ -1,16 +1,16 @@
 // Max receives published course text and a bounded summary of the authenticated learner's evidence.
 // Neither chat, recommendations nor a self-report can change grading or stars.
 const { parseAssessmentMarkdown, getAssessmentDocumentVersion } = require('./learning-assessment');
-const { normalizePreference } = require('../public/learning-start');
-const { GOALS } = require('../public/learning-strategies');
+const { normalizePreference } = require('../public/features/learning/learning-start');
+const { GOALS } = require('../public/features/learning/learning-strategies');
 const {
   POLICY_VERSION,
   MODULES,
   buildPolicy,
   normalizeContext: normalizePolicyContext,
   buildPromptHint: buildPolicyPromptHint,
-} = require('../public/learning-policy');
-const { originMarkdown, stripQuizSource } = require('../public/learning-content');
+} = require('../public/features/learning/learning-policy');
+const { originMarkdown, stripQuizSource } = require('../public/features/learning/learning-content');
 const {
   resolveKnowledgeSections,
   isValidNodeId,

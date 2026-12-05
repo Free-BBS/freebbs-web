@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const test = require('node:test');
 
-const source = fs.readFileSync('public/survey-receipts.js', 'utf8');
+const source = fs.readFileSync('public/features/surveys/survey-receipts.js', 'utf8');
 function storage() {
   const values = new Map();
   return {

@@ -7,7 +7,7 @@ const {
   createUndoHistory,
   createAnchor,
   stableBlocks,
-} = require('../public/knowledge-annotations');
+} = require('../public/features/knowledge/knowledge-annotations');
 const { createLearningPreview, users } = require('./preview-learning-workspace');
 const { createMemoryLearningStore } = require('./fixtures/learning-memory-store');
 const { listenAllowedLoopback } = require('./fixtures/allowed-loopback');
@@ -165,7 +165,7 @@ test('undo remapping does not adopt a separate annotation revision and history s
 
 function workspaceHarness({ callApi, loadEntries, state: overrides = {} } = {}) {
   const source = fs
-    .readFileSync(require.resolve('../public/knowledge-workspace'), 'utf8')
+    .readFileSync(require.resolve('../public/features/knowledge/knowledge-workspace'), 'utf8')
     .replace(/\r\n/g, '\n');
   const saveStart = source.indexOf('  async function saveAnnotation(detail) {');
   const saveEnd = source.indexOf('  function resetSession(', saveStart);
@@ -444,7 +444,7 @@ test('an empty undo operation or missing remove target releases the caller witho
 
 function annotationReceiptHarness() {
   const source = fs
-    .readFileSync(require.resolve('../public/knowledge-annotations'), 'utf8')
+    .readFileSync(require.resolve('../public/features/knowledge/knowledge-annotations'), 'utf8')
     .replace(/\r\n/g, '\n');
   const start = source.indexOf("    page.addEventListener('knowledge:annotation-saved',");
   const end = source.indexOf("    page.addEventListener('knowledge:tool-select'", start);

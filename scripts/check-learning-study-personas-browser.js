@@ -8,7 +8,7 @@ const { createCompleteLearningPreview } = require('./preview-learning-complete')
 const { createLearningPreview, createLearningFixture } = require('./preview-learning-workspace');
 const { listenAllowedLoopback } = require('./fixtures/allowed-loopback');
 const { TOKEN } = require('./preview-economy');
-const { GUIDE_VERSION, LATEST_RELEASE } = require('../public/max-guide-releases');
+const { GUIDE_VERSION, LATEST_RELEASE } = require('../public/features/max/max-guide-releases');
 const { getAssessmentDocumentVersion } = require('../backend/learning-assessment');
 
 const options = new Map();
@@ -25,18 +25,18 @@ const output = path.resolve(options.get('--output') || 'output/learning-study-pe
 fs.mkdirSync(output, { recursive: true });
 const repo = path.resolve(__dirname, '..');
 const sourceFiles = [
-  'public/knowledge.js',
-  'public/knowledge.html',
-  'public/knowledge-workspace.js',
-  'public/knowledge-workspace.css',
-  'public/knowledge-annotations.js',
-  'public/learning-companion-memory.js',
-  'public/learning-companion-memory.css',
-  'public/learning-chat-drafts.js',
-  'public/learning-start.js',
-  'public/learning-strategies.js',
-  'public/learning-next-steps.js',
-  'public/learning-assessment.js',
+  'public/features/knowledge/knowledge.js',
+  'public/pages/knowledge.html',
+  'public/features/knowledge/knowledge-workspace.js',
+  'public/features/knowledge/knowledge-workspace.css',
+  'public/features/knowledge/knowledge-annotations.js',
+  'public/features/learning/learning-companion-memory.js',
+  'public/features/learning/learning-companion-memory.css',
+  'public/features/learning/learning-chat-drafts.js',
+  'public/features/learning/learning-start.js',
+  'public/features/learning/learning-strategies.js',
+  'public/features/learning/learning-next-steps.js',
+  'public/features/learning/learning-assessment.js',
   'backend/learning-assessment.js',
   'backend/learning-companion.js',
 ];

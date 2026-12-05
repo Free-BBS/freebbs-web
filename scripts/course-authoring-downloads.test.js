@@ -61,7 +61,7 @@ test('public kits reject stale or unexpected contents rather than silently shipp
 });
 
 test('settings provides templates and the existing authorized Agent channel without a public upload claim', async () => {
-  const source = await fs.readFile(path.join(root, 'public/course-upload.js'), 'utf8');
+  const source = await fs.readFile(path.join(root, 'public/features/course/course-upload.js'), 'utf8');
   assert.match(source, /course-template-download/);
   assert.match(source, /\/downloads\/freebbs-course-authoring\.zip/);
   assert.match(source, /course-skill-download/);

@@ -3,7 +3,7 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { createController } = require('../public/moderation-settings');
+const { createController } = require('../public/features/moderation/moderation-settings');
 
 function element() {
   return {
@@ -202,7 +202,7 @@ test('invalid endpoints and empty models do not send mutations', async () => {
 });
 
 test('browser bootstrap does not fetch configurations for non-admin sessions', async () => {
-  const source = fs.readFileSync(path.join(__dirname, '../public/moderation-settings.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/moderation/moderation-settings.js'), 'utf8');
   let calls = 0;
   vm.runInNewContext(source, {
     window: {

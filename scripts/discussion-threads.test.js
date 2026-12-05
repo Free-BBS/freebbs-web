@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { pathsForBranch } = require('../public/discussion-threads');
+const { pathsForBranch } = require('../public/features/discussion/discussion-threads');
 
 const parent = { x: 19, bottom: 56, toggleY: 118 };
 test('one continuous parent stem spans all direct children and ends at the last avatar', () => {

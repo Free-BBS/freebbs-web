@@ -4,7 +4,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { createResearchPreview, TOKENS } = require('./preview-learning-research');
-const { sourceSummary } = require('../public/learning-companion-memory');
+const { sourceSummary } = require('../public/features/learning/learning-companion-memory');
 const { validateStudy } = require('../backend/learning-research');
 
 async function lab(t) {
@@ -156,12 +156,12 @@ test('all three integrated screens use current assets, controls and honest synth
     assert.match(page.data, /learning-research.js"/);
   }
   for (const asset of [
-    'learning-companion-memory.js',
-    'learning-companion-memory.css',
-    'learning-research.js',
-    'learning-research.css',
+    'features/learning/learning-companion-memory.js',
+    'features/learning/learning-companion-memory.css',
+    'features/learning/learning-research.js',
+    'features/learning/learning-research.css',
   ]) {
-    const version = asset === 'learning-research.js' ? 'research-2' : 'research-1';
+    const version = asset === 'features/learning/learning-research.js' ? 'research-2' : 'research-1';
     assert.equal((await preview.call(`/${asset}?v=20261011-${version}`)).status, 200);
   }
   assert.equal(

@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const test = require('node:test');
 const vm = require('node:vm');
-const { normalize } = require('../public/max-artifact-data');
+const { normalize } = require('../public/features/max/max-artifact-data');
 
 test('saved artifacts retain full HTML and validate circuit documents without executing code', () => {
   const html = `<html><script>throw new Error('never execute')</script>${'x'.repeat(90000)}</html>`;
@@ -65,7 +65,7 @@ function harness() {
       },
     },
   };
-  vm.runInNewContext(fs.readFileSync(require.resolve('../public/max-artifacts'), 'utf8'), {
+  vm.runInNewContext(fs.readFileSync(require.resolve('../public/features/max/max-artifacts'), 'utf8'), {
     window,
     document: { getElementById: () => selector, createElement: () => new Element() },
     sessionStorage: {
@@ -129,13 +129,13 @@ test('failed or cancelled generation never returns a partial artifact and restor
 });
 
 test('chat save, history, and destination pages retain artifacts with independent circuit drafts', () => {
-  const app = fs.readFileSync(require.resolve('../public/app'), 'utf8');
+  const app = fs.readFileSync(require.resolve('../public/shell/app'), 'utf8');
   const server = fs.readFileSync(require.resolve('../backend/server'), 'utf8');
   assert.match(server, /normalizedMessage.artifact = normalizeMaxArtifact/);
   assert.match(app, /mount\(article, message.artifact\)/);
   assert.match(app, /result.artifact \? \{ artifact: result.artifact \}/);
   assert.match(
-    fs.readFileSync(require.resolve('../public/circuit'), 'utf8'),
+    fs.readFileSync(require.resolve('../public/features/circuit/circuit'), 'utf8'),
     /cid \|\| params.get\('maxDraft'\) \|\| 'new'/,
   );
 });

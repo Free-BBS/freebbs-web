@@ -3,8 +3,8 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const plot = require('../public/circuit-plot');
-const engine = require('../public/circuit-engine');
+const plot = require('../public/features/circuit/circuit-plot');
+const engine = require('../public/features/circuit/circuit-engine');
 
 function result(type = 'transient', x = [0, 1, 2], values = [1, 2, 3], second = [3, 2, 1]) {
   return {
@@ -320,7 +320,7 @@ test('many dual-channel scopes keep automatic selections within the saved-displa
 test('the same standalone module works inside browser sandboxes without CommonJS or the engine', () => {
   const context = vm.createContext({});
   vm.runInContext(
-    fs.readFileSync(path.join(__dirname, '../public/circuit-plot.js'), 'utf8'),
+    fs.readFileSync(path.join(__dirname, '../public/features/circuit/circuit-plot.js'), 'utf8'),
     context,
   );
   assert.equal(context.FreeBbsCircuitPlot.compileExpression('CH1/2').evaluate({ CH1: 10 }), 5);

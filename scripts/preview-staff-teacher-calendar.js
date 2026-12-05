@@ -12,9 +12,9 @@ async function createStaffTeacherCalendarPreview() {
     extraApi: teacher.handle,
     allowDemoAuthentication: true,
     extraPages: {
-      '/adminusers': 'adminusers.html',
-      '/login': 'login.html',
-      '/remake': 'remake.html',
+      '/adminusers': 'pages/adminusers.html',
+      '/login': 'pages/login.html',
+      '/remake': 'pages/remake.html',
     },
     transformHtml(html) {
       const accountScript = `<script>

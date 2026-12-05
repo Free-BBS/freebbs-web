@@ -203,7 +203,7 @@ test('diagnostic: records preserve self-report, historical-version and non-maste
 });
 
 function knowledgeChatProbe() {
-  const source = fs.readFileSync(path.join(__dirname, '../public/knowledge.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/knowledge/knowledge.js'), 'utf8');
   const extract = (start, end) => {
     const from = source.indexOf(start);
     const to = source.indexOf(end, from + start.length);
@@ -267,9 +267,9 @@ test('diagnostic: knowledge AI conversation is current-page state, not a restore
     0,
     'Fresh production controller has no retrieval of prior course conversation',
   );
-  const knowledge = fs.readFileSync(path.join(__dirname, '../public/knowledge.js'), 'utf8');
+  const knowledge = fs.readFileSync(path.join(__dirname, '../public/features/knowledge/knowledge.js'), 'utf8');
   const analytics = fs.readFileSync(
-    path.join(__dirname, '../public/learning-analytics.js'),
+    path.join(__dirname, '../public/features/learning/learning-analytics.js'),
     'utf8',
   );
   assert.doesNotMatch(knowledge, /\/ai\/dialogs|saveAiDialog/);

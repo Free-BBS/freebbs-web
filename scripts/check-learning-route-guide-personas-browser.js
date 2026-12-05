@@ -7,8 +7,8 @@ const path = require('node:path');
 const { createCompleteLearningPreview } = require('./preview-learning-complete');
 const { listenAllowedLoopback } = require('./fixtures/allowed-loopback');
 const { TOKEN } = require('./preview-economy');
-const { stepsFor } = require('../public/max-guide');
-const { GUIDE_VERSION, LATEST_RELEASE } = require('../public/max-guide-releases');
+const { stepsFor } = require('../public/features/max/max-guide');
+const { GUIDE_VERSION, LATEST_RELEASE } = require('../public/features/max/max-guide-releases');
 
 const options = new Map();
 for (let index = 2; index < process.argv.length; index += 2) {
@@ -30,13 +30,13 @@ const output = path.resolve(
 const run = new Date().toISOString().replace(/[:.]/g, '-');
 const reportFile = path.join(output, `${run}-report.json`);
 const sourceFiles = [
-  'public/learning-guide.js',
-  'public/max-guide-stations.js',
-  'public/max-guide.js',
-  'public/course-learning-route.js',
-  'public/course-learning-route.css',
-  'public/course-structure.js',
-  'public/course.html',
+  'public/features/learning/learning-guide.js',
+  'public/features/max/max-guide-stations.js',
+  'public/features/max/max-guide.js',
+  'public/features/course/course-learning-route.js',
+  'public/features/course/course-learning-route.css',
+  'public/features/course/course-structure.js',
+  'public/pages/course.html',
 ];
 const hashes = () =>
   Object.fromEntries(

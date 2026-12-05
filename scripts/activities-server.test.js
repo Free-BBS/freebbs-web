@@ -108,9 +108,9 @@ test(
       assert.equal(response.status, 200, route);
       const html = await response.text();
       assert.equal(html.split('data-shared-footer').length - 1, 1, route);
-      assert.match(html, /<body[^>]*>\s*<script src="\/typography.js"><\/script>/);
-      assert.equal((await fetch(`${origin}/site-footer.css`)).status, 200);
-      for (const asset of ['desktop-shell.css', 'personal-polish.css', 'desktop-shell.js']) {
+      assert.match(html, /<body[^>]*>\s*<script src="\/shell\/typography.js"><\/script>/);
+      assert.equal((await fetch(`${origin}/shell/site-footer.css`)).status, 200);
+      for (const asset of ['shell/desktop-shell.css', 'shell/personal-polish.css', 'shell/desktop-shell.js']) {
         assert.equal(html.split(`/${asset}`).length - 1, 1, `${route}: ${asset} loaded once`);
         assert.equal((await fetch(`${origin}/${asset}`)).status, 200);
       }

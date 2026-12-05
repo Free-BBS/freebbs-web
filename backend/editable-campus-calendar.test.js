@@ -7,7 +7,7 @@ const {
   holidayForDate,
 } = require('./course-calendar-options');
 const { applyOverride, makePatch, editImportedSchedule } = require('./campus-schedule-overrides');
-const academic = require('../public/academic-calendar');
+const academic = require('../public/features/workbench/academic-calendar');
 
 const config = { semesterId: '2026-2027-1', firstWeekMonday: '2026-09-14', teachingWeeks: 16 };
 const course = {

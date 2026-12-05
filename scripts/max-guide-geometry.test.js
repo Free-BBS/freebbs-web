@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { tourGeometry } = require('../public/max-guide-geometry');
+const { tourGeometry } = require('../public/features/max/max-guide-geometry');
 
 const rect = (x, y, width, height) => ({
   left: x,
@@ -55,7 +55,7 @@ function invariant(geometry, viewport, target) {
 test('geometry UMD is usable through CommonJS and the browser global without a DOM', () => {
   const context = vm.createContext({});
   vm.runInContext(
-    fs.readFileSync(path.join(__dirname, '../public/max-guide-geometry.js'), 'utf8'),
+    fs.readFileSync(path.join(__dirname, '../public/features/max/max-guide-geometry.js'), 'utf8'),
     context,
   );
   assert.equal(typeof context.FreeBbsGuideGeometry.tourGeometry, 'function');

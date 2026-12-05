@@ -10,9 +10,9 @@ const {
 const { enrichAgentSiteContext } = require('./agent-site');
 test('repository retrieval selects safe relevant source and excludes secrets and symlinks', () => {
   const tree = [
-    'public/auth.js',
+    'public/features/auth/auth.js',
     'backend/server.js',
-    'public/app.js',
+    'public/shell/app.js',
     'README.md',
     '.env',
     'uploads/private.js',
@@ -25,7 +25,7 @@ test('repository retrieval selects safe relevant source and excludes secrets and
     selectFiles(tree, '网站登录失败')
       .map((x) => x.path)
       .sort(),
-    ['README.md', 'backend/server.js', 'public/app.js', 'public/auth.js'].sort(),
+    ['README.md', 'backend/server.js', 'public/shell/app.js', 'public/features/auth/auth.js'].sort(),
   );
   assert.equal(safePath('.env'), false);
   assert.equal(wantsWebsiteCode('讲解牛顿第二定律'), false);
@@ -53,7 +53,7 @@ test('code retrieval pins content to commit and caches tree and files', async ()
         json: async () =>
           url.includes('/commits/')
             ? { sha }
-            : { tree: [{ path: 'public/auth.js', mode: '100644', type: 'blob', size: 100 }] },
+            : { tree: [{ path: 'public/features/auth/auth.js', mode: '100644', type: 'blob', size: 100 }] },
         text: async () => 'function restoreSession() { return "fixture"; }',
       };
     },
@@ -77,7 +77,7 @@ test('website questions and followups proactively read code and logs, learning q
     githubCodeReader: async () => {
       code++;
       return {
-        files: [{ path: 'public/auth.js', excerpts: [{ text: 'function restoreSession() {}' }] }],
+        files: [{ path: 'public/features/auth/auth.js', excerpts: [{ text: 'function restoreSession() {}' }] }],
       };
     },
   };

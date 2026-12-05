@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const test = require('node:test');
-const { Game, COLORS, drawBoard } = require('../public/max-tetris');
+const { Game, COLORS, drawBoard } = require('../public/features/max/max-tetris');
 
 test('seven shapes retain distinct colours in active and settled cells across board themes', () => {
   assert.equal(new Set(COLORS.slice(1)).size, 7);
@@ -70,8 +70,8 @@ test('blocked spawn ends the game without overwriting settled blocks', () => {
 });
 
 test('image placeholder has keyboard, touch, result replacement, and actual-image phase wiring', () => {
-  const imageResults = fs.readFileSync(require.resolve('../public/max-image-results'), 'utf8');
-  const app = fs.readFileSync(require.resolve('../public/app'), 'utf8');
+  const imageResults = fs.readFileSync(require.resolve('../public/features/max/max-image-results'), 'utf8');
+  const app = fs.readFileSync(require.resolve('../public/shell/app'), 'utf8');
   const server = fs.readFileSync(require.resolve('../backend/server'), 'utf8');
   assert.match(imageResults, /max-image-placeholder-activate/);
   assert.match(imageResults, /FreeBbsMaxTetris\?\.mount/);

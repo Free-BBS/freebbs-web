@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const express = require('express');
 const { once } = require('node:events');
-const data = require('../public/ranch-design-data');
+const data = require('../public/features/ranch/ranch-design-data');
 const { createRanchDesignRouter, serialize } = require('../backend/ranch-designs');
 
 const splat = {
@@ -204,7 +204,7 @@ test('old dye saves remain compatible, horns are validated, and reset is reversi
   assert.deepEqual(data.validate(old).horns, { left: null, right: null });
   assert.throws(() => data.validate({ ...data.blank(), horns: { left: 'url(x)' } }));
   const source = require('node:fs').readFileSync(
-    require('node:path').join(__dirname, '../public/ranch-dye.js'),
+    require('node:path').join(__dirname, '../public/features/ranch/ranch-dye.js'),
     'utf8',
   );
   assert.match(source, /byId\('dye-reset'\)/);

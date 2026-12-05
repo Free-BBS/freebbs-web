@@ -4,9 +4,9 @@ const path = require('node:path');
 const test = require('node:test');
 const { servedPage } = require('./helpers/served-page');
 
-const html = servedPage(path.join(__dirname, '../public/circuit-challenge.html'));
-const circuitHtml = servedPage(path.join(__dirname, '../public/circuit.html'));
-const script = fs.readFileSync(path.join(__dirname, '../public/circuit-challenge.js'), 'utf8');
+const html = servedPage(path.join(__dirname, '../public/pages/circuit-challenge.html'));
+const circuitHtml = servedPage(path.join(__dirname, '../public/pages/circuit.html'));
+const script = fs.readFileSync(path.join(__dirname, '../public/features/circuit/circuit-challenge.js'), 'utf8');
 const server = fs.readFileSync(path.join(__dirname, '../server.js'), 'utf8');
 
 test('circuit challenge page exposes player, leaderboard, and administrator surfaces', () => {
@@ -34,7 +34,7 @@ test('circuit challenge page exposes player, leaderboard, and administrator surf
   ])
     assert.match(html, new RegExp(`id="${id}"`));
   assert.match(script, /\/circuit-challenges\/\$\{state\.challenge\.id\}\/submissions/);
-  assert.match(script, /new Worker\('\/circuit-worker\.js'\)/);
+  assert.match(script, /new Worker\('\/features\/circuit\/circuit-worker\.js'\)/);
   assert.match(script, /rewardElectric: Number\(\$\('admin-reward'\)\.value\)/);
   assert.match(script, /刷新最低纪录/);
   assert.match(script, /syncWallet\(payload\.balance/);
@@ -58,7 +58,7 @@ test('circuit challenge page exposes player, leaderboard, and administrator surf
     saveAdmin.indexOf('state.busy = false') < saveAdmin.indexOf('await loadChallenges'),
     'admin save must leave the busy state before reloading the saved challenge',
   );
-  for (const module of ['circuit-layout.js', 'circuit-history.js', 'circuit-shortcuts.js'])
+  for (const module of ['features/circuit/circuit-layout.js', 'features/circuit/circuit-history.js', 'features/circuit/circuit-shortcuts.js'])
     assert.match(html, new RegExp(`src="/${module.replace('.', '\\.')}`));
   assert.match(server, /\['\/circuit-challenge', '\/circuit-challenge\.html'\]/);
 });

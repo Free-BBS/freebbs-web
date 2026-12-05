@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { validateFile, createController, bindImageInput } = require('../public/max-images');
+const { validateFile, createController, bindImageInput } = require('../public/features/max/max-images');
 
 function element() {
   return {
@@ -87,7 +87,7 @@ test('processing blocks sending and clearing prevents a late attachment from ent
 test('chat options forward uploaded images and reject them for text-only models', async () => {
   const fs = require('node:fs');
   const vm = require('node:vm');
-  const source = fs.readFileSync(require.resolve('../public/max-models'), 'utf8');
+  const source = fs.readFileSync(require.resolve('../public/features/max/max-models'), 'utf8');
   for (const vision of [true, false]) {
     const window = {
       freeBbsApp: { userState: { token: 'test', uid: 'test' } },

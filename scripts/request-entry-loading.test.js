@@ -19,13 +19,13 @@ test('raw economy preview entries load the shared request runtime before authent
     const response = await fetch(`${origin}${route}`);
     assert.equal(response.status, 200);
     const html = await response.text();
-    const runtime = html.indexOf('src="/request-runtime.js"');
-    assert.equal(html.split('src="/request-runtime.js"').length - 1, 1);
-    assert.ok(html.indexOf('src="/typography.js"') < runtime);
-    assert.ok(runtime < html.indexOf('src="/app.js"'));
-    assert.ok(runtime < html.indexOf('src="/notifications.js"'));
+    const runtime = html.indexOf('src="/shell/request-runtime.js"');
+    assert.equal(html.split('src="/shell/request-runtime.js"').length - 1, 1);
+    assert.ok(html.indexOf('src="/shell/typography.js"') < runtime);
+    assert.ok(runtime < html.indexOf('src="/shell/app.js"'));
+    assert.ok(runtime < html.indexOf('src="/shell/notifications.js"'));
   }
-  const runtime = await fetch(`${origin}/request-runtime.js`);
+  const runtime = await fetch(`${origin}/shell/request-runtime.js`);
   assert.equal(runtime.status, 200);
   assert.match(await runtime.text(), /function requestRuntime/);
   const headers = { Authorization: `Bearer ${TOKEN}` };

@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 
 // Import the DOM-free contract used by the main site; never duplicate font stacks.
-import '../../../../../public/typography-preferences.js';
+import '../../../../../public/shell/typography-preferences.js';
 
 const typography = globalThis.freeBbsTypographyPreferences;
 

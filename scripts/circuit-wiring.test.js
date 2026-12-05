@@ -3,9 +3,9 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const engine = require('../public/circuit-engine');
-const renderer = require('../public/circuit-renderer');
-const { cleanupJunctions, connectToWire } = require('../public/circuit-wiring');
+const engine = require('../public/features/circuit/circuit-engine');
+const renderer = require('../public/features/circuit/circuit-renderer');
+const { cleanupJunctions, connectToWire } = require('../public/features/circuit/circuit-wiring');
 
 const endpoint = (componentId, pin = 0) => ({ componentId, pin });
 function fixture() {
@@ -318,7 +318,7 @@ test('invalid targets and positions produce useful errors without touching the d
 test('the browser build exposes the same immutable connection API', () => {
   const context = vm.createContext({ FreeBbsCircuitRenderer: renderer });
   vm.runInContext(
-    fs.readFileSync(path.join(__dirname, '../public/circuit-wiring.js'), 'utf8'),
+    fs.readFileSync(path.join(__dirname, '../public/features/circuit/circuit-wiring.js'), 'utf8'),
     context,
   );
   const input = fixture();

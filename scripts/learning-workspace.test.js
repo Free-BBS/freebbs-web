@@ -3,8 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { labels } = require('../public/knowledge-workspace');
-const { recommend } = require('../public/learning-next-steps');
+const { labels } = require('../public/features/knowledge/knowledge-workspace');
+const { recommend } = require('../public/features/learning/learning-next-steps');
 
 test('six tools preserve existing names with readable collapsed labels', () => {
   assert.equal(Object.keys(labels).length, 6);
@@ -14,8 +14,8 @@ test('six tools preserve existing names with readable collapsed labels', () => {
 });
 
 test('mobile course return owns a reserved navigation strip above tools, below Max, without changing desktop placement', () => {
-  const html = fs.readFileSync(path.join(__dirname, '../public/knowledge.html'), 'utf8');
-  const css = fs.readFileSync(path.join(__dirname, '../public/knowledge-workspace.css'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, '../public/pages/knowledge.html'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '../public/features/knowledge/knowledge-workspace.css'), 'utf8');
   assert.match(
     html,
     /<nav class="knowledge-return-bar" aria-label="返回课程">[\s\S]*?id="knowledge-course-link"/,
@@ -40,7 +40,7 @@ test('mobile course return owns a reserved navigation strip above tools, below M
 });
 
 test('path time labels describe suggested effort and a pause honestly belongs to this path', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../public/knowledge-workspace.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/knowledge/knowledge-workspace.js'), 'utf8');
   const render = source.slice(
     source.indexOf('  function renderPlan('),
     source.indexOf('  async function savePlan('),
@@ -54,7 +54,7 @@ test('path time labels describe suggested effort and a pause honestly belongs to
 });
 
 test('the read-only temporary goal stays on this page and clears for an unready or different session', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../public/knowledge-workspace.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/knowledge/knowledge-workspace.js'), 'utf8');
   const start = source.indexOf('  function currentPlanGoal() {');
   const end = source.indexOf('  function sessionMessage(', start);
   assert.ok(start >= 0 && end > start);
@@ -87,7 +87,7 @@ test('the read-only temporary goal stays on this page and clears for an unready 
 });
 
 test('pausing preserves path edits and drafts, pauses the local path timer and is reversible without awarding completion', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../public/knowledge-workspace.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/knowledge/knowledge-workspace.js'), 'utf8');
   const code = source.slice(
     source.indexOf('  function setPlanPaused('),
     source.indexOf('  function changePlan('),
@@ -143,7 +143,7 @@ test('pausing preserves path edits and drafts, pauses the local path timer and i
 });
 
 test('background preference and evidence refresh cannot replace the path kept during a pause', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../public/knowledge-workspace.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/knowledge/knowledge-workspace.js'), 'utf8');
   const code = source.slice(
     source.indexOf('  function refreshPlan('),
     source.indexOf('  function setPlanPaused('),
@@ -178,7 +178,7 @@ test('background preference and evidence refresh cannot replace the path kept du
 });
 
 test('missing-passage and explicit help tasks open Max without creating or sending a draft', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../public/knowledge-workspace.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/knowledge/knowledge-workspace.js'), 'utf8');
   const code = source.slice(
     source.indexOf('  function navigateStep('),
     source.indexOf('  function renderPlan('),
@@ -189,7 +189,7 @@ test('missing-passage and explicit help tasks open Max without creating or sendi
       node: { id: 'SS-01-01', sections: { knowledgeMarkdown: '' } },
       course: { slug: 'signals' },
     },
-    window: { FreeBbsLearningNextSteps: require('../public/learning-next-steps') },
+    window: { FreeBbsLearningNextSteps: require('../public/features/learning/learning-next-steps') },
     openInteraction: (tab, prompt) => opened.push({ tab, prompt }),
   };
   vm.runInNewContext(code, sandbox);
@@ -203,7 +203,7 @@ test('missing-passage and explicit help tasks open Max without creating or sendi
 });
 
 test('origin-only annotation steps open a real annotation layer and retain that intent across points', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../public/knowledge-workspace.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/knowledge/knowledge-workspace.js'), 'utf8');
   const code = source.slice(
     source.indexOf('  function navigateStep('),
     source.indexOf('  function renderPlan('),
@@ -290,7 +290,7 @@ test('next steps are editable structured suggestions driven by current course ev
   assert.notEqual(pending.mode, 'advance');
 });
 test('forms are labelled and resource/assessment boundaries are visible', () => {
-  const html = fs.readFileSync(path.join(__dirname, '../public/knowledge.html'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, '../public/pages/knowledge.html'), 'utf8');
   for (const name of ['reflection', 'note', 'contribution'])
     assert.ok(html.includes(`id="learning-${name}-form"`));
   for (const id of [
@@ -309,7 +309,7 @@ test('forms are labelled and resource/assessment boundaries are visible', () => 
   assert.doesNotMatch(html, /id="learning-advice-generate"/);
 });
 test('only view preferences use localStorage, not notes or shared course data', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../public/knowledge-workspace.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/knowledge/knowledge-workspace.js'), 'utf8');
   assert.match(source, /localStorage\.setItem\(\s*prefKey\(\)/);
   assert.equal((source.match(/localStorage\.setItem/g) || []).length, 1);
   assert.match(source, /generation !== state.generation/);
@@ -319,7 +319,7 @@ test('only view preferences use localStorage, not notes or shared course data', 
 });
 
 test('start preference refresh preserves unsaved adjustments and existing saved path steps', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../public/knowledge-workspace.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/knowledge/knowledge-workspace.js'), 'utf8');
   const refreshSource = source.slice(
     source.indexOf('  function refreshPlan('),
     source.indexOf('  function changePlan('),
@@ -375,7 +375,7 @@ test('start preference refresh preserves unsaved adjustments and existing saved 
 });
 
 test('thinking questions open Max drafts only and are removed during session resets', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../public/knowledge-workspace.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/knowledge/knowledge-workspace.js'), 'utf8');
   const renderSource = source.slice(
     source.indexOf('  function renderPlan('),
     source.indexOf('  async function savePlan('),
@@ -432,7 +432,7 @@ test('thinking questions open Max drafts only and are removed during session res
     show: (target, visible) => {
       Object.assign(target, { hidden: !visible });
     },
-    window: { FreeBbsLearningNextSteps: require('../public/learning-next-steps') },
+    window: { FreeBbsLearningNextSteps: require('../public/features/learning/learning-next-steps') },
     openInteraction: (tab, prompt) => opened.push({ tab, prompt }),
   };
   vm.runInNewContext(renderSource, sandbox);
@@ -454,7 +454,7 @@ test('thinking questions open Max drafts only and are removed during session res
 });
 
 test('annotation mode opens only the icon layer on the canonical reader, never a moved notes panel', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../public/knowledge-workspace.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/knowledge/knowledge-workspace.js'), 'utf8');
   const switchSource = source.slice(
     source.indexOf('  function switchTool('),
     source.indexOf('  function requestTool('),
@@ -545,7 +545,7 @@ test('annotation mode opens only the icon layer on the canonical reader, never a
 });
 
 test('navigation uses explicit course resource anchors; opening a recommendation never sends a Max question', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../public/knowledge-workspace.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/knowledge/knowledge-workspace.js'), 'utf8');
   const code = source.slice(
     source.indexOf('  function runStep('),
     source.indexOf('  function renderPlan('),
@@ -592,7 +592,7 @@ test('navigation uses explicit course resource anchors; opening a recommendation
 });
 
 test('switching accounts immediately clears private path text and the collapsed editor, not only step records', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../public/knowledge-workspace.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/knowledge/knowledge-workspace.js'), 'utf8');
   const from = source.indexOf('  function resetSession(');
   const code = source.slice(
     from,
@@ -646,12 +646,12 @@ test('switching accounts immediately clears private path text and the collapsed 
 });
 
 test('real path edits remain dirty and cannot be overwritten by late assessment, start or saved-record refreshes', async () => {
-  const source = fs.readFileSync(path.join(__dirname, '../public/knowledge-workspace.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/knowledge/knowledge-workspace.js'), 'utf8');
   const code = source.slice(
     source.indexOf('  function refreshPlan('),
     source.indexOf('  function runStep('),
   );
-  const nextSteps = require('../public/learning-next-steps');
+  const nextSteps = require('../public/features/learning/learning-next-steps');
   let preference = { level: 'familiar', goal: 'concepts' };
   const state = {
     ready: true,
@@ -704,8 +704,8 @@ test('real path edits remain dirty and cannot be overwritten by late assessment,
 });
 
 function pathAcknowledgmentHarness(existingRevision = null) {
-  const source = fs.readFileSync(path.join(__dirname, '../public/knowledge-workspace.js'), 'utf8');
-  const steps = require('../public/learning-next-steps');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/knowledge/knowledge-workspace.js'), 'utf8');
+  const steps = require('../public/features/learning/learning-next-steps');
   const clone = (value) => JSON.parse(JSON.stringify(value));
   const plan = {
     label: '我的路径',
@@ -920,7 +920,7 @@ test('a path reply from the old generation does not replace a new account path o
 });
 
 function formAcknowledgmentHarness({ holdSave = false, holdList = false } = {}) {
-  const source = fs.readFileSync(path.join(__dirname, '../public/knowledge-workspace.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/knowledge/knowledge-workspace.js'), 'utf8');
   const start = source.indexOf('  async function saveForm(');
   const end = source.indexOf('  function draftAnswer(', start);
   assert.ok(start >= 0 && end > start);

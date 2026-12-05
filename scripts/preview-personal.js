@@ -60,29 +60,29 @@ function createPersonalPreview() {
     previewNotice:
       '全站 UI 本地实验：对话、资料与资产均为演示数据；喂养和剪毛只操作内存，不连接真实账号、AI 或数据库',
     extraPages: {
-      '/': 'index.html',
-      '/about': 'about.html',
-      '/staff': 'staff.html',
-      '/laboratory': 'laboratory.html',
-      '/code-lab': 'code-lab.html',
-      '/pbl': 'pbl.html',
-      '/creative-workshop': 'creative-workshop.html',
-      '/tool-workshop': 'tool-workshop.html',
-      '/aichat': 'aichat.html',
-      '/development': 'development.html',
-      '/surveys': 'surveys.html',
-      '/circuits': 'circuit.html',
-      '/circuit-challenge': 'circuit-challenge.html',
+      '/': 'pages/index.html',
+      '/about': 'pages/about.html',
+      '/staff': 'pages/staff.html',
+      '/laboratory': 'pages/laboratory.html',
+      '/code-lab': 'pages/code-lab.html',
+      '/pbl': 'pages/pbl.html',
+      '/creative-workshop': 'pages/creative-workshop.html',
+      '/tool-workshop': 'pages/tool-workshop.html',
+      '/aichat': 'pages/aichat.html',
+      '/development': 'pages/development.html',
+      '/surveys': 'pages/surveys.html',
+      '/circuits': 'pages/circuit.html',
+      '/circuit-challenge': 'pages/circuit-challenge.html',
     },
     transformHtml: (html) =>
       preparePageShell(html)
         .replace(
           '</head>',
-          '<link rel="stylesheet" href="/site-search.css"><link rel="stylesheet" href="/mobile-shell.css"><link rel="stylesheet" href="/desktop-elegant.css"><link rel="stylesheet" href="/page-transitions.css"><link rel="stylesheet" href="/desktop-shell.css"><link rel="stylesheet" href="/personal-polish.css"></head>',
+          '<link rel="stylesheet" href="/shell/site-search.css"><link rel="stylesheet" href="/shell/mobile-shell.css"><link rel="stylesheet" href="/shell/desktop-elegant.css"><link rel="stylesheet" href="/shell/page-transitions.css"><link rel="stylesheet" href="/shell/desktop-shell.css"><link rel="stylesheet" href="/shell/personal-polish.css"></head>',
         )
         .replace(
           '</body>',
-          '<script src="/site-search.js" defer></script><script src="/mobile-shell.js" defer></script><script src="/page-transitions.js" defer></script><script src="/desktop-shell.js" defer></script></body>',
+          '<script src="/shell/site-search.js" defer></script><script src="/shell/mobile-shell.js" defer></script><script src="/shell/page-transitions.js" defer></script><script src="/shell/desktop-shell.js" defer></script></body>',
         )
         .replace('Max 新手导览实验 · 本地模拟 · 未发布', '个人空间与全站导航 · 本地模拟 · 未发布'),
     extraApi: async ({ route, method, body, user }) => {

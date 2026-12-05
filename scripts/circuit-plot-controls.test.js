@@ -3,10 +3,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
-const engine = require('../public/circuit-engine');
-const plot = require('../public/circuit-plot');
+const engine = require('../public/features/circuit/circuit-engine');
+const plot = require('../public/features/circuit/circuit-plot');
 
-const source = fs.readFileSync(path.join(__dirname, '../public/circuit-plot-controls.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../public/features/circuit/circuit-plot-controls.js'), 'utf8');
 const clone = (value) => JSON.parse(JSON.stringify(value));
 const decode = (value) =>
   String(value).replace(

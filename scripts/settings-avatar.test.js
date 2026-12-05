@@ -8,7 +8,7 @@ const {
   createController,
   validateAvatarFile,
   MAX_AVATAR_BYTES,
-} = require('../public/settings-avatar');
+} = require('../public/features/settings/settings-avatar');
 
 function createElement() {
   const listeners = {};
@@ -211,7 +211,7 @@ test('re-selecting the same file works and uses the native accessible choose but
 });
 
 test('settings integration preserves unsaved profile fields and never persists auth token', async () => {
-  const source = fs.readFileSync(path.join(__dirname, '../public/app.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/shell/app.js'), 'utf8');
   const start = source.indexOf('function initializeAvatarUpload()');
   const end = source.indexOf('\nasync function handleAdminUsersClick', start);
   assert.ok(start !== -1 && end > start);
@@ -262,19 +262,19 @@ test('settings integration preserves unsaved profile fields and never persists a
 });
 
 test('production settings loads controller before app and exposes local live feedback', () => {
-  const html = servedPage(path.join(__dirname, '../public/settings.html'));
-  assert.ok(html.indexOf('/settings-avatar.js') < html.indexOf('/app.js'));
+  const html = servedPage(path.join(__dirname, '../public/pages/settings.html'));
+  assert.ok(html.indexOf('/features/settings/settings-avatar.js') < html.indexOf('/shell/app.js'));
   for (const sharedAsset of [
-    'username-guard.js',
-    'notifications.js',
-    'course-upload.js',
-    'layout-fixes.css',
+    'shell/username-guard.js',
+    'shell/notifications.js',
+    'features/course/course-upload.js',
+    'shell/layout-fixes.css',
   ]) {
     assert.ok(html.includes(`/${sharedAsset}`), `settings keeps ${sharedAsset}`);
   }
-  assert.ok(html.indexOf('/username-guard.js') < html.indexOf('/app.js'));
-  assert.ok(html.indexOf('/course-upload.js') > html.indexOf('/app.js'));
-  assert.ok(html.indexOf('/settings-avatar.css') > html.indexOf('/layout-fixes.css'));
+  assert.ok(html.indexOf('/shell/username-guard.js') < html.indexOf('/shell/app.js'));
+  assert.ok(html.indexOf('/features/course/course-upload.js') > html.indexOf('/shell/app.js'));
+  assert.ok(html.indexOf('/features/settings/settings-avatar.css') > html.indexOf('/shell/layout-fixes.css'));
   assert.match(html, /<button[^>]*type="button"[^>]*data-avatar-action="choose"/);
   assert.match(html, /data-avatar-message[\s\S]*?role="status"[\s\S]*?aria-live="polite"/);
   assert.match(html, /aria-describedby="settings-avatar-help"/);

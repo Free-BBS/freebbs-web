@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const policy = require('../public/learning-policy');
+const policy = require('../public/features/learning/learning-policy');
 
 const version = 'a'.repeat(64);
 const questionVersion = 'b'.repeat(64);
@@ -364,7 +364,7 @@ test('course-authored string quiz versions match real assessment records instead
 });
 
 test('the pure browser module needs no network, storage, DOM or account dependencies', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../public/learning-policy.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/learning/learning-policy.js'), 'utf8');
   const browser = {};
   vm.runInNewContext(source, { window: browser });
   assert.equal(browser.FreeBbsLearningPolicy.POLICY_VERSION, policy.POLICY_VERSION);

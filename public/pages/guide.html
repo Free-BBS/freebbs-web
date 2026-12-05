@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="zh-CN" data-shell="app">
+  <head>
+    <!-- shell:head -->
+    <meta
+      name="description"
+      content="跟着 Max 认识 FREE BBS 电子系学习发展共同体：自主学习、自主讨论、自主探索，从你想弄懂的那件事开始"
+    />
+    <title>FREE BBS · Max 的探索手册</title>
+    <link rel="stylesheet" href="/features/max/max-guide.css" />
+    <!-- shell:head-end -->
+  </head>
+  <body class="guide-page">
+    <div class="page-shell">
+      <!-- shell:header -->
+      <main class="main-content guide-main">
+        <section class="guide-hero" aria-labelledby="guide-title">
+          <div class="guide-hero-copy">
+            <p class="guide-eyebrow">
+              <span class="guide-live-dot"></span> MAX'S FIELD GUIDE · 探索手册
+            </p>
+            <h1 id="guide-title">你好呀，<br />一起把好奇心<br /><em>带得更远</em></h1>
+            <p id="guide-module-status" role="status" hidden></p>
+            <p class="guide-hero-description">
+              我是 Max，你在 FREE BBS 的学习与探索向导<br />地图装好了，问题也带上了吗？<br />这里没有标准的起跑线，从你想弄懂的那件事开始
+            </p>
+            <div class="guide-hero-actions">
+              <button
+                class="guide-primary bbs-action"
+                data-action-tone="primary"
+                type="button"
+                data-guide-start
+              >
+                跟 Max 出发 <span aria-hidden="true"><img class="ui-icon" src="/assets/icons/arrow-up-right.svg" alt="" aria-hidden="true" /></span>
+              </button>
+              <a class="guide-secondary" href="#guide-atlas">我先自己逛逛 ↓</a>
+            </div>
+            <p class="guide-small">学习 · 讨论 · 计划 · 随时跳过或重看</p>
+          </div>
+          <div class="guide-mascot-scene" aria-hidden="true">
+            <span class="guide-orbit guide-orbit-one"></span
+            ><span class="guide-orbit guide-orbit-two"></span>
+            <span class="guide-spark guide-spark-one">✦</span
+            ><span class="guide-spark guide-spark-two">✧</span
+            ><span class="guide-spark guide-spark-three">✦</span>
+            <div class="guide-speech">好奇心，永远满格！</div>
+            <img
+              class="guide-mascot"
+              src="/assets/max-guide-v1.webp"
+              alt=""
+              width="640"
+              height="960"
+              fetchpriority="high"
+            />
+            <span class="guide-mascot-label">Max <small>你的探索搭子</small></span>
+          </div>
+          <div class="guide-hero-foot">
+            <span>学生主导</span><span>长期公益</span><span>代际共创</span
+            ><span>独立于评价体系</span>
+          </div>
+        </section>
+
+        <section id="guide-stations" class="guide-section" aria-labelledby="guide-stations-title">
+          <div class="guide-section-heading">
+            <div>
+              <p class="guide-eyebrow">EXPLORE WITH MAX</p>
+              <h2 id="guide-stations-title">先认识三个主要功能</h2>
+            </div>
+          </div>
+          <p>
+            学习从课程与知识点开始，讨论用来交流问题，工作台帮助安排时间。选择需要的一章即可，不必逐一体验所有功能
+          </p>
+          <div id="guide-station-list" class="guide-station-list"></div>
+          <article id="guide-latest-release" class="guide-release-card">
+            <div>
+              <p class="guide-eyebrow">WHAT'S NEW · 本次更新</p>
+              <h3>学习、讨论、计划，按需要开始</h3>
+              <p>快速看看三个主要入口。导引只介绍功能，不发布内容、保存计划或发送 AI 问题</p>
+              <p id="guide-release-status" role="status">新功能专门导览 · 与完整导览分别保存</p>
+            </div>
+            <button
+              class="guide-primary bbs-action"
+              data-action-tone="primary"
+              type="button"
+              data-guide-release
+            >
+              看看本次更新 <img class="ui-icon" src="/assets/icons/arrow-up-right.svg" alt="" aria-hidden="true" />
+            </button>
+          </article>
+        </section>
+        <section id="guide-atlas" class="guide-section" aria-labelledby="guide-atlas-title">
+          <div class="guide-section-heading">
+            <div>
+              <p class="guide-eyebrow">02 / 已经可以出发的地方</p>
+              <h2 id="guide-atlas-title">学习、讨论和计划</h2>
+            </div>
+            <p>从需要的功能开始，随时回来继续。</p>
+          </div>
+          <div class="guide-atlas-grid">
+            <article class="guide-place guide-place-world">
+              <div class="guide-place-top">
+                <span class="guide-place-icon">◎</span><span class="guide-tag">已开放</span>
+              </div>
+              <h3>学习世界</h3>
+              <p class="guide-quote">“别急着背公式，先看看它住在哪座岛上。”</p>
+              <p>
+                从知识岛进入已开放课程，浏览课程知识图谱与已发布的知识点正文。学习资源等工具按课程建设进度逐步开放，建设中的知识岛会清楚标示。
+              </p>
+              <a href="/world">去知识岛看看 <img class="ui-icon" src="/assets/icons/arrow-up-right.svg" alt="" aria-hidden="true" /></a>
+            </article>
+            <article class="guide-place">
+              <div class="guide-place-top">
+                <span class="guide-place-icon"><img class="ui-icon" src="/assets/icons/arrow-up-right.svg" alt="" aria-hidden="true" /></span><span class="guide-tag">已开放</span>
+              </div>
+              <h3>讨论区</h3>
+              <p class="guide-quote">“一个‘为什么’，可能接住另一个人的灵光。”</p>
+              <p>
+                按版块浏览帖子、发布疑问、回复与互动。优质讨论可以被管理员设为精华，知识也在交流中生长。
+              </p>
+              <a href="/discussion">接上彼此的思考 <img class="ui-icon" src="/assets/icons/arrow-up-right.svg" alt="" aria-hidden="true" /></a>
+            </article>
+            <article class="guide-place">
+              <div class="guide-place-top">
+                <span class="guide-place-icon">▦</span><span class="guide-tag">已开放</span>
+              </div>
+              <h3>我的工作台</h3>
+              <p class="guide-quote">“脑袋留给奇思妙想，DDL 交给计划表。”</p>
+              <p>
+                七天计划表、重要事项与通知集中查看。告诉 Max
+                固定安排、每周重复事项或空闲时间目标，检查预览后再确认加入。
+              </p>
+              <a href="/workbench">整理自己的节奏 <img class="ui-icon" src="/assets/icons/arrow-up-right.svg" alt="" aria-hidden="true" /></a>
+            </article>
+          </div>
+        </section>
+
+        <section
+          id="guide-other-features"
+          class="guide-section"
+          aria-labelledby="guide-other-title"
+        >
+          <div class="guide-section-heading">
+            <div>
+              <p class="guide-eyebrow">还可以做什么</p>
+              <h2 id="guide-other-title">其他功能，按需要探索</h2>
+            </div>
+          </div>
+          <p>
+            站内还有 <a href="/aichat">Max 问答</a>、<a href="/laboratory">实验与工具</a>、<a
+              href="/surveys"
+              >活动报名</a
+            >、<a href="/settings">个人设置</a
+            >和社区互动等功能，从导航即可找到。建设中的入口会标明状态，具体功能以页面说明为准。
+          </p>
+          <p>
+            提问时带上背景和自己的尝试，讨论时尊重他人、保护个人信息。AI
+            的重要结论需要核对，学习选择与最终判断始终属于你。
+          </p>
+        </section>
+        <section class="guide-reward" aria-labelledby="guide-reward-title">
+          <div>
+            <p class="guide-eyebrow">MAX · 给探索的第一份礼物</p>
+            <h2 id="guide-reward-title">完整走一遍，收下 10 电元 + 10 磁元</h2>
+            <p>
+              登录后完成完整新手导览，每个账号可领取一次。已完成的老用户同样可领取；重看导览或完成新功能短导览不会重复发放。
+            </p>
+            <p class="guide-small">
+              访问足迹只记录你认识了哪些入口，不作为奖励资格或学习成果的证明。
+            </p>
+            <p
+              id="guide-reward-status"
+              class="guide-reward-status"
+              role="status"
+              aria-live="polite"
+            >
+              登录后可查看奖励资格与领取状态。
+            </p>
+          </div>
+          <button
+            class="guide-primary bbs-action"
+            data-action-tone="primary"
+            id="guide-reward-claim"
+            type="button"
+            data-guide-reward-claim
+            disabled
+            hidden
+          >
+            领取 10 电元 + 10 磁元
+          </button>
+        </section>
+
+        <footer class="guide-farewell">
+          <span aria-hidden="true">✦</span>
+          <h2>准备好了？你的问题，就是下一站</h2>
+          <p>走错路也没关系，Max 随时在这里。</p>
+          <button
+            class="guide-primary bbs-action"
+            data-action-tone="primary"
+            type="button"
+            data-guide-start
+          >
+            和 Max 开始探索 <img class="ui-icon" src="/assets/icons/arrow-up-right.svg" alt="" aria-hidden="true" /></button
+          ><a href="/">回到首页</a>
+        </footer>
+      </main>
+    </div>
+    <!-- shell:scripts -->
+  </body>
+</html>

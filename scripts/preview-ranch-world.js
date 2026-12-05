@@ -4,7 +4,7 @@ const { createEconomyPreview, TOKEN } = require('./preview-economy');
 const { preparePageShell } = require('../page-shell');
 const { createRanchWorldRouter } = require('../backend/ranch-world');
 const { createRanchDesignRouter } = require('../backend/ranch-designs');
-const { blank } = require('../public/ranch-design-data');
+const { blank } = require('../public/features/ranch/ranch-design-data');
 
 function createRanchPreview() {
   const preview = createEconomyPreview({
@@ -23,9 +23,9 @@ function createRanchPreview() {
       preparePageShell(html)
         .replace(
           '</head>',
-          '<link rel="stylesheet" href="/mobile-shell.css"><link rel="stylesheet" href="/desktop-elegant.css"></head>',
+          '<link rel="stylesheet" href="/shell/mobile-shell.css"><link rel="stylesheet" href="/shell/desktop-elegant.css"></head>',
         )
-        .replace('</body>', '<script src="/mobile-shell.js"></script></body>'),
+        .replace('</body>', '<script src="/shell/mobile-shell.js"></script></body>'),
   });
   const designs = new Map();
   let state = {

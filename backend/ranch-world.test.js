@@ -3,8 +3,8 @@ const assert = require('node:assert/strict');
 const express = require('express');
 const { once } = require('node:events');
 const { createRanchWorldRouter, ensureRanchWorldTables } = require('./ranch-world');
-const { blank } = require('../public/ranch-design-data');
-const world = require('../public/ranch-world-data');
+const { blank } = require('../public/features/ranch/ranch-design-data');
+const world = require('../public/features/ranch/ranch-world-data');
 
 test('startup creates and seeds the world without enabling multi-statement SQL', async () => {
   const queries = [];

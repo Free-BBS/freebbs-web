@@ -25,9 +25,9 @@ const output = path.resolve(
 );
 fs.mkdirSync(output, { recursive: true });
 const sources = [
-  'public/course-map.js',
-  'public/course-structure.js',
-  'public/course-learning-route.js',
+  'public/features/course/course-map.js',
+  'public/features/course/course-structure.js',
+  'public/features/course/course-learning-route.js',
 ];
 const hashes = () =>
   Object.fromEntries(

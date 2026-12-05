@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
-const { createDraftStore, contextKey, MAX_AGE } = require('../public/learning-answer-drafts');
+const { createDraftStore, contextKey, MAX_AGE } = require('../public/features/learning/learning-answer-drafts');
 
 function storage() {
   const values = new Map();

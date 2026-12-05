@@ -4,7 +4,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const test = require('node:test');
 
-const source = fs.readFileSync(path.join(__dirname, '../public/post-laser.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../public/features/discussion/post-laser.js'), 'utf8');
 function setup() {
   const elements = [];
   const handlers = {};
@@ -85,7 +85,7 @@ test('returning from a background tab clears an expired glow', () => {
   assert.equal(node.active, false);
 });
 test('glow flows outside list/detail cards with reduced-motion and forced-colors fallback', () => {
-  const css = fs.readFileSync(path.join(__dirname, '../public/shop-effects.css'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '../public/features/economy/shop-effects.css'), 'utf8');
   assert.match(css, /theme-dark/);
   assert.match(css, /forced-colors/);
   assert.match(css, /prefers-reduced-motion/);

@@ -5,7 +5,7 @@ const path = require('node:path');
 
 const publicRoot = path.resolve(__dirname, '../public');
 const PORT = Number(process.env.HOME_PREVIEW_PORT || 3107);
-const pages = { '/': 'index.html', '/about': 'about.html', '/staff': 'staff.html' };
+const pages = { '/': 'pages/index.html', '/about': 'pages/about.html', '/staff': 'pages/staff.html' };
 const mime = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
@@ -64,16 +64,16 @@ const users = ['demo_alpha', 'demo_beta', 'demo_gamma', 'demo_delta', 'demo_epsi
 
 function patchScript(source, pathname) {
   const pattern =
-    pathname === '/app.js'
+    pathname === '/shell/app.js'
       ? /^const API_BASE_URL = \(\(\) => \{[\s\S]*?\r?\n\}\)\(\);/
       : new RegExp(
-          `^  const ${pathname === '/notifications.js' ? 'apiBase' : 'api'} =\\s*window\\.FREEBBS_API_BASE \\|\\|[^;]+;`,
+          `^  const ${pathname === '/shell/notifications.js' ? 'apiBase' : 'api'} =\\s*window\\.FREEBBS_API_BASE \\|\\|[^;]+;`,
           'm',
         );
   if (!pattern.test(source))
     throw new Error('Preview API patch no longer matches; refusing to serve script');
   const name =
-    pathname === '/app.js' ? 'API_BASE_URL' : pathname === '/notifications.js' ? 'apiBase' : 'api';
+    pathname === '/shell/app.js' ? 'API_BASE_URL' : pathname === '/shell/notifications.js' ? 'apiBase' : 'api';
   return source.replace(pattern, `const ${name} = '/api';`);
 }
 
@@ -206,18 +206,18 @@ function createHomePreviewServer() {
           .replace(/<link\b[^>]*https:\/\/fonts\.[\s\S]*?>/g, '')
           .replace(
             '</head>',
-            '<link rel="stylesheet" href="/site-search.css"><link rel="stylesheet" href="/mobile-shell.css"><link rel="stylesheet" href="/desktop-elegant.css"><link rel="stylesheet" href="/page-transitions.css"><link rel="stylesheet" href="/desktop-shell.css"><link rel="stylesheet" href="/personal-polish.css"><script src="/__home-preview.js"></script></head>',
+            '<link rel="stylesheet" href="/shell/site-search.css"><link rel="stylesheet" href="/shell/mobile-shell.css"><link rel="stylesheet" href="/shell/desktop-elegant.css"><link rel="stylesheet" href="/shell/page-transitions.css"><link rel="stylesheet" href="/shell/desktop-shell.css"><link rel="stylesheet" href="/shell/personal-polish.css"><script src="/__home-preview.js"></script></head>',
           )
           .replace(
             '</body>',
-            '<script src="/site-search.js" defer></script><script src="/mobile-shell.js" defer></script><script src="/page-transitions.js" defer></script><script src="/desktop-shell.js" defer></script></body>',
+            '<script src="/shell/site-search.js" defer></script><script src="/shell/mobile-shell.js" defer></script><script src="/shell/page-transitions.js" defer></script><script src="/shell/desktop-shell.js" defer></script></body>',
           )
           .replace(
             '</body>',
             '<details data-preview-notice style="position:relative;margin:16px;padding:12px;border:1px solid #ccd7ce;border-radius:12px;background:#edf2ec;color:#25473e;font:13px/1.8 system-ui"><summary>本地首页预览 · 动态与数字均为演示数据 · 不连接线上</summary><nav aria-label="预览场景"><a href="/?resume=yes&session=member">有浏览记录</a> · <a href="/?resume=no">新访客</a> · <a href="/?theme=light">浅色</a> · <a href="/?theme=dark">深色</a> · <a href="/?case=empty">空数据</a> · <a href="/?case=error">加载失败</a></nav></details></body>',
           );
       }
-      if (['/app.js', '/notifications.js', '/username-guard.js'].includes(pathname))
+      if (['/shell/app.js', '/shell/notifications.js', '/shell/username-guard.js'].includes(pathname))
         content = patchScript(content.toString(), pathname);
       return send(200, content, mime[ext]);
     } catch (error) {

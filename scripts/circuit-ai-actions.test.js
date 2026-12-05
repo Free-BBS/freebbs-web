@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const engine = require('../public/circuit-engine');
-const actionsApi = require('../public/circuit-ai-actions');
+const engine = require('../public/features/circuit/circuit-engine');
+const actionsApi = require('../public/features/circuit/circuit-ai-actions');
 
 const { validateActions, applyActions, validateEditorDocument } = actionsApi;
 const endpoint = (componentId, pin = 0) => ({ componentId, pin });

@@ -4,7 +4,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const source = fs.readFileSync(path.join(__dirname, '../public/knowledge.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../public/features/knowledge/knowledge.js'), 'utf8');
 const start = source.indexOf('  function readInteractionPreferences(');
 const end = source.indexOf('  function getDiscussionBoardSlug(', start);
 assert.ok(start > 0 && end > start);

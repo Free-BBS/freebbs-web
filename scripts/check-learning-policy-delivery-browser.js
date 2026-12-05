@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const policy = require('../public/learning-policy');
+const policy = require('../public/features/learning/learning-policy');
 const { TOKEN } = require('./preview-economy');
 
 const repo = path.resolve(__dirname, '..');
@@ -20,11 +20,11 @@ const publicServer = path.resolve(
   '../../98 临时文件/learning-world-ui-20261014/serve-real-public-learning.cjs',
 );
 const sourceFiles = [
-  'public/knowledge.js',
-  'public/knowledge.html',
-  'public/learning-policy.js',
-  'public/learning-policy-lab.js',
-  'public/learning-policy-lab.html',
+  'public/features/knowledge/knowledge.js',
+  'public/pages/knowledge.html',
+  'public/features/learning/learning-policy.js',
+  'public/features/learning/learning-policy-lab.js',
+  'public/pages/learning-policy-lab.html',
   'backend/learning-companion.js',
   'scripts/preview-learning-workspace.js',
   'scripts/preview-learning-complete.js',

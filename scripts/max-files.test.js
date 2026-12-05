@@ -54,7 +54,7 @@ class Element {
 function harness(fetch) {
   const root = new Element();
   const window = { freeBbsApp: { userState: { token: 'test' } }, addEventListener() {} };
-  vm.runInNewContext(fs.readFileSync(require.resolve('../public/max-files'), 'utf8'), {
+  vm.runInNewContext(fs.readFileSync(require.resolve('../public/features/max/max-files'), 'utf8'), {
     window,
     API_BASE_URL: '/api',
     crypto: require('node:crypto'),

@@ -39,8 +39,8 @@ test('frontend tools expose edit metadata only to the owner or an administrator'
 
 test('tool workshop ships the public square, AI studio, sandboxed previews and discussion sharing', () => {
   const publicDir = path.join(__dirname, '..', 'public');
-  const page = servedPage(path.join(publicDir, 'tool-workshop.html'));
-  const controller = fs.readFileSync(path.join(publicDir, 'tool-workshop.js'), 'utf8');
+  const page = servedPage(path.join(publicDir, 'pages/tool-workshop.html'));
+  const controller = fs.readFileSync(path.join(publicDir, 'features/tools/tool-workshop.js'), 'utf8');
   const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   assert.match(server, /\['\/tool-workshop', '\/tool-workshop\.html'\]/);
   assert.match(page, /id="tool-gallery"/);
@@ -49,9 +49,9 @@ test('tool workshop ships the public square, AI studio, sandboxed previews and d
   assert.match(controller, /\/tools\/generate\/html/);
   assert.match(controller, /free_bbs_tool_share_draft/);
   assert.match(controller, /sandboxDocument/);
-  assert.match(page, /src="\/tool-embeds\.js(?:\?v=[^"\s]+)?"/);
+  assert.match(page, /src="\/features\/tools\/tool-embeds\.js(?:\?v=[^"\s]+)?"/);
   assert.match(
-    fs.readFileSync(path.join(publicDir, 'tool-embeds.js'), 'utf8'),
+    fs.readFileSync(path.join(publicDir, 'features/tools/tool-embeds.js'), 'utf8'),
     /connect-src 'none'/,
   );
 });

@@ -8,7 +8,7 @@ const {
   normalizeState,
   filterNodes,
   paginate,
-} = require('../public/course-catalog');
+} = require('../public/features/course/course-catalog');
 
 const nodes = Array.from({ length: 85 }, (_, index) => ({
   id: `SS-${index < 12 ? '01' : '02'}-${String(index + 1).padStart(3, '0')}`,
@@ -435,7 +435,7 @@ test('empty, unsupported and destroyed directories remain safe without inventing
     create({ document: { body: { append() {} }, createElement: () => ({}) } }).open(),
     false,
   );
-  const source = fs.readFileSync(path.join(__dirname, '../public/course-catalog.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/course/course-catalog.js'), 'utf8');
   assert.doesNotMatch(
     source,
     /innerHTML|localStorage|sessionStorage|fetch\(|callApi|knowledge:ask/,
@@ -539,7 +539,7 @@ test('restored directory state is bounded, rejects hostile shapes and does not i
 });
 
 test('catalog responsive CSS keeps natural card rows, collapsible chapters and a nontrivial result viewport', () => {
-  const css = fs.readFileSync(path.join(__dirname, '../public/course-catalog.css'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '../public/features/course/course-catalog.css'), 'utf8');
   assert.match(css, /\.course-catalog-results\s*\{[^}]*grid-auto-rows:\s*max-content/);
   assert.match(css, /@media \(max-width: 700px\), \(max-height: 700px\)/);
   assert.match(css, /min-height:\s*clamp\(140px, 25dvh, 220px\)/);

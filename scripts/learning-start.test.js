@@ -4,7 +4,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const progress = require('../public/learning-progress');
+const progress = require('../public/features/learning/learning-progress');
 const {
   BASE,
   TICKETS,
@@ -14,7 +14,7 @@ const {
   createController,
   SCHEMA_VERSION,
   restorablePreference,
-} = require('../public/learning-start');
+} = require('../public/features/learning/learning-start');
 
 const alice = { uid: '101', token: 'alice-secret-token', isLoggedIn: true };
 const bob = { uid: '102', token: 'bob-secret-token', isLoggedIn: true };
@@ -383,7 +383,7 @@ function browser(pathname = '/course', options = {}) {
   const window = {
     freeBbsApp: app,
     FreeBbsLearningProgress: options.progress || progress,
-    FreeBbsLearningStrategies: require('../public/learning-strategies'),
+    FreeBbsLearningStrategies: require('../public/features/learning/learning-strategies'),
     CustomEvent: class {
       constructor(type, eventOptions) {
         this.type = type;
@@ -434,7 +434,7 @@ function browser(pathname = '/course', options = {}) {
         throw new Error('SecurityError');
       },
     });
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../public/learning-start.js'), 'utf8'), {
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../public/features/learning/learning-start.js'), 'utf8'), {
     window,
     URLSearchParams,
     TextEncoder,
@@ -507,7 +507,7 @@ function escapeEditor(view, extra = {}) {
   return prevented;
 }
 function watchWorkspaceGoal(view) {
-  const source = fs.readFileSync(path.join(__dirname, '../public/knowledge-workspace.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/knowledge/knowledge-workspace.js'), 'utf8');
   const from = source.indexOf("  window.addEventListener('learning:start-change'");
   const to = source.indexOf("  page.addEventListener('knowledge:annotation-save'", from);
   assert.ok(from >= 0 && to > from);
@@ -961,7 +961,7 @@ test('a previously saved unspecified goal does not reopen the first-entry select
 });
 
 test('Max receives the same controlled sixteen strategies, never free-form instructions', () => {
-  const { buildStrategy } = require('../public/learning-strategies');
+  const { buildStrategy } = require('../public/features/learning/learning-strategies');
   for (const level of ['new', 'familiar', 'basic', 'advanced'])
     for (const goal of ['concepts', 'practice', 'review', 'explore']) {
       const context = {

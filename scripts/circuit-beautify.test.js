@@ -2,14 +2,14 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const engine = require('../public/circuit-engine');
-const renderer = require('../public/circuit-renderer');
-const layout = require('../public/circuit-layout');
-const historyModel = require('../public/circuit-history');
-const plot = require('../public/circuit-plot');
+const engine = require('../public/features/circuit/circuit-engine');
+const renderer = require('../public/features/circuit/circuit-renderer');
+const layout = require('../public/features/circuit/circuit-layout');
+const historyModel = require('../public/features/circuit/circuit-history');
+const plot = require('../public/features/circuit/circuit-plot');
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
-const source = fs.readFileSync(require.resolve('../public/circuit.js'), 'utf8');
+const source = fs.readFileSync(require.resolve('../public/features/circuit/circuit.js'), 'utf8');
 function fixture() {
   return engine.validateDocument({
     version: 1,
@@ -151,13 +151,13 @@ test('browser module and recognition backend use the identical deterministic lay
     FreeBbsCircuitEngine: engine,
     FreeBbsCircuitRenderer: renderer,
   });
-  vm.runInContext(fs.readFileSync(require.resolve('../public/circuit-layout'), 'utf8'), browser);
+  vm.runInContext(fs.readFileSync(require.resolve('../public/features/circuit/circuit-layout'), 'utf8'), browser);
   const backend = require('../backend/circuit-recognition-layout');
   const expected = backend.normalizeRecognizedCircuitLayout(fixture());
   assert.deepEqual(clone(browser.FreeBbsCircuitLayout.normalizeCircuitLayout(fixture())), expected);
-  const html = fs.readFileSync(require.resolve('../public/circuit.html'), 'utf8');
-  assert.ok(html.indexOf('src="/circuit-renderer.js"') < html.indexOf('src="/circuit-layout.js"'));
-  assert.ok(html.indexOf('src="/circuit-layout.js"') < html.indexOf('src="/circuit.js"'));
+  const html = fs.readFileSync(require.resolve('../public/pages/circuit.html'), 'utf8');
+  assert.ok(html.indexOf('src="/features/circuit/circuit-renderer.js"') < html.indexOf('src="/features/circuit/circuit-layout.js"'));
+  assert.ok(html.indexOf('src="/features/circuit/circuit-layout.js"') < html.indexOf('src="/features/circuit/circuit.js"'));
   assert.match(html, /id="circuit-beautify"/);
   assert.match(source, /\$\('beautify'\)\.addEventListener\('click', beautifyCircuit\)/);
 });

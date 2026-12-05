@@ -3,7 +3,7 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const identities = require('../public/identity-badges');
+const identities = require('../public/shell/identity-badges');
 const { preparePageShell } = require('../page-shell');
 
 const undergraduate = {
@@ -79,7 +79,7 @@ test('teacher role badges use server labels and never guess real names from nick
 });
 
 test('real discussion author links carry badges, while avatar-only slots remain compact', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../public/app.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/shell/app.js'), 'utf8');
   const start = source.indexOf('function renderAuthorProfileLink(');
   const end = source.indexOf('function normalizeWebsiteUrl(', start);
   const context = {
@@ -105,8 +105,8 @@ test('real discussion author links carry badges, while avatar-only slots remain 
 
 test('shared HTML shell loads identity badges before the application once', () => {
   const html = preparePageShell(
-    '<head></head><body><main></main><script src="/app.js"></script></body>',
+    '<head></head><body><main></main><script src="/shell/app.js"></script></body>',
   );
-  assert.ok(html.indexOf('src="/identity-badges.js"') < html.indexOf('src="/app.js"'));
-  assert.equal((preparePageShell(html).match(/src="\/identity-badges.js"/g) || []).length, 1);
+  assert.ok(html.indexOf('src="/shell/identity-badges.js"') < html.indexOf('src="/shell/app.js"'));
+  assert.equal((preparePageShell(html).match(/src="\/shell\/identity-badges.js"/g) || []).length, 1);
 });

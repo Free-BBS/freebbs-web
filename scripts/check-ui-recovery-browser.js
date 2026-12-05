@@ -53,7 +53,7 @@ async function assertContrast(page, selector) {
 async function main() {
   const extraPages = Object.fromEntries(
     fs
-      .readdirSync(path.join(__dirname, '../public'))
+      .readdirSync(path.join(__dirname, '../public/pages'))
       .filter(
         (name) =>
           name.endsWith('.html') &&

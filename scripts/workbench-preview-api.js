@@ -17,7 +17,7 @@ const {
   normalizeCalendarOptions,
 } = require('../backend/course-calendar-options');
 const { applyOverride, makePatch } = require('../backend/campus-schedule-overrides');
-const { DEFAULTS } = require('../public/academic-calendar');
+const { DEFAULTS } = require('../public/features/workbench/academic-calendar');
 const { expandManualCourse } = require('../backend/manual-courses');
 const { normalizePreferences, availableWindows } = require('../backend/planning-preferences');
 const {

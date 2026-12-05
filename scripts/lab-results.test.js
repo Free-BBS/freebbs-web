@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const results = require('../public/lab-results');
-const previews = require('../public/discussion-previews');
+const results = require('../public/features/labs/lab-results');
+const previews = require('../public/features/discussion/discussion-previews');
 const { getDiscussionPreview } = require('../backend/discussion-preview');
 
 const origin = 'https://free-bbs.example';

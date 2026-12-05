@@ -3,8 +3,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
-const { model, readFields } = require('../public/knowledge-overview');
-const content = require('../public/learning-content');
+const { model, readFields } = require('../public/features/knowledge/knowledge-overview');
+const content = require('../public/features/learning/learning-content');
 
 test('normalizes headings, colon fields and contributor aliases without changing source', () => {
   const node = {
@@ -252,7 +252,7 @@ function overviewHarness({ nativeDialog = true } = {}) {
     },
   };
   vm.runInNewContext(
-    fs.readFileSync(path.join(__dirname, '../public/knowledge-overview.js'), 'utf8'),
+    fs.readFileSync(path.join(__dirname, '../public/features/knowledge/knowledge-overview.js'), 'utf8'),
     context,
   );
   const app = {
@@ -558,7 +558,7 @@ test('an old queued close cannot clear the dismissal owned by a newer open overv
 });
 
 test('overview style keeps short-screen scrolling, long text and themed explicit actions', () => {
-  const css = fs.readFileSync(path.join(__dirname, '../public/knowledge-overview.css'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '../public/features/knowledge/knowledge-overview.css'), 'utf8');
   assert.match(
     css,
     /knowledge-overview-drawer-body\s*\{[^}]*overflow-y:\s*auto[^}]*min-height:\s*0/,

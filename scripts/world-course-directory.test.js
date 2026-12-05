@@ -6,9 +6,9 @@ const vm = require('node:vm');
 const { servedPage } = require('./helpers/served-page');
 
 const root = path.resolve(__dirname, '..');
-const script = fs.readFileSync(path.join(root, 'public/world.js'), 'utf8').replace(/\r\n/g, '\n');
-const html = servedPage(path.join(root, 'public/world.html'));
-const css = fs.readFileSync(path.join(root, 'public/world-course-directory.css'), 'utf8');
+const script = fs.readFileSync(path.join(root, 'public/features/world/world.js'), 'utf8').replace(/\r\n/g, '\n');
+const html = servedPage(path.join(root, 'public/pages/world.html'));
+const css = fs.readFileSync(path.join(root, 'public/features/world/world-course-directory.css'), 'utf8');
 const worldsLiteral = script
   .slice(
     script.indexOf('const studyWorlds = ') + 20,

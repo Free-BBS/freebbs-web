@@ -3,7 +3,7 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const engine = require('../public/circuit-engine');
+const engine = require('../public/features/circuit/circuit-engine');
 
 function sample(stop = 0.1, step = 0.000001) {
   return engine.validateDocument({
@@ -36,7 +36,7 @@ function source(filename) {
 }
 
 test('editor playback shows both sine half-cycles with 100001 points instead of locking to one phase', () => {
-  const editor = source('circuit.js');
+  const editor = source('features/circuit/circuit.js');
   const listener = editor.slice(
     editor.indexOf("    $('play').addEventListener('click', () => {"),
     editor.indexOf("    page\n      .querySelectorAll('[data-circuit-reference]')"),
@@ -88,7 +88,7 @@ test('editor playback shows both sine half-cycles with 100001 points instead of 
 });
 
 function embedPlayback(document, result) {
-  const embed = source('circuit-embed.js');
+  const embed = source('features/circuit/circuit-embed.js');
   const functions = embed.slice(
     embed.indexOf('  function tick(timestamp) {'),
     embed.indexOf('  function redrawWaveform() {'),

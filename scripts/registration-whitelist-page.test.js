@@ -8,8 +8,8 @@ const vm = require('node:vm');
 const root = path.resolve(__dirname, '..');
 const developmentRequire = createRequire(path.join(root, 'development', 'package.json'));
 const { JSDOM } = developmentRequire('jsdom');
-const html = fs.readFileSync(path.join(root, 'public', 'adminusers.html'), 'utf8');
-const source = fs.readFileSync(path.join(root, 'public', 'registration-whitelist.js'), 'utf8');
+const html = fs.readFileSync(path.join(root, 'public', 'pages/adminusers.html'), 'utf8');
+const source = fs.readFileSync(path.join(root, 'public', 'features/admin/registration-whitelist.js'), 'utf8');
 const privateName = '仅供本地回归的名单记录';
 
 function deferred() {
@@ -66,7 +66,7 @@ function harness(t, fetchHandler = () => response(payload())) {
     return fetchHandler(request);
   };
   vm.runInContext(source, dom.getInternalVMContext(), {
-    filename: 'registration-whitelist.js',
+    filename: 'features/admin/registration-whitelist.js',
   });
   const session = (state) => {
     Object.assign(app.userState, state);
@@ -122,9 +122,9 @@ test('the static admin page exposes an expanded whitelist entry before learning 
   const sections = [...document.querySelectorAll('section')];
   assert.ok(sections.indexOf(panel) < sections.indexOf(learning));
   const scripts = [...document.querySelectorAll('script[src]')];
-  const appIndex = scripts.findIndex((script) => new URL(script.src).pathname === '/app.js');
+  const appIndex = scripts.findIndex((script) => new URL(script.src).pathname === '/shell/app.js');
   const whitelistIndex = scripts.findIndex(
-    (script) => new URL(script.src).pathname === '/registration-whitelist.js',
+    (script) => new URL(script.src).pathname === '/features/admin/registration-whitelist.js',
   );
   assert.ok(appIndex >= 0 && whitelistIndex > appIndex, 'the controller must load after the app');
   assert.equal(new URL(scripts[whitelistIndex].src).searchParams.get('v'), '20261017-entry-1');

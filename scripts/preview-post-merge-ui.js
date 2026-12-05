@@ -5,9 +5,9 @@ const { beijingDay } = require('../backend/economy-policy');
 const { server, store } = createEconomyPreview({
   showcase: true,
   extraPages: {
-    '/workbench': 'workbench.html',
-    '/aichat': 'aichat.html',
-    '/world': 'world.html',
+    '/workbench': 'pages/workbench.html',
+    '/aichat': 'pages/aichat.html',
+    '/world': 'pages/world.html',
   },
 });
 const account = store.account();

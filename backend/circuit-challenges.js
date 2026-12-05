@@ -1,5 +1,5 @@
 const express = require('express');
-const { validateDocument, simulate, catalog, buildNets } = require('../public/circuit-engine');
+const { validateDocument, simulate, catalog, buildNets } = require('../public/features/circuit/circuit-engine');
 const { walletLedgerCheckpoint, annotateWalletLedger } = require('./wallet-ledger');
 const { isCircuitMasterProgress, unlockCircuitMaster } = require('./circuit-achievement');
 const {

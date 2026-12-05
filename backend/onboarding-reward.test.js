@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { GUIDE_VERSION, LEGACY_GUIDE_VERSIONS } = require('./onboarding');
-const { RELEASES } = require('../public/max-guide-releases');
+const { RELEASES } = require('../public/features/max/max-guide-releases');
 const {
   ONBOARDING_REWARD_AMOUNTS,
   REWARD_GUIDE_VERSIONS,

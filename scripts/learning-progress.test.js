@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { scopedKey, read, write } = require('../public/learning-progress');
+const { scopedKey, read, write } = require('../public/features/learning/learning-progress');
 
 const PROGRESS = 'free_bbs_course_progress_v1';
 const CURRENT = 'free_bbs_current_learning_node_v1';
@@ -319,7 +319,7 @@ test('standalone browser export needs no DOM, authentication API or global stora
       },
     });
   vm.runInNewContext(
-    fs.readFileSync(path.join(__dirname, '../public/learning-progress.js'), 'utf8'),
+    fs.readFileSync(path.join(__dirname, '../public/features/learning/learning-progress.js'), 'utf8'),
     context,
   );
   const api = context.FreeBbsLearningProgress;

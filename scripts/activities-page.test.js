@@ -2,10 +2,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const test = require('node:test');
-const requestRuntime = require('../public/request-runtime');
+const requestRuntime = require('../public/shell/request-runtime');
 const { servedPage } = require('./helpers/served-page');
 
-const common = fs.readFileSync('public/surveys-common.js', 'utf8');
+const common = fs.readFileSync('public/features/surveys/surveys-common.js', 'utf8');
 
 test('activity requests use same-origin API on local, HTTPS and custom-port sites', async () => {
   for (const origin of [
@@ -38,9 +38,9 @@ test('activity requests use same-origin API on local, HTTPS and custom-port site
   }
 });
 test('activities are visible in shared navigation and both pages reuse the site shell', () => {
-  const app = fs.readFileSync('public/app.js', 'utf8');
+  const app = fs.readFileSync('public/shell/app.js', 'utf8');
   assert.match(app, /\{ href: '\/surveys', icon: 'calendar', label: '活动报名（试用）' \}/);
-  for (const file of ['public/surveys.html', 'public/system-settings-surveys.html']) {
+  for (const file of ['public/pages/surveys.html', 'public/pages/system-settings-surveys.html']) {
     const html = servedPage(file);
     assert.match(html, /class="nav-actions"/);
     assert.match(html, /class="mobile-nav"/);
@@ -49,18 +49,18 @@ test('activities are visible in shared navigation and both pages reuse the site 
     assert.match(html, /activities-main/);
   }
   assert.match(
-    fs.readFileSync('public/system-settings-surveys.html', 'utf8'),
+    fs.readFileSync('public/pages/system-settings-surveys.html', 'utf8'),
     /name="requiresLogin"/,
   );
 });
 
 test('activity typography follows shared font roles and rem scale', () => {
-  const css = fs.readFileSync('public/surveys.css', 'utf8');
+  const css = fs.readFileSync('public/features/surveys/surveys.css', 'utf8');
   assert.doesNotMatch(css, /font-size:\s*\d+px|font:\s*(?:\d+\s+)?\d+px/);
   assert.match(css, /var\(--font-zh-ui\)/);
   assert.match(css, /var\(--font-latin\)/);
   assert.match(css, /var\(--font-code\)/);
-  for (const file of ['public/surveys.html', 'public/system-settings-surveys.html']) {
-    assert.match(servedPage(file), /src="\/typography.js"/);
+  for (const file of ['public/pages/surveys.html', 'public/pages/system-settings-surveys.html']) {
+    assert.match(servedPage(file), /src="\/shell\/typography.js"/);
   }
 });

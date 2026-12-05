@@ -2,8 +2,8 @@ const express = require('express');
 const fs = require('node:fs');
 const path = require('node:path');
 const { parseAssessmentMarkdown } = require('./learning-assessment');
-const { readFields } = require('../public/knowledge-overview');
-const { isChapterNode } = require('../public/course-structure');
+const { readFields } = require('../public/features/knowledge/knowledge-overview');
+const { isChapterNode } = require('../public/features/course/course-structure');
 
 const COURSE_SCOPE = '@course';
 const NODE_ID = /^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+$/;

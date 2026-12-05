@@ -12,7 +12,7 @@ const {
   createSchedulePlannerRouter,
   overlaps,
 } = require('./workbench-schedule-planner');
-const { selectTip, messages } = require('../public/workbench-companion');
+const { selectTip, messages } = require('../public/features/workbench/workbench-companion');
 
 const now = new Date('2026-09-29T00:00:00Z');
 const iso = (clock, day = '2026-09-29') => new Date(`${day}T${clock}:00+08:00`).toISOString();

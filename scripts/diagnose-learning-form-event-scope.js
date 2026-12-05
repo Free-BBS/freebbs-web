@@ -12,7 +12,7 @@ const {
 } = require('../backend/learning-analytics');
 const { createMemoryLearningStore } = require('./fixtures/learning-memory-store');
 
-const SOURCE = fs.readFileSync(require.resolve('../public/knowledge-workspace'), 'utf8');
+const SOURCE = fs.readFileSync(require.resolve('../public/features/knowledge/knowledge-workspace'), 'utf8');
 function extract(start, end) {
   const first = SOURCE.indexOf(start);
   const last = SOURCE.indexOf(end, first);
@@ -134,7 +134,7 @@ async function runCase(negativeControl) {
     },
   };
   window.freeBbsApp = app;
-  vm.runInNewContext(fs.readFileSync(require.resolve('../public/learning-analytics'), 'utf8'), {
+  vm.runInNewContext(fs.readFileSync(require.resolve('../public/features/learning/learning-analytics'), 'utf8'), {
     window,
     document: {
       querySelector: () => page,

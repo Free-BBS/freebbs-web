@@ -4,7 +4,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { listenAllowedLoopback } = require('./fixtures/allowed-loopback');
-const policy = require('../public/learning-policy');
+const policy = require('../public/features/learning/learning-policy');
 const { withLearningPolicyPage } = require('./preview-learning-policy');
 
 async function main() {
@@ -27,10 +27,10 @@ async function main() {
   const fingerprint = () =>
     Object.fromEntries(
       [
-        'learning-policy.js',
-        'learning-policy-lab.js',
-        'learning-policy-lab.html',
-        'learning-policy-lab.css',
+        'features/learning/learning-policy.js',
+        'features/learning/learning-policy-lab.js',
+        'pages/learning-policy-lab.html',
+        'features/learning/learning-policy-lab.css',
       ].map((file) => [
         file,
         crypto

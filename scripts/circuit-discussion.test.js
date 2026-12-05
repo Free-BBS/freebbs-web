@@ -5,9 +5,9 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const root = path.join(__dirname, '..');
-const controller = fs.readFileSync(path.join(root, 'public/circuit-discussion.js'), 'utf8');
-const html = fs.readFileSync(path.join(root, 'public/discussion.html'), 'utf8');
-const appSource = fs.readFileSync(path.join(root, 'public/app.js'), 'utf8');
+const controller = fs.readFileSync(path.join(root, 'public/features/circuit/circuit-discussion.js'), 'utf8');
+const html = fs.readFileSync(path.join(root, 'public/pages/discussion.html'), 'utf8');
+const appSource = fs.readFileSync(path.join(root, 'public/shell/app.js'), 'utf8');
 const submitSource = appSource.slice(
   appSource.indexOf('async function handleDiscussionComposeSubmit(event)'),
   appSource.indexOf('\nfunction insertTextAtTextarea'),
@@ -133,7 +133,7 @@ function harness({
     URL,
     URLSearchParams,
   });
-  vm.runInContext(controller, context, { filename: 'circuit-discussion.js' });
+  vm.runInContext(controller, context, { filename: 'features/circuit/circuit-discussion.js' });
   return {
     app,
     window,

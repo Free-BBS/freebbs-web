@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
-const world = require('../public/ranch-world-data');
+const world = require('../public/features/ranch/ranch-world-data');
 
 const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 const sheep = Array.from({ length: 24 }, (_, i) => ({ uid: `u_owner${i}`, assets: {} }));
@@ -62,8 +62,8 @@ test('random-looking tricks and vehicles require a purchased unlock and use a sh
   assert.equal(world.positionFor({ ...actor, assets: {} }, 0, [actor], start + 32000).kind, 'walk');
 });
 test('shared gallery uses SSE and server actions instead of local random interactions', () => {
-  const html = read('public/ranch-gallery.html');
-  const source = read('public/ranch-gallery.js');
+  const html = read('public/pages/ranch-gallery.html');
+  const source = read('public/features/ranch/ranch-gallery.js');
   assert.match(html, /data-community-action="stroll"/);
   assert.match(html, /ranch-world-data\.js/);
   assert.match(html, /value="wing">中国羊能飞/);

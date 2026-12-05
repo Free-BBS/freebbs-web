@@ -3,7 +3,7 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const engine = require('../public/circuit-engine');
+const engine = require('../public/features/circuit/circuit-engine');
 
 function circuit(parts, links, analysis = { type: 'dc' }) {
   const endpoint = (pinReference) => {
@@ -907,13 +907,13 @@ test('analysis limits reject excessive work, invalid sweeps and invalid frequenc
 });
 
 test('worker/browser export executes the same engine and returns structured errors', () => {
-  const engineSource = fs.readFileSync(path.join(__dirname, '../public/circuit-engine.js'), 'utf8');
-  const workerSource = fs.readFileSync(path.join(__dirname, '../public/circuit-worker.js'), 'utf8');
+  const engineSource = fs.readFileSync(path.join(__dirname, '../public/features/circuit/circuit-engine.js'), 'utf8');
+  const workerSource = fs.readFileSync(path.join(__dirname, '../public/features/circuit/circuit-worker.js'), 'utf8');
   const messages = [];
   const context = vm.createContext({
     postMessage: (message) => messages.push(message),
     importScripts: (url) => {
-      assert.equal(url, '/circuit-engine.js');
+      assert.equal(url, '/features/circuit/circuit-engine.js');
       vm.runInContext(engineSource, context);
     },
   });

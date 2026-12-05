@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const {
   settingsProfileHref,
   createSettingsProfileLink,
-} = require('../public/settings-profile-link');
+} = require('../public/features/settings/settings-profile-link');
 
 function fixture(user = { isLoggedIn: true, uid: 'u_preview01' }) {
   const events = {};
@@ -81,8 +81,8 @@ test('profile destinations stay on the profile route and accept the existing UID
 });
 
 test('settings keeps its real editors and account controls while exposing one single-column profile entry', () => {
-  const html = fs.readFileSync(path.join(__dirname, '../public/settings.html'), 'utf8');
-  const css = fs.readFileSync(path.join(__dirname, '../public/settings-guide.css'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, '../public/pages/settings.html'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '../public/features/settings/settings-guide.css'), 'utf8');
   assert.match(html, /<body class="settings-page">/);
   assert.equal((html.match(/id="settings-profile-link"/g) || []).length, 1);
   assert.match(html, /前往我的主页/);
@@ -98,7 +98,7 @@ test('settings keeps its real editors and account controls while exposing one si
     'settings-password-form',
   ])
     assert.ok(html.includes(`id="${id}"`), `preserves ${id}`);
-  assert.ok(html.indexOf('/settings-profile-link.js') > html.indexOf('/app.js'));
+  assert.ok(html.indexOf('/features/settings/settings-profile-link.js') > html.indexOf('/shell/app.js'));
   assert.match(
     css,
     /body\.settings-page \.settings-shell\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\)/,
@@ -116,7 +116,7 @@ test('settings keeps its real editors and account controls while exposing one si
 });
 
 test('the profile entry replaces the legacy overview without removing mobile editor folds', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../public/mobile-personal.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/profile/mobile-personal.js'), 'utf8');
   for (const mobile of [false, true]) {
     const folds = [];
     const classes = [];

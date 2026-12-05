@@ -5,7 +5,7 @@ const path = require('node:path');
 
 const read = (file) => fs.readFileSync(path.join(__dirname, '../public', file), 'utf8');
 test('header button and span balances share font family, size, weight and number metrics', () => {
-  const css = read('ui-polish.css');
+  const css = read('shell/ui-polish.css');
   assert.match(css, /\.user-economy-stack \.currency-value\s*\{[^}]*font-weight:\s*700;/);
   assert.match(css, /\.user-economy-stack \.currency-value\s*\{[^}]*font-family:\s*var\(--font-ui/);
   assert.match(
@@ -19,7 +19,7 @@ test('header button and span balances share font family, size, weight and number
   assert.match(css, /\.user-economy-stack \.currency-value\s*\{[^}]*line-height:\s*1;/);
   assert.match(css, /--header-currency-font-size:\s*0\.9rem/);
   assert.match(css, /--header-currency-font-size:\s*0\.84rem/);
-  const source = read('app.js');
+  const source = read('shell/app.js');
   const renderer = source.slice(
     source.indexOf('function renderCurrency('),
     source.indexOf('function formatDateTime('),
@@ -30,7 +30,7 @@ test('header button and span balances share font family, size, weight and number
   assert.match(renderer, /class="currency-value"/);
 });
 test('guide prose, hints and controls follow the chosen typography roles on every page', () => {
-  const css = read('max-guide.css');
+  const css = read('features/max/max-guide.css');
   assert.match(css, /\.guide-page \.guide-main\s*\{[^}]*font-family:\s*var\(--font-body/);
   assert.match(css, /\.max-tour\s*\{[^}]*font-family:\s*var\(--font-body/);
   assert.match(

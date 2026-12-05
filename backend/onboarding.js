@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { GUIDE_VERSION, LEGACY_GUIDE_VERSIONS, RELEASES } = require('../public/max-guide-releases');
+const { GUIDE_VERSION, LEGACY_GUIDE_VERSIONS, RELEASES } = require('../public/features/max/max-guide-releases');
 
 const ALLOWED_GUIDE_VERSIONS = Object.freeze([
   GUIDE_VERSION,

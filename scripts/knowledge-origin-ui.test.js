@@ -3,12 +3,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
-const learningContent = require('../public/learning-content');
-const { createController } = require('../public/knowledge-history');
+const learningContent = require('../public/features/learning/learning-content');
+const { createController } = require('../public/features/knowledge/knowledge-history');
 
 const root = path.resolve(__dirname, '..');
-const source = fs.readFileSync(path.join(root, 'public/knowledge.js'), 'utf8');
-const css = fs.readFileSync(path.join(root, 'public/knowledge-workspace.css'), 'utf8');
+const source = fs.readFileSync(path.join(root, 'public/features/knowledge/knowledge.js'), 'utf8');
+const css = fs.readFileSync(path.join(root, 'public/features/knowledge/knowledge-workspace.css'), 'utf8');
 const originRenderer = source.match(
   / {2}function renderKnowledgeOrigin\(node\) \{[\s\S]+?(?=\n {2}function renderKnowledgeContent\(node\))/,
 );

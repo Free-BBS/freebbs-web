@@ -19,8 +19,8 @@ const {
   splitLegacyKnowledgeDocument,
   toMapNode,
 } = require('./course-maps');
-const { originMarkdown } = require('../public/learning-content');
-const { buildModel, nodeLevel } = require('../public/course-structure');
+const { originMarkdown } = require('../public/features/learning/learning-content');
+const { buildModel, nodeLevel } = require('../public/features/course/course-structure');
 
 test('normalizes knowledge node ids to uppercase ASCII', () => {
   assert.equal(normalizeNodeId(' ss-01-01 '), 'SS-01-01');

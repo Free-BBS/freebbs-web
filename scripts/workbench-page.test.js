@@ -5,10 +5,10 @@ const test = require('node:test');
 const { servedPage } = require('./helpers/served-page');
 
 const root = path.join(__dirname, '..');
-const html = servedPage(path.join(root, 'public', 'workbench.html'));
-const app = fs.readFileSync(path.join(root, 'public', 'app.js'), 'utf8');
-const controller = fs.readFileSync(path.join(root, 'public', 'workbench.js'), 'utf8');
-const css = fs.readFileSync(path.join(root, 'public', 'workbench.css'), 'utf8');
+const html = servedPage(path.join(root, 'public', 'pages/workbench.html'));
+const app = fs.readFileSync(path.join(root, 'public', 'shell/app.js'), 'utf8');
+const controller = fs.readFileSync(path.join(root, 'public', 'features/workbench/workbench.js'), 'utf8');
+const css = fs.readFileSync(path.join(root, 'public', 'features/workbench/workbench.css'), 'utf8');
 
 test('workbench only references installed local Markdown assets', () => {
   assert.match(html, /\/vendor\/marked\/lib\/marked\.umd\.js/);
@@ -85,7 +85,7 @@ test('workbench provides authenticated CRUD controls and conflict confirmation',
   assert.match(html, /id="workbench-important-dialog"/);
   assert.match(html, /id="workbench-add-schedule"/);
   assert.match(html, /id="workbench-schedule-dialog"/);
-  assert.match(html, /src="\/workbench\.js"/);
+  assert.match(html, /src="\/features\/workbench\/workbench\.js"/);
   assert.match(controller, /\/workbench\/important-items/);
   assert.match(controller, /\/workbench\/schedule-items\/conflicts/);
   assert.match(controller, /\/confirm/);

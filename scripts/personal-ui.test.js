@@ -7,12 +7,12 @@ const { TOKEN } = require('./preview-economy');
 const { servedPage } = require('./helpers/served-page');
 
 const read = (file) =>
-  /^public\/[^/]+\.html$/.test(file) && file !== 'public/development.html'
+  /^public\/pages\/[^\/]+\.html$/.test(file) && file !== 'public/pages/development.html'
     ? servedPage(file)
     : fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 
 test('laboratory offers circuits, tools and four working language runtimes', () => {
-  const html = read('public/laboratory.html');
+  const html = read('public/pages/laboratory.html');
   assert.match(read('server.js'), /\['\/laboratory', '\/laboratory.html'\]/);
   assert.match(html, /href="\/circuits"/);
   assert.equal((html.match(/href="\/code-lab\?language=/g) || []).length, 4);
@@ -22,25 +22,25 @@ test('laboratory offers circuits, tools and four working language runtimes', () 
   assert.doesNotMatch(html, /Max 内可用/);
   assert.doesNotMatch(html, /href="\/code-lab"/);
   assert.match(html, /GNU Octave/);
-  assert.match(read('public/mobile-shell.js'), /\['\/laboratory', 'circuit', '实验室'\]/);
-  assert.match(read('public/app.js'), /href: '\/laboratory', icon: 'circuit', label: '实验室'/);
+  assert.match(read('public/shell/mobile-shell.js'), /\['\/laboratory', 'circuit', '实验室'\]/);
+  assert.match(read('public/shell/app.js'), /href: '\/laboratory', icon: 'circuit', label: '实验室'/);
 });
 test('shared shell preserves mobile breakpoints, original elements and privileged navigation', () => {
-  assert.match(read('public/desktop-shell.js'), /marker\.replaceWith\(element\)/);
-  assert.match(read('public/desktop-shell.css'), /@media \(min-width: 901px\)/);
-  assert.match(read('public/personal-polish.css'), /@media \(min-width: 901px\)/);
+  assert.match(read('public/shell/desktop-shell.js'), /marker\.replaceWith\(element\)/);
+  assert.match(read('public/shell/desktop-shell.css'), /@media \(min-width: 901px\)/);
+  assert.match(read('public/shell/personal-polish.css'), /@media \(min-width: 901px\)/);
   assert.match(
-    read('public/app.js'),
+    read('public/shell/app.js'),
     /label: '管理员端',[\s\S]*?className: 'system-settings-link hidden'/,
   );
-  assert.match(read('public/site-search.js'), /classList\.contains\('desktop-shell-active'\)/);
-  assert.doesNotMatch(read('public/app.js'), /Absoulute/);
+  assert.match(read('public/shell/site-search.js'), /classList\.contains\('desktop-shell-active'\)/);
+  assert.doesNotMatch(read('public/shell/app.js'), /Absoulute/);
 });
 test('live shop and guide descriptions match random wool growth, not the former fixed counter', () => {
   const shop = read('public/data/shop-items.json');
   assert.match(shop, /泊松分布（λ=0.2）/);
   assert.doesNotMatch(shop, /每累计5次有效喂养/);
-  assert.doesNotMatch(read('public/max-guide-stations.js'), /每累计5次成功喂养/);
+  assert.doesNotMatch(read('public/features/max/max-guide-stations.js'), /每累计5次成功喂养/);
 });
 test('personal preview serves real pages, same shell, fake dialogs and no real AI calls', async (t) => {
   const { server, store } = createPersonalPreview();

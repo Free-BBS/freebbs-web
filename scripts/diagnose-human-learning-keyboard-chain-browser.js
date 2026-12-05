@@ -363,13 +363,13 @@ async function main() {
     selectedViewports: viewports,
   };
   const watched = [
-    'public/knowledge.js',
-    'public/knowledge.html',
-    'public/course-structure.js',
-    'public/course-structure.css',
-    'public/knowledge-workspace.css',
-    'public/human-learning-annotations.css',
-    'public/learning-reader.js',
+    'public/features/knowledge/knowledge.js',
+    'public/pages/knowledge.html',
+    'public/features/course/course-structure.js',
+    'public/features/course/course-structure.css',
+    'public/features/knowledge/knowledge-workspace.css',
+    'public/features/learning/human-learning-annotations.css',
+    'public/features/learning/learning-reader.js',
   ].map((file) => path.resolve(__dirname, '..', file));
   const hash = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
   const before = watched.map(hash);

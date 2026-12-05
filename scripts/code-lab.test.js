@@ -8,10 +8,10 @@ const { createPersonalPreview } = require('./preview-personal');
 const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 
 test('all language labs have editor, visualization and discussion sharing entry points', () => {
-  const lab = read('public/laboratory.html');
+  const lab = read('public/pages/laboratory.html');
   for (const language of ['cpp', 'python', 'matlab', 'verilog'])
     assert.ok(lab.includes(`/code-lab?language=${language}`));
-  const page = read('public/code-lab.html');
+  const page = read('public/pages/code-lab.html');
   assert.match(page, /id="lab-source"/);
   assert.match(page, /id="lab-share"/);
   assert.match(page, /language-lab\.js/);
@@ -20,7 +20,7 @@ test('all language labs have editor, visualization and discussion sharing entry 
 });
 
 test('environment explanation remains above the editor and independent of runtime status', () => {
-  const page = read('public/code-lab.html');
+  const page = read('public/pages/code-lab.html');
   assert.equal((page.match(/id="lab-runtime-note"/g) || []).length, 1);
   assert.ok(page.indexOf('id="lab-runtime-note"') < page.indexOf('id="lab-source"'));
   assert.match(page, /aria-labelledby="lab-environment-title"/);
@@ -29,7 +29,7 @@ test('environment explanation remains above the editor and independent of runtim
   assert.match(page, /Ghostscript[\s\S]*许可适配仍待核实/);
   assert.match(page, /不代表合规审核已完成/);
   assert.match(page, /软件版本及可用库以实际部署为准/);
-  const client = read('public/language-lab.js');
+  const client = read('public/features/labs/language-lab.js');
   for (const engine of ['GCC', 'CPython', 'GNU Octave', 'Icarus Verilog / vvp'])
     assert.ok(client.includes(`实际引擎：${engine}`));
   assert.match(client, /\$\('lab-octave-license-note'\)\.hidden = language !== 'matlab'/);
@@ -38,14 +38,14 @@ test('environment explanation remains above the editor and independent of runtim
 });
 
 test('entry, discussion labels and guide distinguish Octave from MathWorks MATLAB', () => {
-  const directory = read('public/laboratory.html');
+  const directory = read('public/pages/laboratory.html');
   assert.match(directory, /<h2>Octave · MATLAB 兼容<\/h2>/);
   assert.doesNotMatch(directory, /<h2>MATLAB 运行环境<\/h2>/);
   assert.match(directory, /MIPS32 与 RISC-V64 仅生成汇编/);
   assert.match(directory, /CPython/);
   assert.match(directory, /不包含 FPGA\s+综合与硬件运行/);
-  assert.match(read('public/lab-results.js'), /matlab: 'Octave（MATLAB 兼容）'/);
-  assert.match(read('public/max-guide-stations.js'), /GNU Octave 运行 MATLAB 兼容代码/);
+  assert.match(read('public/features/labs/lab-results.js'), /matlab: 'Octave（MATLAB 兼容）'/);
+  assert.match(read('public/features/max/max-guide-stations.js'), /GNU Octave 运行 MATLAB 兼容代码/);
 });
 
 test('no compiler package, executable client or WASM CSP ships in the paused release', () => {
@@ -135,7 +135,7 @@ test('personal preview shows the language lab and blocks old compiler resources'
 });
 
 test('the existing authenticated Max sandbox route is not redirected to the paused lab', () => {
-  const app = read('public/app.js');
+  const app = read('public/shell/app.js');
   assert.match(app, /callApi\('\/code\/run'/);
   const backend = read('backend/server.js');
   assert.match(backend, /app.post\('\/api\/code\/run'/);

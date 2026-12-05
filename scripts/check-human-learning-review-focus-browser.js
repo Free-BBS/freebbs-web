@@ -34,7 +34,7 @@ const delay = (ms) =>
 function productionHash() {
   return crypto
     .createHash('sha256')
-    .update(fs.readFileSync(path.join(ROOT, 'public/learning-assessment.js')))
+    .update(fs.readFileSync(path.join(ROOT, 'public/features/learning/learning-assessment.js')))
     .digest('hex');
 }
 
@@ -191,7 +191,7 @@ async function runCase({ browser, preview, base, output, report, mode }) {
   const interceptionErrors = [];
   page.on('pageerror', (error) => report.pageErrors.push(error.message));
   page.on('response', async (response) => {
-    if (!new URL(response.url()).pathname.endsWith('/learning-assessment.js')) return;
+    if (!new URL(response.url()).pathname.endsWith('/features/learning/learning-assessment.js')) return;
     try {
       result.loadedSourceHash = crypto
         .createHash('sha256')

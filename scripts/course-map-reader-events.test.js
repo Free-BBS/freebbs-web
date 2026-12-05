@@ -3,11 +3,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
-const navigation = require('../public/course-navigation');
-const progress = require('../public/learning-progress');
+const navigation = require('../public/features/course/course-navigation');
+const progress = require('../public/features/learning/learning-progress');
 
 function personalContextHarness() {
-  const source = fs.readFileSync(path.join(__dirname, '../public/course-map.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/course/course-map.js'), 'utf8');
   const readStart = source.indexOf('  function readLocalJson(');
   const readEnd = source.indexOf('\n  function renderNodeTags', readStart);
   const metaStart = source.indexOf('  function renderReaderMeta()');
@@ -187,7 +187,7 @@ test('live learned metadata follows own tags, unmarking and auth clear without r
 });
 
 function loadRecoveryHarness() {
-  const source = fs.readFileSync(path.join(__dirname, '../public/course-map.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/course/course-map.js'), 'utf8');
   const start = source.indexOf('  let initializing =');
   const end = source.lastIndexOf('\n  initialize();');
   const created = [];
@@ -363,7 +363,7 @@ function overviewFallbackHarness({
   navigationApi = navigation,
   snapshot = {},
 } = {}) {
-  const source = fs.readFileSync(path.join(__dirname, '../public/course-map.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/course/course-map.js'), 'utf8');
   const start = source.indexOf('  function openReaderOverview(');
   const end = source.indexOf('\n  function mapEditorHref()', start);
   const assignments = [];
@@ -452,7 +452,7 @@ test('failed or missing return helpers never strand a chosen point and invalid o
 });
 
 function createHarness(layout = 'structure') {
-  const source = fs.readFileSync(path.join(__dirname, '../public/course-map.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/course/course-map.js'), 'utf8');
   const start = source.indexOf('  function bindReaderViewport() {');
   const end = source.indexOf('\n  let progressScope =', start);
   assert.ok(start >= 0 && end > start);
@@ -570,7 +570,7 @@ test('layout switching preserves matching filters and rejects absent or invalid 
 });
 
 test('production structure re-render restores only a real active chapter and never overrides explicit focus or resume evidence', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../public/course-map.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/course/course-map.js'), 'utf8');
   const start = source.indexOf('  function renderReaderMap() {');
   const end = source.indexOf('    const viewModel = readerViewModel();', start);
   assert.ok(start >= 0 && end > start);

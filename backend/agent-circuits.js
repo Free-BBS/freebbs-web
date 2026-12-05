@@ -1,5 +1,5 @@
 const { readCircuit } = require('./circuits');
-const { buildNets, catalog, validateDocument } = require('../public/circuit-engine');
+const { buildNets, catalog, validateDocument } = require('../public/features/circuit/circuit-engine');
 
 const MAX_CIRCUITS = 6;
 const MAX_CONTEXT_CHARACTERS = 60000;

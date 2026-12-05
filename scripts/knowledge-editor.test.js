@@ -5,8 +5,8 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const publicDir = path.join(__dirname, '..', 'public');
-const controller = fs.readFileSync(path.join(publicDir, 'knowledge-editor.js'), 'utf8');
-const html = fs.readFileSync(path.join(publicDir, 'knowledge.html'), 'utf8');
+const controller = fs.readFileSync(path.join(publicDir, 'features/knowledge/knowledge-editor.js'), 'utf8');
+const html = fs.readFileSync(path.join(publicDir, 'pages/knowledge.html'), 'utf8');
 const route = '/courses/signals/map/nodes/A1';
 const originalSections = {
   knowledgeMarkdown: '# Original knowledge',
@@ -121,7 +121,7 @@ async function createHarness() {
   });
   const context = vm.createContext({ document, window, URLSearchParams, CustomEvent });
   page.addEventListener('knowledge:document-saved', (event) => savedEvents.push(event.detail.node));
-  vm.runInContext(controller, context, { filename: 'knowledge-editor.js' });
+  vm.runInContext(controller, context, { filename: 'features/knowledge/knowledge-editor.js' });
   await page.dispatchEvent({ type: 'knowledge:loaded', detail: { course: { canEditMap: true } } });
 
   async function click(button) {

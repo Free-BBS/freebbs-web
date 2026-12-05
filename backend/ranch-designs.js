@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
-const designs = require('../public/ranch-design-data');
+const designs = require('../public/features/ranch/ranch-design-data');
 
 const adopted = `(EXISTS (SELECT 1 FROM user_profile_extras p WHERE p.user_id = u.id AND p.adopted = 1)
  OR EXISTS (SELECT 1 FROM user_assets a WHERE a.user_id = u.id AND a.asset_key = 'max_pet' AND a.quantity > 0))`;

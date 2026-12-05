@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-const app = fs.readFileSync('public/app.js', 'utf8');
+const app = fs.readFileSync('public/shell/app.js', 'utf8');
 const source = app.slice(
   app.indexOf('async function restoreSession()'),
   app.indexOf('\nasync function loadFortuneConfig()'),

@@ -7,7 +7,7 @@ const { createEconomyPreview } = require('./preview-economy');
 (async () => {
   const { server, store } = createEconomyPreview({
     showcase: true,
-    extraPages: { '/aichat': 'aichat.html' },
+    extraPages: { '/aichat': 'pages/aichat.html' },
   });
   store.account().assets.ordinary_fishbone = 10;
   await new Promise((resolve) => {

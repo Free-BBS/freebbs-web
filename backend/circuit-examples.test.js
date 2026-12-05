@@ -3,8 +3,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
-const engine = require('../public/circuit-engine');
-const { getDefaultExamples } = require('../public/circuit-default-examples');
+const engine = require('../public/features/circuit/circuit-engine');
+const { getDefaultExamples } = require('../public/features/circuit/circuit-default-examples');
 const { validateExampleInput, validateDeleteInput } = require('./circuit-examples');
 
 function input() {
@@ -42,7 +42,7 @@ test('the three initial examples retain their circuit parameters and can be simu
 test('default examples also expose a browser factory without requiring CommonJS', () => {
   const context = vm.createContext({ FreeBbsCircuitEngine: engine });
   const source = fs.readFileSync(
-    path.join(__dirname, '../public/circuit-default-examples.js'),
+    path.join(__dirname, '../public/features/circuit/circuit-default-examples.js'),
     'utf8',
   );
   vm.runInContext(source, context);

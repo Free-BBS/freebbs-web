@@ -3,9 +3,9 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const engine = require('../public/circuit-engine');
-const renderer = require('../public/circuit-renderer');
-const wiring = require('../public/circuit-wiring');
+const engine = require('../public/features/circuit/circuit-engine');
+const renderer = require('../public/features/circuit/circuit-renderer');
+const wiring = require('../public/features/circuit/circuit-wiring');
 
 const endpoint = (componentId, pin = 0) => ({ componentId, pin });
 const copy = (value) => JSON.parse(JSON.stringify(value));
@@ -48,7 +48,7 @@ function fixture() {
 }
 
 function harness(document = fixture()) {
-  const source = fs.readFileSync(path.join(__dirname, '../public/circuit.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/circuit/circuit.js'), 'utf8');
   const start = source.indexOf('  function connectPin(endpoint) {');
   const stop = source.indexOf('  function renderPalette() {', start);
   assert.ok(start > 0 && stop > start, 'the test executes the editor draft controller');

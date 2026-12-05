@@ -29,23 +29,23 @@ fs.mkdirSync(output, { recursive: true });
 const run = `${new Date().toISOString().replace(/[:.]/g, '-')}-${width}`;
 const reportPath = path.join(output, `${run}-report.json`);
 const sourceFiles = [
-  'public/knowledge.js',
-  'public/knowledge-workspace.js',
-  'public/learning-analytics.js',
-  'public/learning-reader.js',
-  'public/learning-guide.js',
-  'public/knowledge-workspace.css',
-  'public/knowledge.html',
+  'public/features/knowledge/knowledge.js',
+  'public/features/knowledge/knowledge-workspace.js',
+  'public/features/learning/learning-analytics.js',
+  'public/features/learning/learning-reader.js',
+  'public/features/learning/learning-guide.js',
+  'public/features/knowledge/knowledge-workspace.css',
+  'public/pages/knowledge.html',
   ...(args.get('--probe') === 'history'
     ? [
-        'public/course.html',
-        'public/course-map.js',
-        'public/course-navigation.js',
-        'public/course-structure.js',
-        'public/course-learning-route.js',
-        'public/course-learning-route.css',
-        'public/course-catalog.js',
-        'public/course-catalog.css',
+        'public/pages/course.html',
+        'public/features/course/course-map.js',
+        'public/features/course/course-navigation.js',
+        'public/features/course/course-structure.js',
+        'public/features/course/course-learning-route.js',
+        'public/features/course/course-learning-route.css',
+        'public/features/course/course-catalog.js',
+        'public/features/course/course-catalog.css',
       ]
     : []),
 ];

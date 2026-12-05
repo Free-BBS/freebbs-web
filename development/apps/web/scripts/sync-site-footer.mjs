@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
 
-const source = fileURLToPath(new URL('../../../../public/site-footer.css', import.meta.url));
+const source = fileURLToPath(new URL('../../../../public/shell/site-footer.css', import.meta.url));
 const destination = fileURLToPath(new URL('../src/styles/shared-site-footer.css', import.meta.url));
 
 function syncSiteFooter() {

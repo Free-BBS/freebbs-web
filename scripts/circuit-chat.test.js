@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const chat = require('../public/circuit-chat');
-const agent = require('../public/circuit-agent');
+const chat = require('../public/features/circuit/circuit-chat');
+const agent = require('../public/features/circuit/circuit-agent');
 
 const encoder = new TextEncoder();
 const final = { answer: '仿真已完成。', actions: [], done: true };

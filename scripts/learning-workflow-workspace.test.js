@@ -3,15 +3,15 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const workflow = require('../public/learning-workflow');
-const strategies = require('../public/learning-strategies');
-const nextSteps = require('../public/learning-next-steps');
-const policy = require('../public/learning-policy');
-const content = require('../public/learning-content');
-const panel = require('../public/learning-workflow-panel');
-const { labels } = require('../public/knowledge-workspace');
+const workflow = require('../public/features/learning/learning-workflow');
+const strategies = require('../public/features/learning/learning-strategies');
+const nextSteps = require('../public/features/learning/learning-next-steps');
+const policy = require('../public/features/learning/learning-policy');
+const content = require('../public/features/learning/learning-content');
+const panel = require('../public/features/learning/learning-workflow-panel');
+const { labels } = require('../public/features/knowledge/knowledge-workspace');
 
-const source = fs.readFileSync(path.join(__dirname, '../public/knowledge-workspace.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../public/features/knowledge/knowledge-workspace.js'), 'utf8');
 function segment(start, end) {
   const first = source.indexOf(start);
   const last = source.indexOf(end, first + start.length);

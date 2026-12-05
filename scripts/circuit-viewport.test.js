@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { zoomAt } = require('../public/circuit-viewport');
+const { zoomAt } = require('../public/features/circuit/circuit-viewport');
 
 test('zoom preserves the point under the cursor and round trips without moving the diagram', () => {
   const view = [80, 40, 1000, 640];

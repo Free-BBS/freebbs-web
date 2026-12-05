@@ -7,7 +7,7 @@ const { createEconomyMemoryStore } = require('./fixtures/economy-memory-store');
 const { createProfileExtras, beijingDay } = require('../backend/profile-extras');
 const { FISHBONE_MASTER, CIRCUIT_MASTER } = require('../backend/economy-achievements');
 const { effectiveFortune, checkinReward } = require('../backend/economy-policy');
-const ranchDesignData = require('../public/ranch-design-data');
+const ranchDesignData = require('../public/features/ranch/ranch-design-data');
 const { expandShellMarkers } = require('../page-shell');
 
 const root = path.resolve(__dirname, '..', 'public');
@@ -28,15 +28,15 @@ const mime = {
   '.otf': 'font/otf',
 };
 const pages = {
-  '/': 'electromagnetic.html',
-  '/electromagnetic': 'electromagnetic.html',
-  '/inventory': 'inventory.html',
-  '/discussion': 'discussion.html',
-  '/profile': 'profile.html',
-  '/ranch': 'ranch.html',
-  '/ranch-dye': 'ranch-dye.html',
-  '/ranch-gallery': 'ranch-gallery.html',
-  '/settings': 'settings.html',
+  '/': 'pages/electromagnetic.html',
+  '/electromagnetic': 'pages/electromagnetic.html',
+  '/inventory': 'pages/inventory.html',
+  '/discussion': 'pages/discussion.html',
+  '/profile': 'pages/profile.html',
+  '/ranch': 'pages/ranch.html',
+  '/ranch-dye': 'pages/ranch-dye.html',
+  '/ranch-gallery': 'pages/ranch-gallery.html',
+  '/settings': 'pages/settings.html',
 };
 function createEconomyPreview({
   now = Date.now,
@@ -53,7 +53,7 @@ function createEconomyPreview({
   profileOptions = {},
 } = {}) {
   const previewPages = { ...pages, ...extraPages };
-  const isWorkbenchPreview = previewPages['/workbench'] === 'workbench.html';
+  const isWorkbenchPreview = previewPages['/workbench'] === 'pages/workbench.html';
   let previewTitle = '商城实验 · 模拟余额 · 未发布';
   if (isWorkbenchPreview) previewTitle = '工作台交互预览 · 模拟日程与通知 · 未发布';
   if (previewNotice) previewTitle = 'Max 新手导览实验 · 本地模拟 · 未发布';
@@ -548,8 +548,8 @@ function createEconomyPreview({
           );
         if (transformHtml) content = transformHtml(content, route);
       }
-      if (route === '/notifications.js' || route === '/username-guard.js') {
-        const variable = route === '/notifications.js' ? 'apiBase' : 'api';
+      if (route === '/shell/notifications.js' || route === '/shell/username-guard.js') {
+        const variable = route === '/shell/notifications.js' ? 'apiBase' : 'api';
         content = content
           .toString()
           .replace(

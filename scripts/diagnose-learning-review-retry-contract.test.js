@@ -12,8 +12,8 @@ const {
   createMemoryAssessmentStore,
   createMysqlAssessmentStore,
 } = require('../backend/learning-assessment');
-const { viewLabels, createAssessmentController } = require('../public/learning-assessment');
-const answerDrafts = require('../public/learning-answer-drafts');
+const { viewLabels, createAssessmentController } = require('../public/features/learning/learning-assessment');
+const answerDrafts = require('../public/features/learning/learning-answer-drafts');
 
 function content({ version = 'original', prompt = '原作答题干', maxScore = 5 } = {}) {
   return `# 课程正文\n\n\x60\x60\x60freebbs-quiz\n${JSON.stringify({

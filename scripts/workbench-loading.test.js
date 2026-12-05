@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const source = fs.readFileSync('public/workbench.js', 'utf8');
+const source = fs.readFileSync('public/features/workbench/workbench.js', 'utf8');
 const loader = source.slice(
   source.indexOf('  async function loadWorkbenchData()'),
   source.indexOf('  function openDialog('),

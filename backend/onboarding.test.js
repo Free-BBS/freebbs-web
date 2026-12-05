@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const manifest = require('../public/max-guide-releases');
+const manifest = require('../public/features/max/max-guide-releases');
 const {
   GUIDE_VERSION,
   LEGACY_GUIDE_VERSIONS,
@@ -327,7 +327,7 @@ test('SQL read has account and version filters and does not start a write transa
 test('browser and CommonJS consume one immutable release manifest with unique database-safe IDs', () => {
   const context = { window: {} };
   vm.runInNewContext(
-    fs.readFileSync(path.join(__dirname, '../public/max-guide-releases.js'), 'utf8'),
+    fs.readFileSync(path.join(__dirname, '../public/features/max/max-guide-releases.js'), 'utf8'),
     context,
   );
   assert.equal(JSON.stringify(context.window.FreeBbsGuideReleases), JSON.stringify(manifest));

@@ -7,8 +7,8 @@ const {
   VERSION,
   emptyProgress,
   stepsFor,
-} = require('../public/max-guide');
-const { LATEST_RELEASE, LEGACY_GUIDE_VERSIONS } = require('../public/max-guide-releases');
+} = require('../public/features/max/max-guide');
+const { LATEST_RELEASE, LEGACY_GUIDE_VERSIONS } = require('../public/features/max/max-guide-releases');
 const { mergeProgress } = require('../backend/onboarding');
 
 const ARCHIVED_VERSION = 'max-v3';

@@ -16,14 +16,14 @@ const {
   LEGACY_GUIDE_VERSIONS,
   LATEST_RELEASE,
   RELEASES,
-} = require('../public/max-guide-releases');
+} = require('../public/features/max/max-guide-releases');
 const {
   STEPS,
   STATIONS,
   ARCHIVED_STEPS,
   ARCHIVED_STATIONS,
   RELEASE_STEP_IDS,
-} = require('../public/max-guide-stations');
+} = require('../public/features/max/max-guide-stations');
 
 test('preview privacy reads current public policy and a verified synthetic status without consent writes', async (t) => {
   const { server, store } = createOnboardingPreview();
@@ -33,7 +33,7 @@ test('preview privacy reads current public policy and a verified synthetic statu
     server.close();
   });
   const origin = `http://127.0.0.1:${server.address().port}`;
-  const policy = require('../public/privacy-policy.json');
+  const policy = require('../public/features/privacy/privacy-policy.json');
   const before = structuredClone(store.account());
   const authorization = { Authorization: `Bearer ${TOKEN}` };
   const publicResponse = await fetch(`${origin}/api/privacy-policy`);
@@ -145,7 +145,7 @@ test('the unchanged privacy controller restores synthetic previews without hidin
       localStorage: { getItem: () => TOKEN },
     };
     vm.runInNewContext(
-      fs.readFileSync(path.join(__dirname, '../public/privacy-consent.js'), 'utf8'),
+      fs.readFileSync(path.join(__dirname, '../public/shell/privacy-consent.js'), 'utf8'),
       {
         document,
         window,
@@ -459,9 +459,9 @@ test('onboarding preview uses real local pages, account progress and transaction
           html.includes(`${body}</body>`),
           `${route}: shell scripts must follow page scripts`,
         );
-        assert.equal(html.split('href="/desktop-elegant.css"').length - 1, 1, route);
+        assert.equal(html.split('href="/shell/desktop-elegant.css"').length - 1, 1, route);
         assert.equal(html.split('data-shared-footer').length - 1, 1, route);
-        assert.match(html, /<body[^>]*>\s*<script src="\/typography.js"><\/script>/, route);
+        assert.match(html, /<body[^>]*>\s*<script src="\/shell\/typography.js"><\/script>/, route);
       }
       for (const asset of [
         ...styles.map((name) => `/${name}.css`),
@@ -481,7 +481,7 @@ test('onboarding preview uses real local pages, account progress and transaction
     }
     assert.ok(html.includes('class="aichat-auth-required"'));
     assert.ok(html.includes('id="aichat-dialog-toggle"'));
-    assert.ok(html.includes('src="/max-composer.js"'), 'The dynamic options menu must be loaded');
+    assert.ok(html.includes('src="/features/max/max-composer.js"'), 'The dynamic options menu must be loaded');
   });
 
   await t.test(
@@ -499,7 +499,7 @@ test('onboarding preview uses real local pages, account progress and transaction
 
       // Follow the URL used by the real discussion create button, whose editor
       // now lives on a separate page rather than inside the discussion list.
-      const client = fs.readFileSync(path.join(__dirname, '../public/app.js'), 'utf8');
+      const client = fs.readFileSync(path.join(__dirname, '../public/shell/app.js'), 'utf8');
       const createButton = client.slice(
         client.indexOf('async function handleDiscussionCreateToggle()'),
         client.indexOf('async function handleDiscussionComposeSubmit('),
@@ -515,10 +515,10 @@ test('onboarding preview uses real local pages, account progress and transaction
       assert.equal(response.status, 200);
       const html = await response.text();
       assert.match(html, /id="discussion-compose-form"/);
-      assert.match(html, /src="\/publish\.js"/);
+      assert.match(html, /src="\/features\/discussion\/publish\.js"/);
       assert.match(html, /window\.FREEBBS_API_BASE='\/api'/);
-      assert.equal((await fetch(`${origin}/publish.js`)).status, 200);
-      assert.equal((await fetch(`${origin}/publish.css`)).status, 200);
+      assert.equal((await fetch(`${origin}/features/discussion/publish.js`)).status, 200);
+      assert.equal((await fetch(`${origin}/features/discussion/publish.css`)).status, 200);
 
       const rejected = await fetch(`${origin}/api/discussion/posts`, {
         method: 'POST',
@@ -611,9 +611,9 @@ test('onboarding preview uses real local pages, account progress and transaction
   await t.test(
     'world courses lead to real local maps, readable sections and their course discussion boards',
     async () => {
-      const world = fs.readFileSync(path.join(__dirname, '../public/world.js'), 'utf8');
+      const world = fs.readFileSync(path.join(__dirname, '../public/features/world/world.js'), 'utf8');
       const knowledgeRenderer = fs.readFileSync(
-        path.join(__dirname, '../public/knowledge.js'),
+        path.join(__dirname, '../public/features/knowledge/knowledge.js'),
         'utf8',
       );
       for (const slug of ['math', 'signals', 'circuits']) {
@@ -732,7 +732,7 @@ test('onboarding preview uses real local pages, account progress and transaction
 });
 
 test('station catalogue is browser/CommonJS compatible, version-independent, and has only audited read actions', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../public/max-guide-stations.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/max/max-guide-stations.js'), 'utf8');
   const sandbox = { window: {} };
   vm.runInNewContext(source, sandbox);
   assert.deepEqual(
@@ -884,7 +884,7 @@ test('station catalogue is browser/CommonJS compatible, version-independent, and
 });
 
 test('the actual inventory client sale URL reaches both production router and local preview', async (t) => {
-  const client = fs.readFileSync(path.join(__dirname, '../public/inventory-sales.js'), 'utf8');
+  const client = fs.readFileSync(path.join(__dirname, '../public/features/economy/inventory-sales.js'), 'utf8');
   const clientCall = client.match(/app\.callApi\(['"]([^'"]+)['"]/);
   assert.ok(clientCall, 'inventory sale must call the application API');
   const clientRoute = `/api${clientCall[1]}`;

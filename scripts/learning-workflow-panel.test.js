@@ -3,8 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const panel = require('../public/learning-workflow-panel');
-const workflow = require('../public/learning-workflow');
+const panel = require('../public/features/learning/learning-workflow-panel');
+const workflow = require('../public/features/learning/learning-workflow');
 
 const { createSession, reduceSession } = workflow;
 const levels = ['new', 'familiar', 'basic', 'advanced'];
@@ -298,7 +298,7 @@ test('every control is a non-submitting native button; missing handlers fail clo
 
 test('browser integration exposes only render and uses no storage, network, grading or automatic chat', () => {
   const file = fs.readFileSync(
-    path.join(__dirname, '../public/learning-workflow-panel.js'),
+    path.join(__dirname, '../public/features/learning/learning-workflow-panel.js'),
     'utf8',
   );
   const fixture = harness();
@@ -323,7 +323,7 @@ test('browser integration exposes only render and uses no storage, network, grad
 
 test('panel styling shares theme tokens, keeps 44px targets, visible keyboard focus and stable active positions', () => {
   const css = fs.readFileSync(
-    path.join(__dirname, '../public/learning-workflow-panel.css'),
+    path.join(__dirname, '../public/features/learning/learning-workflow-panel.css'),
     'utf8',
   );
   assert.match(css, /min-block-size: 44px/);

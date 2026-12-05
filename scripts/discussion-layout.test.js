@@ -5,15 +5,15 @@ const test = require('node:test');
 const { servedPage } = require('./helpers/served-page');
 
 const root = path.join(__dirname, '..');
-const html = servedPage(path.join(root, 'public/discussion.html'));
-const css = fs.readFileSync(path.join(root, 'public/discussion.css'), 'utf8');
-const desktopCss = fs.readFileSync(path.join(root, 'public/desktop-elegant.css'), 'utf8');
-const postReaderCss = fs.readFileSync(path.join(root, 'public/post-reader.css'), 'utf8');
-const appSource = fs.readFileSync(path.join(root, 'public/app.js'), 'utf8');
+const html = servedPage(path.join(root, 'public/pages/discussion.html'));
+const css = fs.readFileSync(path.join(root, 'public/features/discussion/discussion.css'), 'utf8');
+const desktopCss = fs.readFileSync(path.join(root, 'public/shell/desktop-elegant.css'), 'utf8');
+const postReaderCss = fs.readFileSync(path.join(root, 'public/features/discussion/post-reader.css'), 'utf8');
+const appSource = fs.readFileSync(path.join(root, 'public/shell/app.js'), 'utf8');
 
 test('mobile header backdrop is outside the scrolling content and discussion boards stay fixed below it', () => {
-  const shell = fs.readFileSync(path.join(root, 'public/mobile-shell.js'), 'utf8');
-  const styles = fs.readFileSync(path.join(root, 'public/mobile-shell.css'), 'utf8');
+  const shell = fs.readFileSync(path.join(root, 'public/shell/mobile-shell.js'), 'utf8');
+  const styles = fs.readFileSync(path.join(root, 'public/shell/mobile-shell.css'), 'utf8');
   assert.match(shell, /document.body.append\(backdrop\)/);
   assert.match(
     styles,
@@ -28,9 +28,9 @@ test('mobile header backdrop is outside the scrolling content and discussion boa
 });
 
 test('mobile readers preserve functional chrome, not just an empty safe-area backdrop', () => {
-  const shell = fs.readFileSync(path.join(root, 'public/mobile-shell.js'), 'utf8');
-  const styles = fs.readFileSync(path.join(root, 'public/mobile-shell.css'), 'utf8');
-  const publish = servedPage(path.join(root, 'public/publish.html'));
+  const shell = fs.readFileSync(path.join(root, 'public/shell/mobile-shell.js'), 'utf8');
+  const styles = fs.readFileSync(path.join(root, 'public/shell/mobile-shell.css'), 'utf8');
+  const publish = servedPage(path.join(root, 'public/pages/publish.html'));
   assert.match(shell, /document.querySelector\('\.topbar \.user-panel'\)/);
   assert.match(shell, /!document.documentElement.classList.contains\('development-embedded'\)/);
   assert.match(shell, /classList.add\('has-mobile-header'\)/);

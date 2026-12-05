@@ -1,4 +1,4 @@
-@import '../../../../../public/actions.css';
+@import '../../../../../public/shell/actions.css';
 
 .workbench-grid {
   display: grid;

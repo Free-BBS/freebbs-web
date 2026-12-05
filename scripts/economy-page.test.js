@@ -8,7 +8,7 @@ const { fragmentOffer } = require('../backend/economy-shop');
 const { servedPage } = require('./helpers/served-page');
 
 const publicDir = path.join(__dirname, '..', 'public');
-const source = fs.readFileSync(path.join(publicDir, 'app.js'), 'utf8');
+const source = fs.readFileSync(path.join(publicDir, 'shell/app.js'), 'utf8');
 const item = {
   key: 'differential_converter',
   assetKey: 'differential_converter',
@@ -23,7 +23,7 @@ test('inspection rules and purchase actions span both columns below the image an
     source,
     /<strong id="shop-inspect-price"><\/strong>\s*<\/div>\s*<div class="shop-inspect-actions"/,
   );
-  const css = fs.readFileSync(path.join(publicDir, 'economy.css'), 'utf8');
+  const css = fs.readFileSync(path.join(publicDir, 'features/economy/economy.css'), 'utf8');
   assert.match(
     css,
     /\.shop-inspect-actions\s*\{[^}]*grid-column: 1 \/ -1;[^}]*grid-template-columns: 1fr;/s,
@@ -357,22 +357,22 @@ test('gift UI ignores a late response from a previous login', async () => {
 });
 
 test('scoped CSS removes ratio stretch, bounds dialogs and follows theme variables', () => {
-  const css = fs.readFileSync(path.join(publicDir, 'economy.css'), 'utf8');
+  const css = fs.readFileSync(path.join(publicDir, 'features/economy/economy.css'), 'utf8');
   assert.match(css, /repeat\(auto-fill/);
   assert.match(css, /aspect-ratio: auto/);
   assert.match(css, /max-height: calc\(100dvh - 32px\)/);
   assert.match(css, /overflow-y: auto/);
   assert.match(css, /white-space: pre-line/);
   assert.match(css, /var\(--ui-accent\)/);
-  for (const file of ['electromagnetic.html', 'inventory.html']) {
+  for (const file of ['pages/electromagnetic.html', 'pages/inventory.html']) {
     const html = servedPage(file);
-    assert.ok(html.indexOf('/economy.css') > html.indexOf('/ui-polish.css'));
-    assert.ok(html.indexOf('/economy.css') > html.indexOf('/layout-fixes.css'));
+    assert.ok(html.indexOf('/features/economy/economy.css') > html.indexOf('/shell/ui-polish.css'));
+    assert.ok(html.indexOf('/features/economy/economy.css') > html.indexOf('/shell/layout-fixes.css'));
     for (const sharedAsset of [
-      'username-guard.css',
-      'notifications.css',
-      'username-guard.js',
-      'notifications.js',
+      'shell/username-guard.css',
+      'shell/notifications.css',
+      'shell/username-guard.js',
+      'shell/notifications.js',
     ]) {
       assert.ok(html.includes(`/${sharedAsset}`), `${file} keeps ${sharedAsset}`);
     }

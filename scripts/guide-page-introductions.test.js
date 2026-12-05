@@ -1,8 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { STEPS, STATIONS, LEGACY_V4_STEPS } = require('../public/max-guide-stations');
-const { VERSION, stepsFor, tourUrl } = require('../public/max-guide');
-const { GUIDE_VERSION, LEGACY_GUIDE_VERSIONS, RELEASES } = require('../public/max-guide-releases');
+const { STEPS, STATIONS, LEGACY_V4_STEPS } = require('../public/features/max/max-guide-stations');
+const { VERSION, stepsFor, tourUrl } = require('../public/features/max/max-guide');
+const { GUIDE_VERSION, LEGACY_GUIDE_VERSIONS, RELEASES } = require('../public/features/max/max-guide-releases');
 const {
   resolveGuideVersion,
   emptyProgress,

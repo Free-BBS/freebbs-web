@@ -3,7 +3,7 @@ const test = require('node:test');
 const express = require('express');
 const { createFrontendToolsRouter } = require('./frontend-tools');
 const { createFrontendToolGenerator } = require('./frontend-tool-generation');
-const { request: requestGeneration } = require('../public/max-reasoning');
+const { request: requestGeneration } = require('../public/features/max/max-reasoning');
 
 const html = '<!doctype html><html><head><title>计数器</title></head><body>0</body></html>';
 const tick = (ms) =>

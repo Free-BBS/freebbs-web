@@ -3,9 +3,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
-const requests = require('../public/request-runtime');
+const requests = require('../public/shell/request-runtime');
 
-const source = fs.readFileSync(path.join(__dirname, '../public/app.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../public/shell/app.js'), 'utf8');
 const start = source.indexOf('async function callApi(');
 const end = source.indexOf('\n}', start) + 2;
 function api(response, globals = {}) {

@@ -4,9 +4,9 @@ const path = require('node:path');
 const test = require('node:test');
 
 const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
-const tokens = read('public/theme-tokens.css');
-const actions = read('public/actions.css');
-const polish = read('public/ui-polish.css');
+const tokens = read('public/shell/theme-tokens.css');
+const actions = read('public/shell/actions.css');
+const polish = read('public/shell/ui-polish.css');
 
 function contrast(foreground, background) {
   const luminance = (hex) => {
@@ -24,10 +24,10 @@ function contrast(foreground, background) {
 }
 
 test('one canonical polish entry imports shared themes, actions, and loading states', () => {
-  assert.match(polish, /@import url\('\/theme-tokens\.css'\);/);
-  assert.match(polish, /@import url\('\/actions\.css'\);/);
-  assert.match(polish, /@import url\('\/ui-state\.css'\);/);
-  assert.ok(polish.indexOf("@import url('/theme-tokens.css')") < polish.indexOf(':root {'));
+  assert.match(polish, /@import url\('\/shell\/theme-tokens\.css'\);/);
+  assert.match(polish, /@import url\('\/shell\/actions\.css'\);/);
+  assert.match(polish, /@import url\('\/shell\/ui-state\.css'\);/);
+  assert.ok(polish.indexOf("@import url('/shell/theme-tokens.css')") < polish.indexOf(':root {'));
   assert.doesNotMatch(polish, /--ui-(?:page|surface|text|action|focus|danger)\s*:/);
 });
 
@@ -81,12 +81,12 @@ test('legacy text rules exclude explicit action roles without raising selector s
 });
 
 test('shared desktop presses no longer move targets and comment positioning remains intact', () => {
-  const desktop = read('public/desktop-elegant.css');
+  const desktop = read('public/shell/desktop-elegant.css');
   assert.doesNotMatch(desktop, /:where\(a, button, summary\):active\s*\{/);
-  const styles = read('public/styles.css');
+  const styles = read('public/shell/styles.css');
   assert.doesNotMatch(styles, /\.system-settings-(?:submit|clear|menu-item):active/);
   assert.match(
-    read('public/post-reader.css'),
+    read('public/features/discussion/post-reader.css'),
     /\.discussion-comment-thread-toggle:active\s*\{\s*transform:\s*translate\(-50%, -50%\);/,
   );
 });
@@ -94,7 +94,7 @@ test('shared desktop presses no longer move targets and comment positioning rema
 test('development reuses the exact shared action implementation with semantic mappings', () => {
   assert.match(
     read('development/apps/web/src/styles/components.css'),
-    /@import '\.\.\/\.\.\/\.\.\/\.\.\/\.\.\/public\/actions\.css';/,
+    /@import '\.\.\/\.\.\/\.\.\/\.\.\/\.\.\/public\/shell\/actions\.css';/,
   );
   const developmentTokens = read('development/apps/web/src/styles/tokens.css');
   for (const name of ['secondary', 'quiet-hover', 'danger', 'focus', 'disabled-opacity']) {
@@ -103,7 +103,7 @@ test('development reuses the exact shared action implementation with semantic ma
 });
 
 test('workbench destructive hover/active fills always use their paired semantic foreground', () => {
-  const workbench = read('public/workbench.css');
+  const workbench = read('public/features/workbench/workbench.css');
   assert.match(
     workbench,
     /\.workbench-item-action\.is-danger:is\(:hover, :active\):where\([\s\S]*?\)\s*\{[^}]*color:\s*var\(--action-danger-text\);[^}]*background:\s*var\(--action-danger\);/,

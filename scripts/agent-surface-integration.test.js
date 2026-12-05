@@ -3,10 +3,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
-const learningPolicy = require('../public/learning-policy');
+const learningPolicy = require('../public/features/learning/learning-policy');
 
 const root = path.join(__dirname, '..');
-const knowledgeSource = fs.readFileSync(path.join(root, 'public', 'knowledge.js'), 'utf8');
+const knowledgeSource = fs.readFileSync(path.join(root, 'public', 'features/knowledge/knowledge.js'), 'utf8');
 
 function knowledgeSlice(start, end) {
   const first = knowledgeSource.indexOf(start);
@@ -89,7 +89,7 @@ function knowledgeChatHarness(stream, { goal = 'practice' } = {}) {
 }
 
 test('Info 内置消息页面并代理异步任务', () => {
-  const appSource = fs.readFileSync(path.join(root, 'public', 'app.js'), 'utf8');
+  const appSource = fs.readFileSync(path.join(root, 'public', 'shell/app.js'), 'utf8');
   const backendSource = fs.readFileSync(path.join(root, 'backend', 'server.js'), 'utf8');
 
   assert.match(appSource, /function renderMaxSubagentResult/);
@@ -102,7 +102,7 @@ test('Info 内置消息页面并代理异步任务', () => {
 });
 
 test('课程知识页调用真正的 RAG Agent', () => {
-  const appSource = fs.readFileSync(path.join(root, 'public', 'app.js'), 'utf8');
+  const appSource = fs.readFileSync(path.join(root, 'public', 'shell/app.js'), 'utf8');
   const backendSource = fs.readFileSync(path.join(root, 'backend', 'server.js'), 'utf8');
   assert.match(appSource, /function streamKnowledgeRagResponse/);
   assert.match(appSource, /'\/ai\/knowledge\/chat'/);
@@ -215,7 +215,7 @@ for (const scenario of [
 
 test('工作台在已授权且数据过期时自动同步通知', () => {
   const connectorSource = fs.readFileSync(
-    path.join(root, 'public', 'workbench-connectors.js'),
+    path.join(root, 'public', 'features/workbench/workbench-connectors.js'),
     'utf8',
   );
   const brokerSource = fs.readFileSync(

@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN" data-shell="app">
+  <head>
+    <!-- shell:head -->
+    <script src="/features/development/development-commerce-embed.js"></script>
+    <title>FREE-BBS - 羊群广场</title>
+    <link rel="stylesheet" href="/features/profile/profile-extras.css" />
+    <link rel="stylesheet" href="/features/economy/economy.css" />
+    <link rel="stylesheet" href="/features/ranch/ranch-creative.css" />
+    <link rel="stylesheet" href="/features/development/development-commerce-embed.css" />
+    <!-- shell:head-end -->
+  </head>
+  <body class="ranch-creative-page ranch-gallery-page">
+    <div class="page-shell page-shell-settings">
+      <!-- shell:header -->
+
+      <main class="main-content ranch-creative-main ranch-community-main">
+        <section class="community-pasture-page" aria-labelledby="community-title">
+          <div class="community-pasture" id="community-pasture">
+            <div class="community-sky-glow" aria-hidden="true"></div>
+            <div class="community-clouds" aria-hidden="true"><i></i><i></i><i></i></div>
+            <header class="community-heading">
+              <div>
+                <a href="/ranch" data-own-ranch><img class="ui-icon" src="/assets/icons/arrow-left.svg" alt="" aria-hidden="true" /> 我的牧场</a>
+                <h1 id="community-title">大家的牧场</h1>
+                <span id="gallery-status" role="status" aria-live="polite">羊群正在赶来…</span>
+                <span id="community-wind-status" class="community-wind-status" hidden></span>
+              </div>
+              <div class="community-heading-tools">
+                <button
+                  id="community-clover"
+                  type="button"
+                  hidden
+                  title="使用一片三叶草：3 秒内吹飞空中羊，5 秒后飘回"
+                >
+                  <img src="/assets/icons/ranch-clover.svg" alt="" aria-hidden="true" />
+                  <span>三叶草</span>
+                </button>
+                <label class="community-scene-picker">
+                  <span>散步场景</span>
+                  <select id="community-scene" aria-label="选择公共牧场场景">
+                    <option value="meadow">草甸</option>
+                    <option value="lake">湖畔</option>
+                    <option value="courtyard">庭院</option>
+                    <option value="wall">长城</option>
+                  </select>
+                </label>
+              </div>
+            </header>
+            <div class="community-clover-wind" aria-hidden="true">
+              <img src="/assets/icons/ranch-clover.svg" alt="" />
+              <img src="/assets/icons/ranch-clover.svg" alt="" />
+              <img src="/assets/icons/ranch-clover.svg" alt="" />
+            </div>
+
+            <div
+              id="community-flock"
+              class="community-flock"
+              aria-label="正在公共牧场散步的羊群"
+            ></div>
+
+            <aside class="community-interaction" id="community-interaction" hidden>
+              <div class="community-selected-copy">
+                <strong id="community-selected-name"></strong>
+                <span id="community-selected-detail"></span>
+              </div>
+              <div class="community-actions" aria-label="与这只羊互动">
+                <button type="button" data-community-action="greet">打招呼</button>
+                <button type="button" data-community-action="stroll">一起散步</button>
+                <button type="button" data-community-action="pet">摸摸它</button>
+                <button type="button" data-community-action="backflip" hidden>后空翻</button>
+                <button type="button" data-community-action="bicycle" hidden>骑自行车</button>
+                <button type="button" data-community-action="fly" hidden>起飞</button>
+                <label class="community-gear" id="community-gear-control" hidden
+                  >出行
+                  <select id="community-gear" aria-label="出行装备">
+                    <option value="walk">步行</option>
+                    <option value="bicycle">自行车</option>
+                    <option value="wing">中国羊能飞</option>
+                  </select>
+                </label>
+                <a id="community-visit" href="/ranch">逛逛 TA 的牧场</a>
+              </div>
+              <button
+                class="community-close"
+                type="button"
+                data-community-close
+                aria-label="关闭互动栏"
+              >
+                <img class="ui-icon" src="/assets/icons/close.svg" alt="" aria-hidden="true" />
+              </button>
+            </aside>
+
+            <nav class="community-corner-links" aria-label="牧场快捷操作">
+              <button type="button" id="community-find-mine" hidden>找到我的羊</button>
+              <a href="/ranch-dye">给我的羊染色</a>
+              <span aria-hidden="true">·</span>
+              <a href="/ranch" data-own-ranch>照顾我的 Max</a>
+            </nav>
+          </div>
+        </section>
+      </main>
+
+      <footer class="site-footer">
+        <div class="footer-block footer-left">
+          <p>© Free-bbs 工作组 2026-2027</p>
+        </div>
+
+        <div class="footer-block footer-center">
+          <div class="footer-links">
+            <a href="#staff">工作人员名单</a>
+            <a href="https://www.ee.tsinghua.edu.cn/" target="_blank" rel="noreferrer"
+              >清华大学电子系</a
+            >
+            <a href="https://www.eesast.com">电子系学生科协</a>
+          </div>
+          <p>&lt;京ICP备2025155858号-2&gt;</p>
+        </div>
+
+        <div class="footer-block footer-right">
+          <p><a href="mailto:feedback@free-bbs.cn">反馈：feedback@free-bbs.cn</a></p>
+        </div>
+      </footer>
+    </div>
+
+    <!-- shell:scripts -->
+    <script src="/features/max/max-ranch.js"></script>
+    <script src="/features/ranch/ranch-environment.js"></script>
+    <script src="/features/ranch/ranch-design-data.js"></script>
+    <script src="/features/ranch/ranch-design.js"></script>
+    <!-- shell:app -->
+    <script src="/features/ranch/ranch-world-data.js"></script>
+    <script src="/features/ranch/ranch-gallery.js"></script>
+  </body>
+</html>

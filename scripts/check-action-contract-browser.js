@@ -7,18 +7,18 @@ const path = require('node:path');
 const puppeteer = require(process.env.PUPPETEER_MODULE || 'puppeteer');
 const { createDashboardUsabilityPreview } = require('./preview-dashboard-usability');
 const { TOKEN } = require('./preview-economy');
-const { GUIDE_VERSION, LATEST_RELEASE } = require('../public/max-guide-releases');
+const { GUIDE_VERSION, LATEST_RELEASE } = require('../public/features/max/max-guide-releases');
 
 const repo = path.join(__dirname, '..');
 const resources = new Map(
   [
-    'public/styles.css',
-    'public/ui-polish.css',
-    'public/theme-tokens.css',
-    'public/actions.css',
-    'public/ui-state.css',
-    'public/desktop-elegant.css',
-    'public/post-reader.css',
+    'public/shell/styles.css',
+    'public/shell/ui-polish.css',
+    'public/shell/theme-tokens.css',
+    'public/shell/actions.css',
+    'public/shell/ui-state.css',
+    'public/shell/desktop-elegant.css',
+    'public/features/discussion/post-reader.css',
     'development/apps/web/src/styles/tokens.css',
     'development/apps/web/src/styles/theme.css',
     'development/apps/web/src/styles/components.css',
@@ -35,7 +35,7 @@ function fixture(development) {
         '/development/apps/web/src/styles/theme.css',
         '/development/apps/web/src/styles/components.css',
       ]
-    : ['/styles.css', '/ui-polish.css', '/desktop-elegant.css', '/post-reader.css'];
+    : ['/shell/styles.css', '/shell/ui-polish.css', '/shell/desktop-elegant.css', '/features/discussion/post-reader.css'];
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
     ${css.map((url) => `<link rel="stylesheet" href="${url}">`).join('\n')}
     </head><body class="theme-light ${development ? '' : 'discussion-page'}">

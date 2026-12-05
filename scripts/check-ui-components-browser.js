@@ -8,7 +8,7 @@ const puppeteer = require(process.env.PUPPETEER_MODULE || 'puppeteer');
 const { createHomePreviewServer } = require('./preview-home');
 const { createCourseThreadsPreview } = require('./preview-course-threads');
 const { TOKEN } = require('./preview-economy');
-const { GUIDE_VERSION, LATEST_RELEASE } = require('../public/max-guide-releases');
+const { GUIDE_VERSION, LATEST_RELEASE } = require('../public/features/max/max-guide-releases');
 
 const listen = (server) =>
   new Promise((resolve) => {
@@ -63,7 +63,7 @@ async function main() {
         !['data:', 'blob:'].includes(url.protocol)
       )
         return request.abort();
-      if (failStateAsset && url.pathname === '/ui-state.js') return request.abort();
+      if (failStateAsset && url.pathname === '/shell/ui-state.js') return request.abort();
       if (
         url.origin === threadOrigin &&
         /\/api\/discussion\/posts\/[^/]+\/comments$/.test(url.pathname)

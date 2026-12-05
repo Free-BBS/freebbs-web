@@ -2,10 +2,10 @@
 /* eslint-disable no-param-reassign */
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const engine = require('../public/circuit-engine');
-const renderer = require('../public/circuit-renderer');
-const layout = require('../public/circuit-layout');
-const actions = require('../public/circuit-ai-actions');
+const engine = require('../public/features/circuit/circuit-engine');
+const renderer = require('../public/features/circuit/circuit-renderer');
+const layout = require('../public/features/circuit/circuit-layout');
+const actions = require('../public/features/circuit/circuit-ai-actions');
 const { validateCircuitInput } = require('../backend/circuits');
 
 function fixture(rail = 'vcc', dc = 5, analysis = { type: 'dc' }) {
@@ -152,7 +152,7 @@ test('recognition accepts power symbols and retains their topology and signed fi
 });
 
 test('wire junction reuse understands named rails while keeping distinct names isolated', () => {
-  const { connectToWire } = require('../public/circuit-wiring');
+  const { connectToWire } = require('../public/features/circuit/circuit-wiring');
   for (const type of ['vcc', 'vdd']) {
     const input = engine.validateDocument({
       version: 1,

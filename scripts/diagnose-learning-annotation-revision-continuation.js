@@ -12,7 +12,7 @@ const {
   documentVersion,
   validateEntry,
 } = require('../backend/learning-workspace');
-const { stableBlocks, createAnchor } = require('../public/knowledge-annotations');
+const { stableBlocks, createAnchor } = require('../public/features/knowledge/knowledge-annotations');
 
 async function runCase(mode, expectedFixed) {
   const report = {
@@ -131,7 +131,7 @@ async function runCase(mode, expectedFixed) {
         throw Object.assign(new Error(response.payload.message), { status: response.statusCode });
       return response.payload;
     };
-    const source = fs.readFileSync(require.resolve('../public/knowledge-workspace'), 'utf8');
+    const source = fs.readFileSync(require.resolve('../public/features/knowledge/knowledge-workspace'), 'utf8');
     const start = source.indexOf('  async function saveAnnotation(detail) {');
     const end = source.indexOf('  function resetSession(', start);
     assert.ok(start > 0 && end > start);

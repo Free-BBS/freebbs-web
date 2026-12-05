@@ -2,8 +2,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const test = require('node:test');
 const vm = require('node:vm');
-const runtime = require('../public/request-runtime');
-const ui = require('../public/ui-state');
+const runtime = require('../public/shell/request-runtime');
+const ui = require('../public/shell/ui-state');
 
 class Element {
   constructor(tag, doc) {
@@ -36,7 +36,7 @@ function harness(fetcher, { native = false, degradedUI = false, timeoutMs = 1000
   const doc = { createElement: (tag) => new Element(tag, doc) };
   const list = doc.createElement('ol');
   const status = doc.createElement('div');
-  const source = fs.readFileSync('public/site-search.js', 'utf8');
+  const source = fs.readFileSync('public/shell/site-search.js', 'utf8');
   const context = {
     window: {
       freeBbsApp: { userState: { uid: 'u_a', token: 'a' } },
@@ -167,7 +167,7 @@ function moduleHarness(fetcher, { native = false } = {}) {
     cancelAnimationFrame() {},
     MutationObserver: MockMutationObserver,
   };
-  vm.runInNewContext(fs.readFileSync('public/site-search.js', 'utf8'), context);
+  vm.runInNewContext(fs.readFileSync('public/shell/site-search.js', 'utf8'), context);
   return {
     window,
     list,
@@ -324,7 +324,7 @@ test('a degraded presentation asset still installs a native retry with a working
 });
 
 test('session-change invalidates private results and hidden controls retain native semantics', () => {
-  const source = fs.readFileSync('public/site-search.js', 'utf8');
+  const source = fs.readFileSync('public/shell/site-search.js', 'utf8');
   assert.match(
     source,
     /addEventListener\('freebbs:session-change', \(\) => \{\s*generation \+= 1;\s*controller\?\.abort\(\);/,

@@ -4,9 +4,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const source = fs.readFileSync(path.join(__dirname, '../public/app.js'), 'utf8');
-const html = fs.readFileSync(path.join(__dirname, '../public/discussion.html'), 'utf8');
-const css = fs.readFileSync(path.join(__dirname, '../public/discussion.css'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../public/shell/app.js'), 'utf8');
+const html = fs.readFileSync(path.join(__dirname, '../public/pages/discussion.html'), 'utf8');
+const css = fs.readFileSync(path.join(__dirname, '../public/features/discussion/discussion.css'), 'utf8');
 
 function extract(start, end) {
   const from = source.indexOf(start);
@@ -395,7 +395,7 @@ test('login-only link clears detail and opens login without exposing cached cont
 });
 
 test('login return path accepts a post link but rejects external or arbitrary destinations', () => {
-  const auth = fs.readFileSync(path.join(__dirname, '../public/auth.js'), 'utf8');
+  const auth = fs.readFileSync(path.join(__dirname, '../public/features/auth/auth.js'), 'utf8');
   const fn = auth.slice(
     auth.indexOf('function activityReturnPath()'),
     auth.indexOf('function initializeAuthReturnLinks()'),

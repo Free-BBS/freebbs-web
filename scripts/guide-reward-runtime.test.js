@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createController, emptyProgress } = require('../public/max-guide');
+const { createController, emptyProgress } = require('../public/features/max/max-guide');
 
 async function settle() {
   for (let i = 0; i < 8; i += 1)
@@ -79,7 +79,7 @@ function fixture({ blocked = false, hold = () => false } = {}) {
       if (id === 'guide-reward-claim') return button;
       return null;
     },
-    querySelector: (selector) => (selector === 'link[href="/max-guide.css"]' ? {} : null),
+    querySelector: (selector) => (selector === 'link[href="/features/max/max-guide.css"]' ? {} : null),
     querySelectorAll: () => (blockerOpen ? [modal] : []),
     createElement() {
       throw new Error('A returning member with seen releases must not receive another welcome');

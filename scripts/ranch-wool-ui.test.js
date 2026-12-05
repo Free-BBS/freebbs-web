@@ -36,7 +36,7 @@ function fixture(
     getElementById: (id) => elements.get(id) || null,
     querySelector: () => null,
   };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../public/profile-extras.js'), 'utf8'), {
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../public/features/profile/profile-extras.js'), 'utf8'), {
     window,
     document,
     crypto: { randomUUID },
@@ -309,7 +309,7 @@ test('unrelated storage preferences neither abort requests nor block actions', a
 });
 
 test('app wallet synchronization rejects stale cross-tab responses and resumes only with an established session', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../public/app.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/shell/app.js'), 'utf8');
   const start = source.indexOf('  syncWallet: (() => {');
   const end = source.indexOf('  toggleThemeMode,', start);
   assert.ok(start > 0 && end > start);
@@ -351,7 +351,7 @@ test('app wallet synchronization rejects stale cross-tab responses and resumes o
 });
 
 test('the ranch timer restores the daily shear view at server Beijing midnight even when Max is hungry', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../public/profile-extras.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/profile/profile-extras.js'), 'utf8');
   const start = source.indexOf('    const untilNextShear =');
   const end = source.indexOf('  function woolPanel', start);
   assert.ok(start > 0 && end > start);

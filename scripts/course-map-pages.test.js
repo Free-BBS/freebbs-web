@@ -76,12 +76,12 @@ test('static server serves browser vendor assets on Windows-style paths', async 
 });
 
 test('course map pages load their dedicated controllers', () => {
-  const reader = servedPage(path.join(root, 'public', 'course.html'));
-  const editor = servedPage(path.join(root, 'public', 'course-map-editor.html'));
-  const markdownEditor = servedPage(path.join(root, 'public', 'markdown-editor.html'));
+  const reader = servedPage(path.join(root, 'public', 'pages/course.html'));
+  const editor = servedPage(path.join(root, 'public', 'pages/course-map-editor.html'));
+  const markdownEditor = servedPage(path.join(root, 'public', 'pages/markdown-editor.html'));
 
   assert.match(reader, /data-course-map-page/);
-  assert.match(reader, /<script src="\/course-map\.js"><\/script>/);
+  assert.match(reader, /<script src="\/features\/course\/course-map\.js"><\/script>/);
   assert.doesNotMatch(reader, /course-map-reader-hud/);
   assert.doesNotMatch(reader, /course-map-reader-title/);
   assert.doesNotMatch(reader, /course-map-reader-meta/);
@@ -99,8 +99,8 @@ test('course map pages load their dedicated controllers', () => {
 });
 
 test('course map controller supports holographic nodes, dragging, and persisted backgrounds', () => {
-  const controller = fs.readFileSync(path.join(root, 'public', 'course-map.js'), 'utf8');
-  const styles = fs.readFileSync(path.join(root, 'public', 'course.css'), 'utf8');
+  const controller = fs.readFileSync(path.join(root, 'public', 'features/course/course-map.js'), 'utf8');
+  const styles = fs.readFileSync(path.join(root, 'public', 'features/course/course.css'), 'utf8');
   const backend = fs.readFileSync(path.join(root, 'backend', 'server.js'), 'utf8');
 
   assert.match(controller, /course-map-hologram/);
@@ -118,9 +118,9 @@ test('course map controller supports holographic nodes, dragging, and persisted 
 });
 
 test('course map reader groups nodes by chapter and reveals only focused relations', () => {
-  const reader = servedPage(path.join(root, 'public', 'course.html'));
-  const controller = fs.readFileSync(path.join(root, 'public', 'course-map.js'), 'utf8');
-  const styles = fs.readFileSync(path.join(root, 'public', 'course.css'), 'utf8');
+  const reader = servedPage(path.join(root, 'public', 'pages/course.html'));
+  const controller = fs.readFileSync(path.join(root, 'public', 'features/course/course-map.js'), 'utf8');
+  const styles = fs.readFileSync(path.join(root, 'public', 'features/course/course.css'), 'utf8');
   const backend = fs.readFileSync(path.join(root, 'backend', 'course-maps.js'), 'utf8');
 
   assert.match(reader, /id="course-map-directory-link"/);
@@ -212,7 +212,7 @@ async function initializeReaderFixture({
   nodes,
   directoryReady = true,
 } = {}) {
-  const source = fs.readFileSync(path.join(root, 'public/course-map.js'), 'utf8');
+  const source = fs.readFileSync(path.join(root, 'public/features/course/course-map.js'), 'utf8');
   const section = (start, end) => {
     const first = source.indexOf(start);
     const last = source.indexOf(end, first);
@@ -252,8 +252,8 @@ async function initializeReaderFixture({
     editorPage: null,
     URLSearchParams,
     window: {
-      FreeBbsLearningContent: require('../public/learning-content'),
-      FreeBbsCourseDirectory: directoryReady ? require('../public/course-directory') : undefined,
+      FreeBbsLearningContent: require('../public/features/learning/learning-content'),
+      FreeBbsCourseDirectory: directoryReady ? require('../public/features/course/course-directory') : undefined,
     },
     app: {
       sessionReady: Promise.resolve(),
@@ -427,10 +427,10 @@ test('production reader normal-point focus and unknown focus retain their bounde
 });
 
 test('knowledge page uses database-backed knowledge controller', () => {
-  const knowledge = servedPage(path.join(root, 'public', 'knowledge.html'));
-  const controller = fs.readFileSync(path.join(root, 'public', 'knowledge.js'), 'utf8');
-  const styles = fs.readFileSync(path.join(root, 'public', 'course.css'), 'utf8');
-  assert.match(knowledge, /<script src="\/knowledge\.js"><\/script>/);
+  const knowledge = servedPage(path.join(root, 'public', 'pages/knowledge.html'));
+  const controller = fs.readFileSync(path.join(root, 'public', 'features/knowledge/knowledge.js'), 'utf8');
+  const styles = fs.readFileSync(path.join(root, 'public', 'features/course/course.css'), 'utf8');
+  assert.match(knowledge, /<script src="\/features\/knowledge\/knowledge\.js"><\/script>/);
   assert.doesNotMatch(knowledge, /id="knowledge-learn-button"/);
   assert.doesNotMatch(knowledge, /id="knowledge-review-button"/);
   assert.match(knowledge, /id="knowledge-tag-title"/);

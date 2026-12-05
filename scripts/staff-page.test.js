@@ -11,7 +11,7 @@ const {
   createStaffCard,
   installStaffPhotoViewer,
   installStaffDirectory,
-} = require('../public/staff');
+} = require('../public/features/site-info/staff');
 const roster = require('../public/data/staff.json');
 const { servedPage } = require('./helpers/served-page');
 
@@ -1118,13 +1118,13 @@ test('loading and retry failures remain visible and successful directory renderi
 
 test('staff entry retains shared shell and every local asset exists', async () => {
   const root = path.resolve(__dirname, '..');
-  const html = servedPage(path.join(root, 'public/staff.html'));
+  const html = servedPage(path.join(root, 'public/pages/staff.html'));
   assert.doesNotMatch(html, /建设中|暂未开放|development-construction/);
   assert.match(html, /class="mobile-nav"/);
   assert.match(html, /id="user-panel"/);
-  assert.match(html, /src="\/app\.js"/);
-  assert.match(html, /href="\/staff\.css"/);
-  assert.match(html, /src="\/staff\.js"/);
+  assert.match(html, /src="\/shell\/app\.js"/);
+  assert.match(html, /href="\/features\/site-info\/staff\.css"/);
+  assert.match(html, /src="\/features\/site-info\/staff\.js"/);
   assert.match(html, /id="staff-course-section" hidden/);
   assert.match(html, /role="group" aria-label="按课程部组别查看"/);
   for (const group of ['数学组', '电路组', '信号组', '待确认']) {

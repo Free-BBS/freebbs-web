@@ -9,7 +9,7 @@ const {
   displayTimeBlock,
   overviewHourHeight,
   shortEventGroups,
-} = require('../public/workbench-calendar');
+} = require('../public/features/workbench/workbench-calendar');
 
 const now = Date.parse('2026-09-28T00:00:00+08:00');
 const HOUR = 3600000;

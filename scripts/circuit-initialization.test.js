@@ -3,7 +3,7 @@ const test = require('node:test');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-const source = fs.readFileSync(require.resolve('../public/circuit.js'), 'utf8');
+const source = fs.readFileSync(require.resolve('../public/features/circuit/circuit.js'), 'utf8');
 const initialization = source.slice(
   source.indexOf('  async function initialize()'),
   source.indexOf('  window.FreeBbsCircuitEditor ='),

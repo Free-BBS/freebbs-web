@@ -20,7 +20,7 @@ function fixture(graphLayout) {
   const document = { createElement: element };
   const window = { FreeBbsLearningGraphLayout: graphLayout };
   vm.runInNewContext(
-    fs.readFileSync(path.join(__dirname, '../public/learning-content.js'), 'utf8'),
+    fs.readFileSync(path.join(__dirname, '../public/features/learning/learning-content.js'), 'utf8'),
     {
       window,
       document,

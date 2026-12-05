@@ -10,8 +10,8 @@ const {
   recommendedGoal,
   buildStrategy,
   buildIntentStrategy,
-} = require('../public/learning-strategies');
-const policy = require('../public/learning-policy');
+} = require('../public/features/learning/learning-strategies');
+const policy = require('../public/features/learning/learning-policy');
 const { validateEntry } = require('../backend/learning-workspace');
 
 test('four self-described starting points and four intentions share sixteen repeatable modular suggestions', () => {
@@ -202,11 +202,11 @@ test('the model is pure and exports in a browser without network, storage or DOM
   assert.equal(JSON.stringify([preference, options]), before);
   const browser = {};
   vm.runInNewContext(
-    fs.readFileSync(path.join(__dirname, '../public/learning-policy.js'), 'utf8'),
+    fs.readFileSync(path.join(__dirname, '../public/features/learning/learning-policy.js'), 'utf8'),
     { window: browser },
   );
   vm.runInNewContext(
-    fs.readFileSync(path.join(__dirname, '../public/learning-strategies.js'), 'utf8'),
+    fs.readFileSync(path.join(__dirname, '../public/features/learning/learning-strategies.js'), 'utf8'),
     { window: browser },
   );
   assert.equal(typeof browser.FreeBbsLearningStrategies.buildStrategy, 'function');

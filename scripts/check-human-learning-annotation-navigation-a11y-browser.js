@@ -339,7 +339,7 @@ async function main() {
       report.findings.push({
         id: 'reading-bookmark-targets-closed-details',
         evidence: positions.filter((item) => item.targetClosed),
-        source: 'public/learning-reader.js:98',
+        source: 'public/features/learning/learning-reader.js:98',
         impact: '真实保存的阅读书签可能命中关闭解析，返回时位置与当前可见原文不对应。',
       });
     report.scenes.push({
@@ -508,7 +508,7 @@ async function main() {
       report.findings.push({
         id: 'forced-colors-erases-visible-palette-labels',
         evidence: forced,
-        source: 'public/knowledge.html:723; public/knowledge-workspace.css:522',
+        source: 'public/pages/knowledge.html:723; public/features/knowledge/knowledge-workspace.css:522',
         impact:
           '真实Chrome强制颜色模拟中，四个无文字颜色钮视觉完全相同；有可访问名称，但不使用读屏器的高对比用户无法目视区别颜色选择。',
       });

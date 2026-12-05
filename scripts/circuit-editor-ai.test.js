@@ -3,13 +3,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
-const engine = require('../public/circuit-engine');
-const plot = require('../public/circuit-plot');
-const annotationModel = require('../public/circuit-annotations');
-const protocol = require('../public/circuit-ai-actions');
+const engine = require('../public/features/circuit/circuit-engine');
+const plot = require('../public/features/circuit/circuit-plot');
+const annotationModel = require('../public/features/circuit/circuit-annotations');
+const protocol = require('../public/features/circuit/circuit-ai-actions');
 const { validateCircuitAssistantInput } = require('../backend/circuit-assistant');
 
-const source = fs.readFileSync(path.join(__dirname, '../public/circuit.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../public/features/circuit/circuit.js'), 'utf8');
 const bridgeSource = source.slice(
   source.indexOf('  function notifyCircuitEditor()'),
   source.indexOf('  function renderMeters()'),
@@ -178,7 +178,7 @@ function harness({ document = fixture(), measured = true, realWorker = false } =
     },
     window: {
       CircuitAIActions: protocol,
-      FreeBbsCircuitLayout: require('../public/circuit-layout'),
+      FreeBbsCircuitLayout: require('../public/features/circuit/circuit-layout'),
       FreeBbsCircuitEditor: {},
       dispatchEvent: (event) => calls.events.push(clone(event)),
     },
@@ -1170,7 +1170,7 @@ test('Max generation beautifies the entire batch before simulation and undo rest
   });
   assert.equal(workers.length, 1);
   const simulated = workers[0].request.document;
-  const { getWireRoute } = require('../public/circuit-renderer');
+  const { getWireRoute } = require('../public/features/circuit/circuit-renderer');
   simulated.components.forEach(({ x, y }) => {
     assert.equal(x % 20, 0);
     assert.equal(y % 20, 0);

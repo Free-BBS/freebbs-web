@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="zh-CN" data-shell="app">
+  <head>
+    <!-- shell:head base="/vendor/katex/dist/katex.min.css /vendor/@highlightjs/cdn-assets/styles/github-dark.min.css" -->
+    <title>FREE-BBS - 问问 Max</title>
+    <link rel="stylesheet" href="/features/max/max-reasoning.css" />
+    <link rel="stylesheet" href="/features/max/max-models.css" />
+    <link rel="stylesheet" href="/features/max/max-composer.css" />
+    <link rel="stylesheet" href="/features/max/max-file-preview.css" />
+    <!-- shell:head-end -->
+  </head>
+  <body class="aichat-page">
+    <div class="page-shell page-shell-settings">
+      <template data-shell-slot="topbar-start">
+        <button
+          class="aichat-dialog-toggle"
+          id="aichat-dialog-toggle"
+          type="button"
+          aria-label="对话记录"
+          title="对话记录"
+          aria-controls="aichat-dialogs"
+          aria-expanded="false"
+        >
+          <img src="/assets/icons/chats.svg" alt="" aria-hidden="true" />
+          <span>对话记录</span>
+        </button>
+      </template>
+      <!-- shell:header -->
+      <main class="main-content settings-main">
+        <section class="aichat-auth-required" aria-label="登录后使用问问 Max">
+          <img
+            class="aichat-auth-avatar"
+            src="/assets/max_the_agent_avatar.webp"
+            alt="Max 的头像"
+          />
+
+          <h1>登录后，继续和 Max 对话</h1>
+          <p>课程、推导、代码或电路图里的问题，都可以从这里开始。</p>
+          <a class="aichat-auth-link bbs-action" data-action-tone="primary" href="/login"
+            >登录 / 注册</a
+          >
+        </section>
+
+        <section class="aichat-shell" aria-label="问问 Max">
+          <button
+            class="aichat-dialog-backdrop"
+            type="button"
+            aria-label="关闭对话记录"
+            aria-hidden="true"
+            tabindex="-1"
+          ></button>
+          <aside class="aichat-dialogs" id="aichat-dialogs" aria-label="最近对话">
+            <div class="aichat-dialogs-head">
+              <div class="aichat-dialogs-title">
+                <div>
+                  <h2>最近对话</h2>
+                </div>
+                <button class="aichat-dialog-close" type="button" aria-label="关闭对话记录">
+                  <span aria-hidden="true"><img class="ui-icon" src="/assets/icons/close.svg" alt="" aria-hidden="true" /></span>
+                </button>
+              </div>
+              <button
+                class="aichat-new-dialog bbs-action"
+                data-action-tone="primary"
+                id="aichat-new-dialog"
+                type="button"
+              >
+                <span aria-hidden="true"><img class="ui-icon" src="/assets/icons/plus.svg" alt="" aria-hidden="true" /></span>
+                <span>新对话</span>
+              </button>
+            </div>
+            <div class="aichat-dialog-list" id="aichat-dialog-list"></div>
+          </aside>
+
+          <section class="aichat-main" aria-label="当前对话">
+            <header class="aichat-welcome">
+              <div>
+                <h2>和 Max 一起想明白</h2>
+                <p>从一个问题开始，让思考慢慢展开</p>
+              </div>
+              <span lang="en">ASK · EXPLORE · UNDERSTAND</span>
+            </header>
+            <div class="aichat-thread" id="aichat-thread" aria-live="polite" aria-atomic="false">
+              <article class="aichat-message aichat-message-assistant">
+                <div class="aichat-avatar">
+                  <img
+                    class="aichat-avatar-image"
+                    src="/assets/max_the_agent_avatar.webp"
+                    alt="Max 的头像"
+                  />
+                </div>
+                <div class="aichat-bubble discussion-markdown-body">
+                  <p>有什么想一起解决的？</p>
+                </div>
+              </article>
+            </div>
+            <div class="aichat-options">
+              <div data-max-model-picker></div>
+              <label class="max-reasoning-preference">
+                <input type="checkbox" data-max-reasoning-expanded />
+                展开 Agent 思考过程
+              </label>
+            </div>
+            <form class="aichat-composer" id="aichat-form">
+              <select id="max-create-mode" aria-label="对话或生成作品">
+                <option value="auto">自动判断</option>
+                <option value="chat">对话</option>
+                <option value="circuit">生成电路</option>
+                <option value="tool">生成 HTML 小工具</option>
+              </select>
+              <div id="aichat-attachments" class="aichat-attachments" aria-label="本条消息的附件">
+                <div id="aichat-images" class="max-images">
+                  <button
+                    type="button"
+                    data-image-add
+                    disabled
+                    title="粘贴、拖入或选择图片；最多 4 张，每张 10 MB，自动启用视觉模型"
+                  >
+                    <svg
+                      viewBox="0 0 20 20"
+                      width="16"
+                      height="16"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.5"
+                      aria-hidden="true"
+                    >
+                      <rect x="3" y="3" width="14" height="14" rx="3" />
+                      <circle cx="7.5" cy="7.5" r="1" />
+                      <path d="m4 15 4-4 3 3 2-2 3 3" />
+                    </svg>
+                    图片
+                  </button>
+                  <input
+                    data-image-input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    multiple
+                    hidden
+                  />
+                  <small data-image-status role="status">选择视觉模型后可添加图片</small>
+                  <div data-image-previews class="max-image-previews"></div>
+                </div>
+              </div>
+              <textarea
+                id="aichat-input"
+                rows="1"
+                placeholder="输入问题…"
+                aria-label="输入给 Max 的问题"
+                maxlength="12000"
+              ></textarea>
+              <button
+                class="aichat-send bbs-action"
+                data-action-tone="primary"
+                id="aichat-send"
+                type="submit"
+                title="发送消息"
+              >
+                <span>发送</span>
+                <span class="aichat-send-arrow" aria-hidden="true">↑</span>
+              </button>
+            </form>
+            <div class="aichat-meta-row">
+              <p class="aichat-shortcut">
+                <kbd>Enter</kbd> 发送
+                <span aria-hidden="true">·</span>
+                <kbd>Shift + Enter</kbd> 换行
+              </p>
+              <div class="aichat-meta-status">
+                <p class="aichat-status" id="aichat-status"></p>
+                <p class="aichat-dialog-id" id="aichat-dialog-id"></p>
+              </div>
+            </div>
+          </section>
+        </section>
+      </main>
+      <footer class="site-footer">
+        <div class="footer-block footer-left">
+          <p>© 2026-2027 FREE BBS 工作组</p>
+        </div>
+        <div class="footer-block footer-center">
+          <div class="footer-links">
+            <a href="/staff">工作人员名单</a>
+            <a href="https://www.ee.tsinghua.edu.cn/" target="_blank" rel="noreferrer"
+              >清华大学电子系</a
+            >
+            <a href="https://www.eesast.com">电子系学生科协</a>
+          </div>
+          <p>&lt;京ICP备2025155858号-2&gt;</p>
+        </div>
+        <div class="footer-block footer-right">
+          <p><a href="mailto:feedback@free-bbs.cn">反馈：feedback@free-bbs.cn</a></p>
+        </div>
+      </footer>
+    </div>
+    <script src="/vendor/marked/lib/marked.umd.js"></script>
+    <script src="/vendor/@highlightjs/cdn-assets/highlight.min.js"></script>
+    <script src="/vendor/@highlightjs/cdn-assets/languages/matlab.min.js"></script>
+    <script src="/vendor/katex/dist/katex.min.js"></script>
+    <script src="/vendor/katex/dist/contrib/auto-render.min.js"></script>
+    <!-- shell:scripts -->
+    <script src="/features/max/max-reasoning.js"></script>
+    <script src="/features/max/max-tetris.js"></script>
+    <script src="/features/max/max-image-results.js"></script>
+    <script src="/features/max/max-models.js"></script>
+    <script src="/features/max/max-images.js"></script>
+    <script src="/features/max/max-file-preview.js"></script>
+    <script src="/features/max/max-document-reader.js"></script>
+    <script src="/features/max/max-files.js"></script>
+    <script src="/features/circuit/circuit-engine.js"></script>
+    <script src="/features/circuit/circuit-plot.js"></script>
+    <script src="/features/circuit/circuit-ai-actions.js"></script>
+    <script src="/features/circuit/circuit-chat.js"></script>
+    <script src="/features/max/max-artifact-data.js"></script>
+    <script src="/features/max/max-artifacts.js"></script>
+    <!-- shell:app -->
+    <script src="/features/max/max-composer.js"></script>
+  </body>
+</html>

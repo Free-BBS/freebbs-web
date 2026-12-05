@@ -29,9 +29,9 @@ test('source extraction accepts LF and CRLF and rejects missing boundaries', () 
 });
 
 test('问问 Max 组合普通聊天与 Navigation，并渲染白名单路由按钮', () => {
-  const appSource = fs.readFileSync(path.join(root, 'public', 'app.js'), 'utf8');
+  const appSource = fs.readFileSync(path.join(root, 'public', 'shell/app.js'), 'utf8');
   const backendSource = fs.readFileSync(path.join(root, 'backend', 'server.js'), 'utf8');
-  const styles = fs.readFileSync(path.join(root, 'public', 'styles.css'), 'utf8');
+  const styles = fs.readFileSync(path.join(root, 'public', 'shell/styles.css'), 'utf8');
 
   assert.match(appSource, /agent: 'navigation'/);
   assert.match(appSource, /execute_subagent: 'auto'/);
@@ -61,7 +61,7 @@ test('问问 Max 组合普通聊天与 Navigation，并渲染白名单路由按�
 });
 
 test('最近对话较多时列表项保持内容高度并完整滚动', () => {
-  const styles = fs.readFileSync(path.join(root, 'public', 'styles.css'), 'utf8');
+  const styles = fs.readFileSync(path.join(root, 'public', 'shell/styles.css'), 'utf8');
 
   assert.match(
     styles,
@@ -74,7 +74,7 @@ test('最近对话较多时列表项保持内容高度并完整滚动', () => {
 });
 
 test('RAG 回答留在上栏且 Navigation 跳转按钮保留在下栏', () => {
-  const appSource = fs.readFileSync(path.join(root, 'public', 'app.js'), 'utf8');
+  const appSource = fs.readFileSync(path.join(root, 'public', 'shell/app.js'), 'utf8');
 
   assert.match(appSource, /if \(agentName === 'RAG'\)/);
   assert.match(appSource, /navigationResult\?\.subagent\?\.course/);
@@ -84,7 +84,7 @@ test('RAG 回答留在上栏且 Navigation 跳转按钮保留在下栏', () => {
 });
 
 test('Navigation 导引按钮随对话保存并在重新进入页面时恢复', () => {
-  const appSource = fs.readFileSync(path.join(root, 'public', 'app.js'), 'utf8');
+  const appSource = fs.readFileSync(path.join(root, 'public', 'shell/app.js'), 'utf8');
   const backendSource = fs.readFileSync(path.join(root, 'backend', 'server.js'), 'utf8');
 
   assert.match(appSource, /function createAiNavigationSnapshot/);
@@ -133,7 +133,7 @@ test('RAG 文档来源会以受限快照保存到对话历史', () => {
 });
 
 test('RAG 历史快照在 subagent 缺少课程时回退到 course_context', () => {
-  const appSource = fs.readFileSync(path.join(root, 'public', 'app.js'), 'utf8');
+  const appSource = fs.readFileSync(path.join(root, 'public', 'shell/app.js'), 'utf8');
   const functionSource = sourceSection(
     appSource,
     'function createAiRagSnapshot',
@@ -206,7 +206,7 @@ test('对话历史将 Agent 绝对路由保存为白名单站内路径', () => {
 });
 
 test('Navigation 接受 Agent 内部域名，但只保留白名单站内路径', () => {
-  const appSource = fs.readFileSync(path.join(root, 'public', 'app.js'), 'utf8');
+  const appSource = fs.readFileSync(path.join(root, 'public', 'shell/app.js'), 'utf8');
   const functionSource = sourceSection(
     appSource,
     'function normalizeMaxNavigationUrl',
@@ -237,7 +237,7 @@ test('Navigation 接受 Agent 内部域名，但只保留白名单站内路径',
 });
 
 test('课程名与 RAG 课程上下文会细化课程和讨论入口，泛化请求保持总入口', async () => {
-  const appSource = fs.readFileSync(path.join(root, 'public', 'app.js'), 'utf8');
+  const appSource = fs.readFileSync(path.join(root, 'public', 'shell/app.js'), 'utf8');
   const functionSource = sourceSection(
     appSource,
     'function normalizeCourseMention',

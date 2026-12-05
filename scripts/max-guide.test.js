@@ -21,16 +21,16 @@ const {
   createProgressClient,
   createRewardClient,
   createController,
-} = require('../public/max-guide');
+} = require('../public/features/max/max-guide');
 const { GUIDE_VERSION, TASK_IDS, mergeProgress } = require('../backend/onboarding');
-const { RELEASES, LATEST_RELEASE, LEGACY_GUIDE_VERSIONS } = require('../public/max-guide-releases');
+const { RELEASES, LATEST_RELEASE, LEGACY_GUIDE_VERSIONS } = require('../public/features/max/max-guide-releases');
 const {
   STATIONS,
   ARCHIVED_STEPS,
   ARCHIVED_STATIONS,
   LEGACY_V4_STEPS,
   RELEASE_STEP_IDS,
-} = require('../public/max-guide-stations');
+} = require('../public/features/max/max-guide-stations');
 
 const fixed = Date.parse('2026-09-20T10:00:00Z');
 const serverReply = (patch = {}) => ({ ...emptyProgress(), ...patch });
@@ -146,7 +146,7 @@ test('archived v3 wool step follows the standalone ranch without losing identity
 });
 
 test('a rebuilt prepared dialog transfers ownership without covering guide controls or adopting unrelated UI', () => {
-  const source = fs.readFileSync(nodePath.join(__dirname, '../public/max-guide.js'), 'utf8');
+  const source = fs.readFileSync(nodePath.join(__dirname, '../public/features/max/max-guide.js'), 'utf8');
   const start = source.indexOf('function adoptReplacedTargetDialog(');
   const end = source.indexOf('function refreshStepTarget(', start);
   const previous = { id: 'ranch-wool-dialog', isConnected: false };
@@ -647,8 +647,8 @@ test('workbench guidance follows the visible week or mobile list without changin
   assert.match(step.body, /手机默认显示列表.*七天视图/);
   assert.equal(step.action, undefined);
   assert.ok(!step.prepare.some((action) => action.selector === '#workbench-view-toggle'));
-  const mobile = fs.readFileSync(nodePath.join(__dirname, '../public/mobile-personal.js'), 'utf8');
-  const workbench = fs.readFileSync(nodePath.join(__dirname, '../public/workbench.js'), 'utf8');
+  const mobile = fs.readFileSync(nodePath.join(__dirname, '../public/features/profile/mobile-personal.js'), 'utf8');
+  const workbench = fs.readFileSync(nodePath.join(__dirname, '../public/features/workbench/workbench.js'), 'utf8');
   assert.match(mobile, /media\.matches[\s\S]*workbench-view-toggle[\s\S]*toggle\.click\(\)/);
   assert.match(workbench, /state\.listView \? '七天视图' : '列表视图'/);
 });
@@ -725,8 +725,8 @@ test('resumed mathematics course step returns from another island instead of acc
 
 test('archived v3: comment guidance highlights the shared entry instead of a desktop-only inline editor', () => {
   const step = ARCHIVED_STEPS.find((entry) => entry.id === 'discussion-reply-max');
-  const style = fs.readFileSync(nodePath.join(__dirname, '../public/post-reader.css'), 'utf8');
-  const reader = fs.readFileSync(nodePath.join(__dirname, '../public/post-reader.js'), 'utf8');
+  const style = fs.readFileSync(nodePath.join(__dirname, '../public/features/discussion/post-reader.css'), 'utf8');
+  const reader = fs.readFileSync(nodePath.join(__dirname, '../public/features/discussion/post-reader.js'), 'utf8');
   assert.match(style, /\.discussion-comments > #discussion-comment-form\s*\{\s*display: none;/);
   assert.match(reader, /write\.className = 'post-write-comment'/);
   assert.equal(step.target, '.post-write-comment');
@@ -749,8 +749,8 @@ test('publishing guidance includes the mobile create menu without navigating or 
 });
 
 test('course guide preparation cannot navigate away while the real map API is pending', async () => {
-  const html = fs.readFileSync(nodePath.join(__dirname, '../public/course.html'), 'utf8');
-  const source = fs.readFileSync(nodePath.join(__dirname, '../public/course-map.js'), 'utf8');
+  const html = fs.readFileSync(nodePath.join(__dirname, '../public/pages/course.html'), 'utf8');
+  const source = fs.readFileSync(nodePath.join(__dirname, '../public/features/course/course-map.js'), 'utf8');
   const location = new URL('https://www.free-bbs.cn/course?course=math&guideTour=1');
   const pendingMap = deferred();
   const requests = [];
@@ -816,7 +816,7 @@ test('course guide preparation cannot navigate away while the real map API is pe
       assert.equal(action.selector, '#course-knowledge-overview[open] [aria-label="关闭学习概览"]');
       assert.equal(doc.querySelector(action.selector), null);
       const overviewSource = fs.readFileSync(
-        nodePath.join(__dirname, '../public/knowledge-overview.js'),
+        nodePath.join(__dirname, '../public/features/knowledge/knowledge-overview.js'),
         'utf8',
       );
       assert.match(overviewSource, /close\.setAttribute\('aria-label', '关闭学习概览'\)/);
@@ -1241,7 +1241,7 @@ test('controller defers both automatic welcome and visit writes while an existin
     head: {},
     getElementById: () => null,
     querySelector(selector) {
-      if (selector === 'link[href="/max-guide.css"]' || selector === '[data-max-guide-reopen]')
+      if (selector === 'link[href="/features/max/max-guide.css"]' || selector === '[data-max-guide-reopen]')
         return {};
       return null;
     },

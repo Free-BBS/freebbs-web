@@ -9,7 +9,7 @@ const { preparePageShell } = require('../page-shell');
 const puppeteer = require(process.env.PUPPETEER_MODULE || 'puppeteer');
 
 async function main() {
-  const original = fs.readFileSync(path.join(__dirname, '../public/settings.html'), 'utf8');
+  const original = fs.readFileSync(path.join(__dirname, '../public/pages/settings.html'), 'utf8');
   const font = original.match(/<link\b[^>]*href="https:\/\/fonts.googleapis.com\/css[^>]*>/)[0];
   const source =
     `<!doctype html><html><head><meta charset="utf-8">${

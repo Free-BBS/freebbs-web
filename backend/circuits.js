@@ -1,7 +1,7 @@
 const crypto = require('node:crypto');
 const { ensureWorkbenchTables, registerWorkbench } = require('./circuit-workbench');
 const express = require('express');
-const { validateDocument } = require('../public/circuit-engine');
+const { validateDocument } = require('../public/features/circuit/circuit-engine');
 
 const CID_PATTERN = /^c_[0-9a-f]{24}$/;
 const MAX_DOCUMENT_BYTES = 256 * 1024;

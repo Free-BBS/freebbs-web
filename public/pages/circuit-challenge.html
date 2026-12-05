@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="zh-CN" data-shell="app">
+  <head>
+    <!-- shell:head base="/features/course/course.css" -->
+    <title>FREE-BBS - 电路闯关</title>
+    <link rel="stylesheet" href="/features/circuit/circuit.css" />
+    <link rel="stylesheet" href="/features/circuit/circuit-challenge.css" />
+    <link rel="stylesheet" href="/features/circuit/circuit-mobile.css" />
+    <!-- shell:head-end -->
+  </head>
+  <body class="circuit-page circuit-challenge-page">
+    <div class="page-shell page-shell-settings">
+      <!-- shell:header -->
+
+      <main class="challenge-main" data-circuit-challenge-page>
+        <header class="challenge-header">
+          <div>
+            <p class="challenge-kicker">电路实验室</p>
+            <h1>用更少的元件，复现目标波形</h1>
+            <p>逐关复现目标波形，记录每一步进展，在总榜看看谁走得更远。</p>
+          </div>
+          <div class="challenge-header-actions">
+            <button id="challenge-admin-new" type="button" hidden>新建题目</button>
+            <button id="challenge-admin-edit" type="button" hidden>编辑当前题目</button>
+            <a class="challenge-button" href="/circuits">返回实验室</a>
+          </div>
+        </header>
+
+        <p
+          id="challenge-global-status"
+          class="challenge-status"
+          role="status"
+          aria-live="polite"
+        ></p>
+
+        <section class="challenge-layout">
+          <p id="challenge-progress" class="challenge-status" role="status"></p>
+          <aside class="challenge-levels" aria-labelledby="challenge-levels-title">
+            <div class="challenge-side-heading">
+              <h2 id="challenge-levels-title">关卡</h2>
+              <span id="challenge-level-count">0</span>
+            </div>
+            <div id="challenge-level-list" class="challenge-level-list" aria-live="polite"></div>
+            <button id="challenge-retry" type="button" hidden>重新读取</button>
+          </aside>
+
+          <section id="challenge-empty" class="challenge-empty-state" hidden>
+            <div class="challenge-empty-mark" aria-hidden="true">V<sub>OUT</sub></div>
+            <div>
+              <h2>关卡正在准备中</h2>
+              <p>管理员发布题目后，这里会显示输入波形、目标输出和可编辑电路画布。</p>
+            </div>
+            <a class="challenge-button" href="/circuit">先去自由实验</a>
+          </section>
+
+          <section class="challenge-workbench" aria-labelledby="challenge-title">
+            <div class="challenge-brief">
+              <div>
+                <p id="challenge-wave-kind" class="challenge-kicker">等待题目</p>
+                <h2 id="challenge-title">选择一个关卡</h2>
+                <p id="challenge-description">题目会给出输入与目标输出波形。</p>
+              </div>
+              <dl class="challenge-facts">
+                <div>
+                  <dt>输入</dt>
+                  <dd id="challenge-input-fact">-</dd>
+                </div>
+                <div>
+                  <dt>通过误差</dt>
+                  <dd id="challenge-tolerance">-</dd>
+                </div>
+                <div>
+                  <dt>通关奖励</dt>
+                  <dd id="challenge-reward">0 电元</dd>
+                </div>
+                <div>
+                  <dt>当前用量</dt>
+                  <dd id="challenge-component-count">0 个</dd>
+                </div>
+              </dl>
+            </div>
+
+            <form id="challenge-admin-form" class="challenge-admin-form" hidden>
+              <label>题目名称<input id="challenge-admin-title" maxlength="120" required /></label>
+              <label class="is-wide"
+                >题目说明<textarea
+                  id="challenge-admin-description"
+                  rows="2"
+                  maxlength="2000"
+                ></textarea>
+              </label>
+              <label
+                >输入波形<select id="challenge-admin-waveform">
+                  <option value="sine">正弦波</option>
+                  <option value="pulse">方波</option>
+                </select></label
+              >
+              <label
+                >幅值 / V<input id="challenge-admin-amplitude" type="number" step="any" value="2"
+              /></label>
+              <label
+                >频率 / Hz<input
+                  id="challenge-admin-frequency"
+                  type="number"
+                  min="0.001"
+                  step="any"
+                  value="1000"
+              /></label>
+              <label
+                >直流偏置 / V<input id="challenge-admin-dc" type="number" step="any" value="0"
+              /></label>
+              <label
+                >允许误差 / %<input
+                  id="challenge-admin-tolerance"
+                  type="number"
+                  min="0.5"
+                  max="25"
+                  step="0.1"
+                  value="6"
+              /></label>
+              <label
+                >每份奖励 / 电元<input
+                  id="challenge-admin-reward"
+                  type="number"
+                  min="0"
+                  max="1000000"
+                  step="1"
+                  value="20"
+              /></label>
+              <label class="challenge-checkbox"
+                ><input id="challenge-admin-active" type="checkbox" checked />立即上线</label
+              >
+            </form>
+
+            <div class="challenge-waveboard">
+              <div class="challenge-wave-legend">
+                <span class="is-input">输入</span><span class="is-target">目标</span
+                ><span class="is-output">当前输出</span>
+              </div>
+              <canvas
+                id="challenge-waveform"
+                width="1200"
+                height="300"
+                aria-label="输入、目标和当前输出波形"
+              ></canvas>
+            </div>
+
+            <div class="challenge-build-area">
+              <aside class="challenge-palette" aria-label="可用元件">
+                <h3>元件库</h3>
+                <p>点击添加，再拖动引脚连线</p>
+                <div id="challenge-palette"></div>
+              </aside>
+              <div class="challenge-canvas-wrap circuit-canvas-panel">
+                <div class="challenge-canvas-toolbar">
+                  <span id="challenge-canvas-help"
+                    >IN− 默认接地；公共 VCC / VEE 可选，不接也可。</span
+                  >
+                  <div class="challenge-canvas-actions" aria-label="画布编辑工具">
+                    <button id="challenge-beautify" type="button" title="整理元件和导线，可撤销">
+                      一键美化
+                    </button>
+                    <button id="challenge-undo" type="button" aria-keyshortcuts="Control+z Meta+z">
+                      撤销
+                    </button>
+                    <button
+                      id="challenge-redo"
+                      type="button"
+                      aria-keyshortcuts="Control+Shift+z Meta+Shift+z Control+y"
+                    >
+                      重做
+                    </button>
+                    <button
+                      id="challenge-shortcuts"
+                      type="button"
+                      aria-haspopup="dialog"
+                      aria-expanded="false"
+                    >
+                      快捷键
+                    </button>
+                    <button id="challenge-undo-wire" type="button" hidden>撤回拐点</button>
+                    <button id="challenge-cancel-wire" type="button" hidden>取消连线</button>
+                  </div>
+                </div>
+                <div id="challenge-stage" class="challenge-stage" aria-label="闯关电路画布"></div>
+                <div class="challenge-viewport" aria-label="画布视图">
+                  <button id="challenge-zoom-out" type="button" aria-label="缩小画布">−</button>
+                  <output id="challenge-zoom-value">100%</output>
+                  <button id="challenge-zoom-in" type="button" aria-label="放大画布"><img class="ui-icon" src="/assets/icons/plus.svg" alt="" aria-hidden="true" /></button>
+                  <button id="challenge-zoom-reset" type="button">复位</button>
+                  <button id="challenge-pan" type="button" aria-pressed="false">平移</button>
+                  <button id="challenge-expand-canvas" type="button" aria-pressed="false">
+                    展开
+                  </button>
+                </div>
+              </div>
+              <aside class="challenge-inspector" aria-labelledby="challenge-inspector-title">
+                <h3 id="challenge-inspector-title">元件参数</h3>
+                <p id="challenge-selection-empty">选择一个元件或导线。</p>
+                <div id="challenge-selection" hidden>
+                  <strong id="challenge-selected-name"></strong>
+                  <form id="challenge-parameters"></form>
+                  <div class="challenge-inspector-actions">
+                    <button id="challenge-rotate" type="button">旋转</button>
+                    <button id="challenge-delete" type="button">删除</button>
+                    <button id="challenge-start-wire" type="button" hidden>从导线连线</button>
+                    <button id="challenge-reset-wire" type="button" hidden>恢复自动走线</button>
+                  </div>
+                </div>
+              </aside>
+            </div>
+
+            <footer class="challenge-runbar">
+              <div>
+                <strong id="challenge-result-title">还没有运行</strong>
+                <p id="challenge-run-status">搭好电路后，先测试输出波形。</p>
+              </div>
+              <div class="challenge-run-actions">
+                <button id="challenge-reset" type="button">重置</button>
+                <button id="challenge-run" type="button">测试波形</button>
+                <button id="challenge-submit" class="is-primary" type="button" disabled>
+                  提交成绩
+                </button>
+                <button id="challenge-next" type="button" hidden>下一关</button>
+                <button id="challenge-admin-save" class="is-primary" type="button" hidden>
+                  生成目标并保存
+                </button>
+                <button id="challenge-admin-cancel" type="button" hidden>退出出题</button>
+              </div>
+            </footer>
+          </section>
+
+          <aside class="challenge-ranking" aria-labelledby="challenge-ranking-title">
+            <div class="challenge-side-heading">
+              <h2 id="challenge-ranking-title">闯关榜单</h2>
+              <select id="challenge-ranking-scope" aria-label="榜单范围">
+                <option value="overall">总榜 · 闯关进度</option>
+                <option value="level">本关 · 最简电路</option>
+              </select>
+            </div>
+            <p id="challenge-my-rank" class="challenge-ranking-note"></p>
+            <div id="challenge-leaderboard" class="challenge-leaderboard"></div>
+            <p id="challenge-ranking-note" class="challenge-ranking-note">
+              同元件数时误差更小者靠前；每次严格刷新全关最低元件数，再奖励一份。
+            </p>
+          </aside>
+        </section>
+      </main>
+    </div>
+    <div
+      id="challenge-celebration"
+      class="challenge-celebration"
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+      hidden
+    >
+      <canvas id="challenge-fireworks" aria-hidden="true"></canvas>
+      <div class="challenge-celebration-message">
+        <strong>挑战成功</strong>
+        <span>输出波形已经达到要求</span>
+      </div>
+    </div>
+    <dialog id="challenge-shortcuts-dialog" class="challenge-shortcuts-dialog">
+      <div class="challenge-shortcuts-heading">
+        <h2>电路快捷键</h2>
+        <button type="button" data-circuit-shortcuts-close aria-label="关闭快捷键帮助">关闭</button>
+      </div>
+      <p>与电路实验室一致。输入框内保留原生输入操作。</p>
+      <dl>
+        <div>
+          <dt><kbd>⌘ / Ctrl</kbd> + <kbd>Enter</kbd></dt>
+          <dd>测试波形</dd>
+        </div>
+        <div>
+          <dt><kbd>⌘ / Ctrl</kbd> + <kbd>Z</kbd></dt>
+          <dd>撤销；连线时撤回拐点</dd>
+        </div>
+        <div>
+          <dt><kbd>⌘ / Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd></dt>
+          <dd>重做</dd>
+        </div>
+        <div>
+          <dt><kbd>R</kbd></dt>
+          <dd>旋转选中元件</dd>
+        </div>
+        <div>
+          <dt><kbd>X</kbd> / <kbd>Y</kbd></dt>
+          <dd>镜像选中元件</dd>
+        </div>
+        <div>
+          <dt><kbd>D</kbd></dt>
+          <dd>复制选中元件</dd>
+        </div>
+        <div>
+          <dt><kbd>W</kbd></dt>
+          <dd>从选中元件或导线开始连线</dd>
+        </div>
+        <div>
+          <dt><kbd>方向键</kbd></dt>
+          <dd>移动选中元件；Shift 加速</dd>
+        </div>
+        <div>
+          <dt><kbd>Delete</kbd> / <kbd>Backspace</kbd></dt>
+          <dd>删除；连线时撤回拐点</dd>
+        </div>
+        <div>
+          <dt><kbd>Esc</kbd></dt>
+          <dd>取消连线或清除选择</dd>
+        </div>
+        <div>
+          <dt><kbd>?</kbd></dt>
+          <dd>打开本帮助</dd>
+        </div>
+      </dl>
+      <p>选中导线后可拖动线段和拐点；双击导线增加拐点，方向键微调。</p>
+    </dialog>
+    <!-- shell:scripts -->
+    <script src="/features/circuit/circuit-engine.js"></script>
+    <script src="/features/circuit/circuit-renderer.js"></script>
+    <script src="/features/circuit/circuit-wiring.js"></script>
+    <script src="/features/circuit/circuit-layout.js"></script>
+    <script src="/features/circuit/circuit-history.js"></script>
+    <script src="/features/circuit/circuit-shortcuts.js"></script>
+    <script src="/features/circuit/circuit-viewport.js"></script>
+    <script src="/features/circuit/circuit-challenge.js"></script>
+    <script src="/features/circuit/circuit-mobile.js"></script>
+  </body>
+</html>

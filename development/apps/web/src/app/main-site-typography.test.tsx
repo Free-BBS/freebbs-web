@@ -5,7 +5,7 @@ import { act, renderHook } from '@testing-library/react';
 import { mainSiteTypography } from './MainSiteHeader.js';
 import { useMainSiteTypography, TYPOGRAPHY_STORAGE_KEY } from './main-site-typography.js';
 
-const sharedScript = readFileSync(resolve(process.cwd(), '../public/typography.js'), 'utf8');
+const sharedScript = readFileSync(resolve(process.cwd(), '../public/shell/typography.js'), 'utf8');
 
 afterEach(() => {
   document.documentElement.removeAttribute('style');

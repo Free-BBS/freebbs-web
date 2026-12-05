@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
-const shortcuts = require('../public/circuit-shortcuts');
+const shortcuts = require('../public/features/circuit/circuit-shortcuts');
 
 function eventTarget() {
   const listeners = new Map();
@@ -388,12 +388,12 @@ test('native dialog cancellation, external closing and inactive help maintain ac
 });
 
 test('editor page loads the shortcut and history modules first and exposes keyboard help and action buttons', () => {
-  const html = fs.readFileSync(path.join(__dirname, '../public/circuit.html'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, '../public/pages/circuit.html'), 'utf8');
   const scriptPaths = [...html.matchAll(/<script src="([^"]+)"/g)].map((match) => match[1]);
-  assert.ok(scriptPaths.indexOf('/circuit-shortcuts.js') >= 0);
-  assert.ok(scriptPaths.indexOf('/circuit-history.js') >= 0);
-  assert.ok(scriptPaths.indexOf('/circuit-shortcuts.js') < scriptPaths.indexOf('/circuit.js'));
-  assert.ok(scriptPaths.indexOf('/circuit-history.js') < scriptPaths.indexOf('/circuit.js'));
+  assert.ok(scriptPaths.indexOf('/features/circuit/circuit-shortcuts.js') >= 0);
+  assert.ok(scriptPaths.indexOf('/features/circuit/circuit-history.js') >= 0);
+  assert.ok(scriptPaths.indexOf('/features/circuit/circuit-shortcuts.js') < scriptPaths.indexOf('/features/circuit/circuit.js'));
+  assert.ok(scriptPaths.indexOf('/features/circuit/circuit-history.js') < scriptPaths.indexOf('/features/circuit/circuit.js'));
   for (const id of [
     'undo',
     'redo',

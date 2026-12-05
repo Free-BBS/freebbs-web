@@ -41,7 +41,7 @@ async function main() {
     fixture('early-ddl', 26.99, 27, { kind: 'deadline' }),
   );
   const { server } = createEconomyPreview({
-    extraPages: { '/workbench': 'workbench.html' },
+    extraPages: { '/workbench': 'pages/workbench.html' },
     previewApiHandler: preview.handle,
   });
   await new Promise((resolve) => {

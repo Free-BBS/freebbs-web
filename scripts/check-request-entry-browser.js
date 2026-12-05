@@ -40,7 +40,7 @@ async function main() {
           token: window.freeBbsApp.userState.token,
           uid: window.freeBbsApp.userState.uid,
           runtime: typeof window.freeBbsRequests?.request,
-          scripts: document.querySelectorAll('script[src="/request-runtime.js"]').length,
+          scripts: document.querySelectorAll('script[src="/shell/request-runtime.js"]').length,
         };
       }),
       { token: TOKEN, uid: 'u_preview01', runtime: 'function', scripts: 1 },

@@ -3,7 +3,7 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { normalizePreview, markup, diagramBounds } = require('../public/discussion-previews');
+const { normalizePreview, markup, diagramBounds } = require('../public/features/discussion/discussion-previews');
 
 const cid = 'c_0123456789abcdef01234567';
 const tid = 't_0123456789abcdef';
@@ -21,7 +21,7 @@ test('tool thumbnails reference a saved tool and open the post rather than execu
 });
 
 test('feed nameplates wrap as whole badges instead of squeezing their labels into the narrow author slot', () => {
-  const css = fs.readFileSync(path.join(__dirname, '../public/discussion.css'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '../public/features/discussion/discussion.css'), 'utf8');
   assert.match(
     css,
     /\.discussion-post-source\s*>\s*\.discussion-author-link:not\([^}]+max-width: 100%;/,
@@ -53,9 +53,9 @@ function toolPreviewEnvironment(fetch) {
     querySelectorAll: (selector) => (selector.endsWith(' img') ? [] : [host]),
     contains: () => !removed,
   };
-  const window = { FreeBbsToolEmbeds: require('../public/tool-embeds') };
+  const window = { FreeBbsToolEmbeds: require('../public/features/tools/tool-embeds') };
   vm.runInNewContext(
-    fs.readFileSync(path.join(__dirname, '../public/discussion-previews.js'), 'utf8'),
+    fs.readFileSync(path.join(__dirname, '../public/features/discussion/discussion-previews.js'), 'utf8'),
     {
       window,
       fetch,

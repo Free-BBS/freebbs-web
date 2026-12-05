@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN" data-shell="app">
+  <head>
+    <!-- shell:head -->
+    <meta name="description" content="FreeBBS 管理员数据保存检查。" />
+    <title>FREE-BBS - 数据保存</title>
+    <link rel="stylesheet" href="/features/admin/data-retention.css" />
+    <link rel="stylesheet" href="/features/admin/admin-navigation.css" />
+    <!-- shell:head-end -->
+  </head>
+  <body class="system-settings-page retention-page admin-settings-detail-page">
+    <div class="page-shell page-shell-settings">
+      <!-- shell:header -->
+
+      <main class="main-content settings-main system-settings-main">
+        <nav class="admin-settings-navigation" aria-label="管理员页面导航">
+          <a
+            class="system-settings-back bbs-action"
+            data-action-tone="secondary"
+            href="/system-settings"
+            ><img class="ui-icon" src="/assets/icons/arrow-left.svg" alt="" aria-hidden="true" /> 返回系统设置</a
+          >
+        </nav>
+        <section
+          class="system-settings-shell system-settings-detail-shell retention-shell"
+          aria-labelledby="retention-title"
+        >
+          <header class="system-settings-intro">
+            <h1 id="retention-title">数据保存</h1>
+            <p>核对各类资料的保存安排，及时发现需要处理的记录。</p>
+          </header>
+          <p id="retention-access" role="status">此页面仅供网站管理员使用，请先登录管理员账号。</p>
+          <div id="data-retention-content" hidden>
+            <div class="retention-summary">
+              <p>
+                <strong>本页只检查，不执行删除。</strong
+                >五年安排为待确认的分类方案；现有审核证据等清理机制继续运行，其他新增长期清理尚未启用。
+              </p>
+              <p>没有到期记录不代表保存措施全部完成。未知或未覆盖的类别仍需核对。</p>
+            </div>
+            <div class="retention-toolbar">
+              <p id="retention-status" role="status" aria-live="polite"></p>
+              <button
+                class="bbs-action"
+                data-action-tone="secondary"
+                id="retention-refresh"
+                type="button"
+              >
+                重新检查
+              </button>
+            </div>
+            <div class="retention-categories" id="retention-categories"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- shell:scripts -->
+    <script src="/features/admin/data-retention.js"></script>
+  </body>
+</html>

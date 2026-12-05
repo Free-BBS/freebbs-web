@@ -283,10 +283,10 @@ async function createIdentityUsabilityPreview() {
     extraApi: api,
     allowDemoAuthentication: true,
     extraPages: {
-      '/adminusers': 'adminusers.html',
-      '/login': 'login.html',
-      '/remake': 'remake.html',
-      '/register': 'register.html',
+      '/adminusers': 'pages/adminusers.html',
+      '/login': 'pages/login.html',
+      '/remake': 'pages/remake.html',
+      '/register': 'pages/register.html',
     },
     transformHtml(html) {
       const script = `<script>const demo = new URLSearchParams(location.search).get('demo');if (demo === 'student' || demo === 'admin') {document.cookie = 'freebbs_demo_account=' + (demo === 'admin' ? '1' : '2') + ';Path=/;SameSite=Strict';localStorage.removeItem('free_bbs_user');}</script>`;

@@ -3,15 +3,15 @@ const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
 const test = require('node:test');
-const { readRecentRoute, installHomeResume } = require('../public/home');
+const { readRecentRoute, installHomeResume } = require('../public/features/home/home-page');
 const { createHomePreviewServer, patchScript } = require('./preview-home');
 const { servedPage } = require('./helpers/served-page');
 
 const root = path.resolve(__dirname, '..');
 const origin = 'http://127.0.0.1:3000';
-const html = servedPage(path.join(root, 'public/index.html'));
-const source = fs.readFileSync(path.join(root, 'public/home.js'), 'utf8');
-const css = fs.readFileSync(path.join(root, 'public/home.css'), 'utf8');
+const html = servedPage(path.join(root, 'public/pages/index.html'));
+const source = fs.readFileSync(path.join(root, 'public/features/home/home-page.js'), 'utf8');
+const css = fs.readFileSync(path.join(root, 'public/features/home/home.css'), 'utf8');
 const storage = (data) => ({ getItem: () => JSON.stringify(data) });
 
 test('homepage motto preserves FREE BBS initials and names the shared study space', () => {
@@ -57,12 +57,12 @@ test('homepage retains all original data hooks, with each id unique', () => {
     'user-name',
   ])
     assert.ok(ids.includes(id), id);
-  assert.ok(html.indexOf('src="/app.js"') < html.indexOf('src="/home.js"'));
-  assert.ok(html.indexOf('href="/home.css"') > html.indexOf('href="/layout-fixes.css"'));
+  assert.ok(html.indexOf('src="/shell/app.js"') < html.indexOf('src="/features/home/home-page.js"'));
+  assert.ok(html.indexOf('href="/features/home/home.css"') > html.indexOf('href="/shell/layout-fixes.css"'));
 });
 
 test('homepage loads the top ten heat users in a five-row scrollable viewport', () => {
-  const app = fs.readFileSync(path.join(root, 'public/app.js'), 'utf8');
+  const app = fs.readFileSync(path.join(root, 'public/shell/app.js'), 'utf8');
   assert.match(app, /leaderboard\/heat\?limit=10/);
   assert.match(html, /热力榜前十/);
   assert.match(html, /aria-label="热力榜前十，每次显示五人，可上下滚动"/);
@@ -74,7 +74,7 @@ test('homepage links to independent about and staff pages without obsolete foldi
   assert.doesNotMatch(html, /id="(?:about-freebbs|freebbs-staff)"|home-course-shortcuts/);
   for (const route of ['about', 'staff']) {
     assert.ok(html.includes(`href="/${route}"`));
-    const page = servedPage(path.join(root, 'public', `${route}.html`));
+    const page = servedPage(path.join(root, 'public', 'pages', `${route}.html`));
     if (route === 'about') {
       assert.match(page, /建设中 · 暂未开放/);
       assert.match(page, /development-construction-bbs-v2\.webp/);
@@ -82,7 +82,7 @@ test('homepage links to independent about and staff pages without obsolete foldi
     } else {
       assert.doesNotMatch(page, /建设中 · 暂未开放/);
       assert.match(page, /工作人员/);
-      assert.match(page, /src="\/staff\.js(?:\?v=[a-z0-9-]+)?"/);
+      assert.match(page, /src="\/features\/site-info\/staff\.js(?:\?v=[a-z0-9-]+)?"/);
     }
   }
 });
@@ -263,7 +263,7 @@ test('session change revalidates access and ignores the previous in-flight sessi
 });
 
 test('preview patches fail closed if the application API declaration changes', () => {
-  for (const name of ['app.js', 'notifications.js', 'username-guard.js']) {
+  for (const name of ['shell/app.js', 'shell/notifications.js', 'shell/username-guard.js']) {
     const original = fs.readFileSync(path.join(root, 'public', name), 'utf8');
     const patched = patchScript(original, `/${name}`);
     assert.match(patched, /const (?:API_BASE_URL|apiBase|api) = '\/api';/);
@@ -289,14 +289,14 @@ test('isolated preview serves labelled mocks and forbids writes, remote hosts an
   assert.match(homepage.headers.get('content-security-policy'), /connect-src 'self'/);
   assert.match(await homepage.text(), /动态与数字均为演示数据/);
   for (const route of [
-    '/app.js',
-    '/home.js',
-    '/home.css',
-    '/site-info.css',
+    '/shell/app.js',
+    '/features/home/home-page.js',
+    '/features/home/home.css',
+    '/features/site-info/site-info.css',
     '/about',
     '/staff',
-    '/notifications.js',
-    '/username-guard.js',
+    '/shell/notifications.js',
+    '/shell/username-guard.js',
     '/assets/signals_island.webp',
   ])
     assert.equal((await fetch(base + route)).status, 200, route);

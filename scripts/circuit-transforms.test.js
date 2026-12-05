@@ -3,8 +3,8 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const engine = require('../public/circuit-engine');
-const renderer = require('../public/circuit-renderer');
+const engine = require('../public/features/circuit/circuit-engine');
+const renderer = require('../public/features/circuit/circuit-renderer');
 
 const orientations = [0, 90, 180, 270].flatMap((rotation) =>
   [false, true].flatMap((mirrorX) =>
@@ -217,7 +217,7 @@ class Element {
 function render(part, options = {}) {
   const context = vm.createContext({ document: { createElementNS: (_, tag) => new Element(tag) } });
   vm.runInContext(
-    fs.readFileSync(path.join(__dirname, '../public/circuit-renderer.js'), 'utf8'),
+    fs.readFileSync(path.join(__dirname, '../public/features/circuit/circuit-renderer.js'), 'utf8'),
     context,
   );
   const container = new Element('div');

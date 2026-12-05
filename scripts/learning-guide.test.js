@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { steps, courseSteps, install } = require('../public/learning-guide');
+const { steps, courseSteps, install } = require('../public/features/learning/learning-guide');
 
 const root = path.resolve(__dirname, '..');
 test('optional newcomer guide covers the complete route without grading, consent changes or auto prompts', () => {
@@ -16,7 +16,7 @@ test('optional newcomer guide covers the complete route without grading, consent
   assert.match(text, /批注正文和聊天内容不进入过程统计/);
   assert.match(steps[0].text, /基础条件以正文为准/);
   assert.doesNotMatch(steps[0].text, /概览.*需要哪些基础/);
-  const source = fs.readFileSync(path.join(root, 'public/learning-guide.js'), 'utf8');
+  const source = fs.readFileSync(path.join(root, 'public/features/learning/learning-guide.js'), 'utf8');
   assert.doesNotMatch(source, /callApi|localStorage|knowledge:ask|\.confirm\(/);
 });
 
@@ -301,16 +301,16 @@ test('unavailable knowledge entries stay inside the guide and a missing destinat
 });
 
 test('Max-generated small exercises have a visible boundary from official self-tests', () => {
-  const html = fs.readFileSync(path.join(root, 'public/knowledge.html'), 'utf8');
-  const pageSource = fs.readFileSync(path.join(root, 'public/knowledge.js'), 'utf8');
+  const html = fs.readFileSync(path.join(root, 'public/pages/knowledge.html'), 'utf8');
+  const pageSource = fs.readFileSync(path.join(root, 'public/features/knowledge/knowledge.js'), 'utf8');
   assert.match(html, /data-chat-prompt="给我一道检查理解的小题"/);
   assert.match(html, /title="Max 生成练习，不计正式自测与星标"/);
   assert.match(html, /Max 小题不计正式自测 · 对话不写入讨论区/);
   assert.match(pageSource, /status \|\| 'Max 小题不计正式自测 · 对话不写入讨论区'/);
 });
 test('the reading surface remains unique and annotations only open tools around the official document', () => {
-  const html = fs.readFileSync(path.join(root, 'public/knowledge.html'), 'utf8');
-  const annotation = fs.readFileSync(path.join(root, 'public/knowledge-annotations.js'), 'utf8');
+  const html = fs.readFileSync(path.join(root, 'public/pages/knowledge.html'), 'utf8');
+  const annotation = fs.readFileSync(path.join(root, 'public/features/knowledge/knowledge-annotations.js'), 'utf8');
   assert.equal([...html.matchAll(/id="knowledge-body"/g)].length, 1);
   assert.doesNotMatch(html, /id="learning-annotated-document"/);
   const refresh = annotation.slice(

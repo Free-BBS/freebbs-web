@@ -3,11 +3,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
-const engine = require('../public/circuit-engine');
-const annotations = require('../public/circuit-annotations');
+const engine = require('../public/features/circuit/circuit-engine');
+const annotations = require('../public/features/circuit/circuit-annotations');
 
 const source = fs.readFileSync(
-  path.join(__dirname, '../public/circuit-annotation-controls.js'),
+  path.join(__dirname, '../public/features/circuit/circuit-annotation-controls.js'),
   'utf8',
 );
 const clone = (value) => JSON.parse(JSON.stringify(value));

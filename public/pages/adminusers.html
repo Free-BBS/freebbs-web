@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="zh-CN" data-shell="app">
+  <head>
+    <!-- shell:head -->
+    <meta name="description" content="FREE-BBS 用户与权限管理。" />
+    <title>FREE-BBS - 用户管理</title>
+    <link rel="stylesheet" href="/features/admin/adminusers.css" />
+    <link rel="stylesheet" href="/shell/account-identity.css" />
+    <link rel="stylesheet" href="/shell/user-certifications.css" />
+    <link rel="stylesheet" href="/features/learning/learning-analytics.css" />
+    <link rel="stylesheet" href="/features/learning/learning-research.css" />
+    <link rel="stylesheet" href="/features/admin/registration-whitelist.css" />
+    <link rel="stylesheet" href="/features/admin/admin-navigation.css" />
+    <!-- shell:head-end -->
+  </head>
+  <body class="adminusers-page admin-settings-detail-page">
+    <div class="page-shell page-shell-settings">
+      <template data-shell-slot="brand-end">
+          <span class="brand-subtitle">Electronic Learning Platform</span>
+      </template>
+      <!-- shell:header -->
+
+      <main
+        class="main-content settings-main hidden"
+        id="admin-users-content"
+        data-admin-content
+        data-page-title="用户管理"
+      >
+        <nav class="admin-settings-navigation" aria-label="管理员页面导航">
+          <a
+            class="system-settings-back bbs-action"
+            data-action-tone="secondary"
+            href="/system-settings"
+            ><img class="ui-icon" src="/assets/icons/arrow-left.svg" alt="" aria-hidden="true" /> 返回系统设置</a
+          >
+        </nav>
+        <section class="settings-shell admin-directory-shell" aria-label="用户管理">
+          <header class="admin-page-header">
+            <div class="admin-page-heading">
+              <p>USER DIRECTORY</p>
+            </div>
+            <div class="admin-header-actions">
+              <a
+                class="admin-button admin-button-secondary bbs-action"
+                data-action-tone="secondary"
+                href="#registration-whitelist-panel"
+                >注册白名单</a
+              >
+              <a
+                class="admin-button admin-button-secondary bbs-action"
+                data-action-tone="secondary"
+                href="#training-roster-panel"
+                >学培待授权名单</a
+              >
+              <button
+                class="admin-button admin-button-secondary admin-export-button bbs-action"
+                data-action-tone="secondary"
+                id="admin-export-ai-dialogs"
+                type="button"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14" />
+                </svg>
+                <span>导出 AI 聊天</span>
+              </button>
+              <button
+                class="admin-button admin-button-primary admin-add-button bbs-action"
+                data-action-tone="primary"
+                id="admin-add-user"
+                type="button"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+                <span>新增用户</span>
+              </button>
+            </div>
+          </header>
+
+          <details class="admin-utility-settings training-roster" id="training-roster-panel">
+            <summary>
+              <span>
+                <strong>学培待授权名单</strong>
+                <small>给尚未注册的同学发放专属注册链接</small>
+              </span>
+              <span class="admin-utility-summary-state">展开</span>
+            </summary>
+            <div class="training-roster-body">
+              <p>
+                用专属链接完成注册后，系统按名单授予对应角色。每条链接限本人使用一次，换发后旧链接失效。
+              </p>
+              <form class="training-roster-form">
+                <label>
+                  姓名（每行一个）
+                  <textarea name="names" rows="3" maxlength="6500" required></textarea>
+                </label>
+                <label>
+                  学培身份
+                  <select name="staffRole">
+                    <option value="member">学培部部员</option>
+                    <option value="minister">学培部部长</option>
+                  </select>
+                </label>
+                <button class="admin-button bbs-action" data-action-tone="primary" type="submit">
+                  添加并生成注册链接
+                </button>
+              </form>
+              <p class="training-roster-status" role="status"></p>
+              <ul class="training-roster-list" aria-label="学培待授权名单记录"></ul>
+            </div>
+          </details>
+
+          <section
+            class="settings-shell registration-whitelist-panel"
+            id="registration-whitelist-panel"
+            aria-label="注册白名单管理"
+          >
+            <details class="whitelist-details" open>
+              <summary>
+                <span>注册白名单</span>
+                <span class="whitelist-count" data-whitelist-count>等待加载</span>
+              </summary>
+              <div class="whitelist-content">
+                <p class="whitelist-help">
+                  仅允许白名单内的身份注册。同一行填写的字段必须全部匹配，留空的字段不限制，每行至少填写一项。每条身份仅可注册一次。
+                </p>
+                <form class="whitelist-upload-form">
+                  <label class="whitelist-file-label"
+                    >Excel 白名单
+                    <input
+                      type="file"
+                      name="file"
+                      accept=".xlsx"
+                      required
+                      disabled
+                      aria-label="选择 Excel 注册白名单"
+                    />
+                  </label>
+                  <label
+                    >导入方式
+                    <select name="mode" aria-label="白名单导入方式" disabled>
+                      <option value="append">追加到现有白名单</option>
+                      <option value="replace">替换当前全部白名单</option>
+                    </select>
+                  </label>
+                  <button type="submit" class="admin-button" disabled>上传白名单</button>
+                  <button
+                    type="button"
+                    class="admin-button admin-button-secondary"
+                    data-whitelist-template
+                    disabled
+                  >
+                    下载 Excel 模板
+                  </button>
+                </form>
+                <p class="whitelist-help" data-whitelist-mode-help>
+                  支持 .xlsx 文件，最多 10,000 行、5 MB。导入错误时整份文件均不会生效。
+                </p>
+                <p class="whitelist-message" role="status" aria-live="polite">
+                  白名单工具正在加载。若长时间没有响应，请刷新页面。
+                </p>
+                <button
+                  type="button"
+                  class="admin-button admin-button-secondary"
+                  data-whitelist-retry
+                  disabled
+                >
+                  重新加载
+                </button>
+                <form class="whitelist-search-form" role="search">
+                  <input
+                    type="search"
+                    name="search"
+                    placeholder="搜索学号、姓名或邮箱"
+                    aria-label="搜索白名单"
+                    disabled
+                  />
+                  <button class="admin-button admin-button-secondary" type="submit" disabled>
+                    搜索
+                  </button>
+                </form>
+                <div class="whitelist-table-scroll" tabindex="0" aria-label="白名单记录">
+                  <table class="whitelist-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">学号</th>
+                        <th scope="col">姓名</th>
+                        <th scope="col">邮箱</th>
+                        <th scope="col">状态</th>
+                        <th scope="col">操作</th>
+                      </tr>
+                    </thead>
+                    <tbody></tbody>
+                  </table>
+                </div>
+                <div class="whitelist-pagination">
+                  <button
+                    type="button"
+                    class="admin-button admin-button-secondary"
+                    data-whitelist-prev
+                    disabled
+                  >
+                    上一页
+                  </button>
+                  <span data-whitelist-page></span>
+                  <button
+                    type="button"
+                    class="admin-button admin-button-secondary"
+                    data-whitelist-next
+                    disabled
+                  >
+                    下一页
+                  </button>
+                </div>
+              </div>
+            </details>
+          </section>
+          <section
+            id="admin-learning-data"
+            class="learning-data-panel"
+            aria-label="学习平台观察"
+            hidden
+          ></section>
+          <section class="admin-section hidden" id="admin-section" aria-label="用户管理设置">
+            <section
+              id="admin-platform-research"
+              data-learning-research-admin
+              aria-label="平台学习发展研究"
+              hidden
+            ></section>
+            <p
+              class="auth-message admin-message"
+              id="admin-message"
+              role="status"
+              aria-live="polite"
+            ></p>
+
+            <section
+              id="certifications"
+              class="admin-certifications"
+              aria-labelledby="admin-certifications-title"
+              hidden
+            >
+              <header class="certification-admin-heading">
+                <div>
+                  <h2 id="admin-certifications-title">身份认证审核</h2>
+                  <p>核实申请人身份后批准；通过前保留账号已有的认证身份。</p>
+                </div>
+                <strong id="admin-certification-pending">待审核 0 条</strong>
+              </header>
+              <div class="certification-admin-toolbar">
+                <label class="auth-field"
+                  ><span>申请状态</span
+                  ><select id="admin-certification-filter">
+                    <option value="pending">待审核</option>
+                    <option value="approved">已批准</option>
+                    <option value="rejected">未通过</option>
+                  </select></label
+                ><button
+                  type="button"
+                  id="admin-certification-refresh"
+                  class="certification-secondary"
+                >
+                  刷新申请
+                </button>
+              </div>
+              <p id="admin-certification-status" role="status" aria-live="polite"></p>
+              <div id="admin-certification-list" class="certification-admin-list"></div>
+              <div class="certification-pagination">
+                <button
+                  type="button"
+                  id="admin-certification-prev"
+                  class="certification-secondary"
+                  disabled
+                >
+                  上一页</button
+                ><span id="admin-certification-page"></span
+                ><button
+                  type="button"
+                  id="admin-certification-next"
+                  class="certification-secondary"
+                  disabled
+                >
+                  下一页
+                </button>
+              </div>
+            </section>
+            <section class="admin-directory-toolbar" aria-label="筛选用户">
+              <label class="admin-user-search" for="admin-user-search">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="11" cy="11" r="6.5" />
+                  <path d="m16 16 4 4" />
+                </svg>
+                <input
+                  id="admin-user-search"
+                  type="search"
+                  placeholder="搜索姓名、用户名、学号或邮箱"
+                  aria-label="搜索用户"
+                  autocomplete="off"
+                />
+              </label>
+              <label class="admin-user-filter">
+                <span>身份</span>
+                <select id="admin-user-role-filter" aria-label="按身份筛选用户">
+                  <option value="all">全部身份</option>
+                  <option value="admin">管理员</option>
+                  <option value="teacher">教师</option>
+                  <option value="ta">助教</option>
+                  <option value="student">学生</option>
+                  <option value="enterprise">企业</option>
+                </select>
+              </label>
+              <label class="admin-user-filter">
+                <span>负责范围</span>
+                <select id="admin-user-scope-filter" aria-label="按负责范围筛选用户">
+                  <option value="all">全部范围</option>
+                  <option value="board">讨论区负责人</option>
+                  <option value="course">课程资料负责人</option>
+                  <option value="none">无负责范围</option>
+                </select>
+              </label>
+              <div class="admin-user-result-count" aria-live="polite">
+                <strong id="admin-user-visible-count">0</strong>
+                <span id="admin-user-count-label">位用户</span>
+              </div>
+            </section>
+
+            <details class="admin-utility-settings">
+              <summary>
+                <span>
+                  <strong>附加设置</strong>
+                  <small>运势功能的全局行为</small>
+                </span>
+                <span class="admin-utility-summary-state">展开</span>
+              </summary>
+              <div class="admin-tools" aria-label="运势控制">
+                <div>
+                  <strong>运势加成</strong>
+                  <p class="admin-tools-copy">开启后，每次运势计算会额外增加 20 分。</p>
+                </div>
+                <label class="admin-toggle" for="fortune-bonus-toggle">
+                  <input id="fortune-bonus-toggle" type="checkbox" aria-label="启用运势加成" />
+                  <span aria-hidden="true"></span>
+                  <b>启用</b>
+                </label>
+              </div>
+            </details>
+
+            <section
+              id="admin-student-requests"
+              class="admin-users-table"
+              aria-label="学号绑定审核"
+              hidden
+            >
+              <h2>学号绑定申请</h2>
+              <p>核实申请人的真实姓名与学号归属后再批准。账号身份与权限不会随绑定变化。</p>
+              <div id="admin-student-request-list"></div>
+              <p id="admin-student-request-message" role="status" aria-live="polite"></p>
+            </section>
+            <section class="admin-users-table" aria-label="用户目录">
+              <header class="admin-user-list-heading">
+                <div>
+                  <h2>账号列表</h2>
+                  <p>选择一个账号，展开详细设置。</p>
+                </div>
+              </header>
+              <div class="admin-users" id="admin-users" role="list"></div>
+              <div class="admin-user-empty hidden" id="admin-user-empty">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="10" cy="10" r="5.5" />
+                  <path d="m14.5 14.5 4 4M5 20h14" />
+                </svg>
+                <strong>没有符合条件的用户</strong>
+                <span>换一个关键词或筛选条件试试。</span>
+              </div>
+            </section>
+          </section>
+        </section>
+      </main>
+
+      <footer class="site-footer">
+        <div class="footer-block footer-left">
+          <p>© 2026-2027 FREE BBS 工作组</p>
+        </div>
+
+        <div class="footer-block footer-center">
+          <div class="footer-links">
+            <a href="/staff">工作人员名单</a>
+            <a href="https://www.ee.tsinghua.edu.cn/" target="_blank" rel="noreferrer"
+              >清华大学电子系</a
+            >
+            <a href="https://www.eesast.com">电子系学生科协</a>
+          </div>
+          <p>&lt;京ICP备2025155858号-2&gt;</p>
+        </div>
+
+        <div class="footer-block footer-right">
+          <p><a href="mailto:feedback@free-bbs.cn">反馈：feedback@free-bbs.cn</a></p>
+        </div>
+      </footer>
+    </div>
+
+    <!-- shell:scripts -->
+    <script src="/features/admin/registration-whitelist.js"></script>
+    <script src="/features/admin/admin-ai-dialog-export.js"></script>
+    <script src="/features/admin/admin-account-credentials.js"></script>
+    <script src="/features/admin/admin-certifications.js"></script>
+    <script src="/features/training/training-roster.js"></script>
+    <script src="/features/learning/learning-analytics.js"></script>
+    <script src="/features/learning/learning-research.js"></script>
+  </body>
+</html>

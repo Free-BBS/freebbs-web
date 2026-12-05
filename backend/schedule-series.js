@@ -1,5 +1,5 @@
 const { createHash, randomBytes } = require('node:crypto');
-const { expand } = require('../public/schedule-recurrence');
+const { expand } = require('../public/features/workbench/schedule-recurrence');
 
 const SERIES_TABLE = `CREATE TABLE IF NOT EXISTS schedule_series (
   user_id BIGINT NOT NULL,

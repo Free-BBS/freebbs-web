@@ -67,7 +67,7 @@ async function main() {
     response
       .type('html')
       .send(
-        '<!doctype html><meta charset="utf-8"><title>Private images fixture</title><main></main><script src="/max-image-results.js"></script>',
+        '<!doctype html><meta charset="utf-8"><title>Private images fixture</title><main></main><script src="/features/max/max-image-results.js"></script>',
       ),
   );
   const backend = require('node:http').createServer(app);

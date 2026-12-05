@@ -96,7 +96,7 @@ describe('dark-theme contrast contract', () => {
   });
 
   it('shares opt-in action states with the main site and guards generic hover fills', () => {
-    expect(componentsCss).toContain("@import '../../../../../public/actions.css';");
+    expect(componentsCss).toContain("@import '../../../../../public/shell/actions.css';");
     for (const token of [
       '--action-primary-hover:',
       '--action-secondary:',

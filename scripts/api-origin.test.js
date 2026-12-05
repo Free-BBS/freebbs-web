@@ -4,7 +4,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-for (const file of ['auth.js', 'app.js']) {
+for (const file of ['features/auth/auth.js', 'shell/app.js']) {
   const source = fs.readFileSync(path.join(__dirname, '../public', file), 'utf8');
   const declaration = source.slice(0, source.indexOf('})();') + 5);
   const resolve = (location, override) =>

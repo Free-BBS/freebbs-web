@@ -7,8 +7,8 @@ const path = require('node:path');
 const puppeteer = require(process.env.PUPPETEER_MODULE || 'puppeteer');
 const { createOnboardingPreview } = require('./preview-onboarding');
 const { TOKEN } = require('./preview-economy');
-const { GUIDE_VERSION, LATEST_RELEASE } = require('../public/max-guide-releases');
-const { STEPS } = require('../public/max-guide-stations');
+const { GUIDE_VERSION, LATEST_RELEASE } = require('../public/features/max/max-guide-releases');
+const { STEPS } = require('../public/features/max/max-guide-stations');
 
 async function main() {
   const now = Date.parse('2026-09-28T00:00:00Z');

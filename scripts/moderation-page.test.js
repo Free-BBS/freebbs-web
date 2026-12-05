@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const { attachmentId, publishedLink, createClient, mount } = require('../public/moderation');
+const { attachmentId, publishedLink, createClient, mount } = require('../public/features/moderation/moderation');
 
 class Element {
   constructor(tag = 'div') {
@@ -624,7 +624,7 @@ test('API client rejects images containing active document formats', async () =>
   await assert.rejects(client.request('/moderation/attachments/id', {}, true), /图片格式/);
 });
 
-const appSource = fs.readFileSync(require.resolve('../public/app'), 'utf8');
+const appSource = fs.readFileSync(require.resolve('../public/shell/app'), 'utf8');
 function extract(start, end) {
   const from = appSource.indexOf(start);
   const to = appSource.indexOf(end, from + start.length);

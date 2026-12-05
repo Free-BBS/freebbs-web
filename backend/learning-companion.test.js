@@ -17,7 +17,7 @@ const {
   createMemoryAssessmentStore,
   gradeAnswer,
 } = require('./learning-assessment');
-const learningPolicy = require('../public/learning-policy');
+const learningPolicy = require('../public/features/learning/learning-policy');
 
 const parsed = parse(
   fs.readFileSync(

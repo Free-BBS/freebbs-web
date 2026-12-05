@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const policy = require('../public/learning-policy');
+const policy = require('../public/features/learning/learning-policy');
 const { TOKEN } = require('./preview-economy');
 
 const repo = path.resolve(__dirname, '..');
@@ -18,18 +18,18 @@ const output = path.resolve(
   new Date().toISOString().replace(/[:.]/g, '-'),
 );
 const sourceFiles = [
-  'public/learning-start.js',
-  'public/learning-start.css',
-  'public/learning-strategies.js',
-  'public/learning-policy.js',
-  'public/learning-workflow.js',
-  'public/learning-workflow-panel.js',
-  'public/learning-workflow-panel.css',
-  'public/learning-next-steps.js',
-  'public/knowledge.js',
-  'public/knowledge.html',
-  'public/knowledge-workspace.js',
-  'public/knowledge-workspace.css',
+  'public/features/learning/learning-start.js',
+  'public/features/learning/learning-start.css',
+  'public/features/learning/learning-strategies.js',
+  'public/features/learning/learning-policy.js',
+  'public/features/learning/learning-workflow.js',
+  'public/features/learning/learning-workflow-panel.js',
+  'public/features/learning/learning-workflow-panel.css',
+  'public/features/learning/learning-next-steps.js',
+  'public/features/knowledge/knowledge.js',
+  'public/pages/knowledge.html',
+  'public/features/knowledge/knowledge-workspace.js',
+  'public/features/knowledge/knowledge-workspace.css',
   'backend/learning-companion.js',
   'backend/server.js',
   'scripts/preview-learning-workspace.js',

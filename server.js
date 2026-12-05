@@ -16,54 +16,60 @@ const developmentDir = path.join(__dirname, 'development', 'apps', 'web', 'dist'
 // One table: each clean URL and the page file behind it. The first URL listed for a file is its
 // canonical address; requests for the raw /<file>.html are redirected there.
 const pages = [
-  ['/about', '/about.html'],
-  ['/staff', '/staff.html'],
-  ['/laboratory', '/laboratory.html'],
-  ['/code-lab', '/code-lab.html'],
-  ['/pbl', '/pbl.html'],
-  ['/creative-workshop', '/creative-workshop.html'],
-  ['/search', '/search.html'],
-  ['/surveys', '/surveys.html'],
-  ['/system-settings/surveys', '/system-settings-surveys.html'],
-  ['/adminusers', '/adminusers.html'],
-  ['/aichat', '/aichat.html'],
-  ['/course', '/course.html'],
-  ['/course-map-editor', '/course-map-editor.html'],
-  ['/circuit', '/circuit.html'],
-  ['/circuits', '/circuit.html'],
-  ['/circuit-embed', '/circuit-embed.html'],
-  ['/circuit-challenge', '/circuit-challenge.html'],
-  ['/discussion', '/discussion.html'],
-  ['/moderation', '/moderation.html'],
-  ['/privacy', '/privacy.html'],
-  ['/publish', '/publish.html'],
-  ['/electromagnetic', '/electromagnetic.html'],
-  ['/inventory', '/inventory.html'],
-  ['/guide', '/guide.html'],
-  ['/tool-workshop', '/tool-workshop.html'],
-  ['/knowledge', '/knowledge.html'],
-  ['/markdown-editor', '/markdown-editor.html'],
-  ['/login', '/login.html'],
-  ['/profile', '/profile.html'],
-  ['/ranch', '/ranch.html'],
-  ['/ranch-dye', '/ranch-dye.html'],
-  ['/ranch-gallery', '/ranch-gallery.html'],
-  ['/register', '/register.html'],
-  ['/remake', '/remake.html'],
-  ['/settings', '/settings.html'],
-  ['/system-settings', '/system-settings.html'],
-  ['/system-settings/announcements', '/system-settings-announcements.html'],
-  ['/system-settings/rewards', '/system-settings-rewards.html'],
-  ['/system-settings/course-materials', '/system-settings-course-materials.html'],
-  ['/system-settings/model', '/system-settings-model.html'],
-  ['/system-settings/data-retention', '/system-settings-data-retention.html'],
-  ['/workbench', '/workbench.html'],
-  ['/training', '/training.html'],
-  ['/world', '/world.html'],
+  ['/about', '/pages/about.html'],
+  ['/staff', '/pages/staff.html'],
+  ['/laboratory', '/pages/laboratory.html'],
+  ['/code-lab', '/pages/code-lab.html'],
+  ['/pbl', '/pages/pbl.html'],
+  ['/creative-workshop', '/pages/creative-workshop.html'],
+  ['/search', '/pages/search.html'],
+  ['/surveys', '/pages/surveys.html'],
+  ['/system-settings/surveys', '/pages/system-settings-surveys.html'],
+  ['/adminusers', '/pages/adminusers.html'],
+  ['/aichat', '/pages/aichat.html'],
+  ['/course', '/pages/course.html'],
+  ['/course-map-editor', '/pages/course-map-editor.html'],
+  ['/circuit', '/pages/circuit.html'],
+  ['/circuits', '/pages/circuit.html'],
+  ['/circuit-embed', '/pages/circuit-embed.html'],
+  ['/circuit-challenge', '/pages/circuit-challenge.html'],
+  ['/discussion', '/pages/discussion.html'],
+  ['/moderation', '/pages/moderation.html'],
+  ['/privacy', '/pages/privacy.html'],
+  ['/publish', '/pages/publish.html'],
+  ['/electromagnetic', '/pages/electromagnetic.html'],
+  ['/inventory', '/pages/inventory.html'],
+  ['/guide', '/pages/guide.html'],
+  ['/tool-workshop', '/pages/tool-workshop.html'],
+  ['/knowledge', '/pages/knowledge.html'],
+  ['/markdown-editor', '/pages/markdown-editor.html'],
+  ['/login', '/pages/login.html'],
+  ['/profile', '/pages/profile.html'],
+  ['/ranch', '/pages/ranch.html'],
+  ['/ranch-dye', '/pages/ranch-dye.html'],
+  ['/ranch-gallery', '/pages/ranch-gallery.html'],
+  ['/register', '/pages/register.html'],
+  ['/remake', '/pages/remake.html'],
+  ['/settings', '/pages/settings.html'],
+  ['/system-settings', '/pages/system-settings.html'],
+  ['/system-settings/announcements', '/pages/system-settings-announcements.html'],
+  ['/system-settings/rewards', '/pages/system-settings-rewards.html'],
+  ['/system-settings/course-materials', '/pages/system-settings-course-materials.html'],
+  ['/system-settings/model', '/pages/system-settings-model.html'],
+  ['/system-settings/data-retention', '/pages/system-settings-data-retention.html'],
+  ['/workbench', '/pages/workbench.html'],
+  ['/training', '/pages/training.html'],
+  ['/world', '/pages/world.html'],
 ];
 const pageRoutes = new Map(pages);
+// These two standalone HTML entries have always been served directly.
+pageRoutes.set('/learning-policy-lab.html', '/pages/learning-policy-lab.html');
+pageRoutes.set('/404.html', '/pages/404.html');
 const htmlRedirects = new Map([['/index.html', '/']]);
-for (const [route, file] of pages) if (!htmlRedirects.has(file)) htmlRedirects.set(file, route);
+for (const [route, file] of pages) {
+  const alias = '/' + path.posix.basename(file);
+  if (!htmlRedirects.has(alias)) htmlRedirects.set(alias, route);
+}
 
 const mimeTypes = {
   '.css': 'text/css; charset=utf-8',
@@ -83,7 +89,7 @@ const mimeTypes = {
 };
 
 function sendNotFoundPage(response) {
-  const filePath = path.join(publicDir, '404.html');
+  const filePath = path.join(publicDir, 'pages', '404.html');
   fs.readFile(filePath, (error, data) => {
     if (error) {
       response.writeHead(404, {
@@ -231,7 +237,7 @@ const server = http.createServer((request, response) => {
     return;
   }
 
-  const urlPath = cleanPath === '/' ? '/index.html' : pageRoutes.get(cleanPath) || cleanPath;
+  const urlPath = cleanPath === '/' ? '/pages/index.html' : pageRoutes.get(cleanPath) || cleanPath;
   // URL paths always use `/`, even when the static server is running on Windows.
   // Using path.normalize here turns `/vendor/...` into `\\vendor\\...`, which
   // prevents vendor requests from being recognized and makes every dependency 404.

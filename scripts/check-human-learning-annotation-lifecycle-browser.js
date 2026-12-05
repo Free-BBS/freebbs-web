@@ -9,7 +9,7 @@ const puppeteer = require(process.env.PUPPETEER_MODULE || 'puppeteer');
 const { createLearningPreview, users } = require('./preview-learning-workspace');
 const { listenAllowedLoopback } = require('./fixtures/allowed-loopback');
 const { validateEntry, documentVersion } = require('../backend/learning-workspace');
-const { stableBlocks } = require('../public/knowledge-annotations');
+const { stableBlocks } = require('../public/features/knowledge/knowledge-annotations');
 
 const FIXTURE = '本地评注生命周期夹具（不是正式课程正文）';
 const PRIVATE = '仅本人可见：本地评注生命周期夹具';
@@ -375,7 +375,7 @@ async function main() {
         expected: 'A cancelled original-text range is no longer an actionable quote.',
         actual: cancelled,
         savedAfterCancel: ownAnnotations().length - beforeCancelledSave,
-        files: ['public/knowledge-annotations.js:479', 'public/knowledge-annotations.js:716'],
+        files: ['public/features/knowledge/knowledge-annotations.js:479', 'public/features/knowledge/knowledge-annotations.js:716'],
       });
     else observe('cancelled keyboard range cannot accidentally save a previous quote');
     await page.screenshot({ path: path.join(output, 'keyboard-cancel-selection.png') });
@@ -411,7 +411,7 @@ async function main() {
           requests: reapplyRequests,
           status: await page.$eval('#learning-annotation-status', (item) => item.textContent),
         },
-        files: ['public/knowledge-annotations.js:630', 'public/knowledge-workspace.js:1306'],
+        files: ['public/features/knowledge/knowledge-annotations.js:630', 'public/features/knowledge/knowledge-workspace.js:1306'],
       });
     else {
       assert.ok(reapplyRequests.some((item) => item.method === 'POST' && item.status === 201));
@@ -592,7 +592,7 @@ async function main() {
         actual: imageAfterRevision,
         oldDocumentVersion: imageEntry.annotation.anchor.documentVersion,
         currentDocumentVersion: nodes[1].documentVersion,
-        files: ['public/knowledge-annotations.js:271', 'public/knowledge-annotations.js:64'],
+        files: ['public/features/knowledge/knowledge-annotations.js:271', 'public/features/knowledge/knowledge-annotations.js:64'],
       });
     else {
       for (const entry of [imageEntry, legacyImageEntry])

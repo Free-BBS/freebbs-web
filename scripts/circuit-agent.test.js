@@ -1,8 +1,8 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const engine = require('../public/circuit-engine');
-const protocol = require('../public/circuit-ai-actions');
-const agent = require('../public/circuit-agent');
+const engine = require('../public/features/circuit/circuit-engine');
+const protocol = require('../public/features/circuit/circuit-ai-actions');
+const agent = require('../public/features/circuit/circuit-agent');
 const { validateCircuitAssistantInput } = require('../backend/circuit-assistant');
 
 const copy = (value) => JSON.parse(JSON.stringify(value));

@@ -5,8 +5,8 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const publicDir = path.join(__dirname, '..', 'public');
-const source = fs.readFileSync(path.join(publicDir, 'knowledge.js'), 'utf8');
-const html = fs.readFileSync(path.join(publicDir, 'knowledge.html'), 'utf8');
+const source = fs.readFileSync(path.join(publicDir, 'features/knowledge/knowledge.js'), 'utf8');
+const html = fs.readFileSync(path.join(publicDir, 'pages/knowledge.html'), 'utf8');
 const start = source.indexOf('  function setHidden(');
 const end = source.indexOf('  function bindChatControls(', start);
 assert.ok(start > 0 && end > start, 'discussion controller is present');
@@ -353,7 +353,7 @@ test('knowledge origins has authored prose and a fallback outside editable Markd
   assert.match(html, /id="knowledge-history-empty"\s+role="status"/);
   assert.ok(html.indexOf('id="knowledge-history"') > html.indexOf('id="knowledge-reading"'));
   assert.ok(html.indexOf('id="knowledge-history"') < html.indexOf('id="knowledge-body"'));
-  const css = fs.readFileSync(path.join(publicDir, 'course.css'), 'utf8');
+  const css = fs.readFileSync(path.join(publicDir, 'features/course/course.css'), 'utf8');
   assert.match(css, /\.knowledge-discussion-detail-actions\s*\{[^}]*position: sticky/);
   assert.match(css, /\.knowledge-chat-fab\.is-active\s*\{[^}]*visibility: hidden/);
 });

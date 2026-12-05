@@ -129,7 +129,7 @@ function wienChallenge(overrides = {}) {
 }
 
 function harness(mode = 'register', next = '', options = {}) {
-  const page = readPublic(mode === 'register' ? 'register.html' : `${mode}.html`);
+  const page = readPublic(mode === 'register' ? 'pages/register.html' : `${mode}.html`);
   const elements = new Map();
   for (const [, id] of page.matchAll(/\bid="([^"]+)"/g)) elements.set(id, createElement());
   const element = (id) => elements.get(id);
@@ -256,7 +256,7 @@ function harness(mode = 'register', next = '', options = {}) {
       };
     },
   });
-  for (const file of ['wien-oscillator-model.js', 'auth-challenge.js', 'auth.js']) {
+  for (const file of ['features/labs/wien-oscillator-model.js', 'features/auth/auth-challenge.js', 'features/auth/auth.js']) {
     vm.runInContext(readPublic(file), context, { filename: file });
   }
   return {
@@ -281,7 +281,7 @@ function harness(mode = 'register', next = '', options = {}) {
 }
 
 test('registration declares an adjacent accessible error for each editable field', () => {
-  const html = readPublic('register.html');
+  const html = readPublic('pages/register.html');
   for (const id of [
     'auth-username',
     'auth-full-name',
@@ -298,7 +298,7 @@ test('registration declares an adjacent accessible error for each editable field
     assert.match(html, new RegExp(`<span\\b[^>]*id="${id}-error"[^>]*role="alert"[^>]*hidden`));
   }
   assert.match(html, /<form\b[^>]*\bnovalidate\b/);
-  const css = readPublic('registration.css');
+  const css = readPublic('features/auth/registration.css');
   assert.match(css, /--auth-error-color: #ff9daa/);
   assert.match(css, /body\.theme-light[\s\S]*?--auth-error-color: #b3263b/);
   assert.match(css, /input\[aria-invalid='true'\]/);
@@ -864,7 +864,7 @@ function assertResistanceLabel(h, id, expectedOhms) {
 }
 
 test('Wien resistor values are labelled in the circuit without live gain, Q, or pass indicators', () => {
-  const source = readPublic('auth-challenge.js');
+  const source = readPublic('features/auth/auth-challenge.js');
   const graph = source.match(/<svg\s+id="wien-challenge-graph"[\s\S]*?<\/svg>/)?.[0];
   assert.ok(graph, 'the Wien circuit must be present');
   for (const resistor of ['r1', 'r2', 'rg', 'r0', 'rv', 'rf']) {

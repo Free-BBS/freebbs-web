@@ -181,7 +181,7 @@ test('the catalog, ranch button and startup all use the price/refund policy', ()
   const bicycle = catalog.items.find((item) => item.key === 'ranch_bicycle');
   assert.deepEqual(bicycle.cost, { magnetic: 20 });
   assert.match(bicycle.rules, /^20 磁元/);
-  const ranch = fs.readFileSync(path.join(__dirname, '../public/ranch-page.js'), 'utf8');
+  const ranch = fs.readFileSync(path.join(__dirname, '../public/features/ranch/ranch-page.js'), 'utf8');
   assert.match(ranch, /\['ranch_bicycle', '牧场自行车', '20 磁元/);
   const server = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
   assert.ok(

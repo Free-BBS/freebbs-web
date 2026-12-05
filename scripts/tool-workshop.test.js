@@ -3,8 +3,8 @@ const fs = require('node:fs');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const source = fs.readFileSync(require.resolve('../public/tool-workshop'), 'utf8');
-const page = fs.readFileSync(require.resolve('../public/tool-workshop.html'), 'utf8');
+const source = fs.readFileSync(require.resolve('../public/features/tools/tool-workshop'), 'utf8');
+const page = fs.readFileSync(require.resolve('../public/pages/tool-workshop.html'), 'utf8');
 
 function fixture(tools = []) {
   const nodes = new Map();

@@ -17,9 +17,9 @@ const LABEL = '迟到图片阅读夹具（非正式课程材料）';
 const POINT = 'SS-01-01';
 const IMAGE_PREFIX = '/__late-image-fixture/';
 const sourceFiles = [
-  'public/learning-reader.js',
-  'public/knowledge.js',
-  'public/knowledge-workspace.js',
+  'public/features/learning/learning-reader.js',
+  'public/features/knowledge/knowledge.js',
+  'public/features/knowledge/knowledge-workspace.js',
 ];
 const sourceHashes = () =>
   Object.fromEntries(

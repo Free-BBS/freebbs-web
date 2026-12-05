@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
-const { focusVisibilityDelta } = require('../public/course-learning-route');
+const { focusVisibilityDelta } = require('../public/features/course/course-learning-route');
 
 test('keyboard nearest scrolling clears fixed bars without changing already visible cards', () => {
   assert.equal(focusVisibilityDelta({ top: 277.25, bottom: 479.25 }, 120, 689), 0);
@@ -40,7 +40,7 @@ test('invalid geometry is a no-op and the caller rectangle is never mutated', ()
 
 test('focus adjustment is scoped to keyboard-visible phone nodes, after native focus, and cleans up', () => {
   const source = fs.readFileSync(
-    path.join(__dirname, '../public/course-learning-route.js'),
+    path.join(__dirname, '../public/features/course/course-learning-route.js'),
     'utf8',
   );
   assert.match(source, /entry\.matches\?\.\('\.course-route-node:focus-visible'\)/);

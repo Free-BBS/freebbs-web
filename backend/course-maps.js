@@ -3,8 +3,8 @@ const fs = require('fs');
 const path = require('path');
 const express = require('express');
 const sharp = require('sharp');
-const { readFields } = require('../public/knowledge-overview');
-const { originMarkdown } = require('../public/learning-content');
+const { readFields } = require('../public/features/knowledge/knowledge-overview');
+const { originMarkdown } = require('../public/features/learning/learning-content');
 const { stripAssessmentBlocks } = require('./learning-assessment');
 const { COURSE_SEEDS, SIGNAL_EDGE_SEEDS, SIGNAL_NODE_SEEDS } = require('./course-map-data');
 

@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="zh-CN" data-shell="app">
+  <head>
+    <!-- shell:head -->
+    <title>报名活动管理 · FREE-BBS</title>
+    <link rel="stylesheet" href="/features/surveys/surveys.css" />
+    <link rel="stylesheet" href="/features/admin/admin-navigation.css" />
+    <!-- shell:head-end -->
+  </head>
+  <body class="activities-page admin-settings-detail-page">
+    <div class="page-shell">
+      <!-- shell:header -->
+
+      <main class="main-content activities-main">
+        <nav class="admin-settings-navigation" aria-label="管理员页面导航">
+          <a
+            class="system-settings-back bbs-action"
+            data-action-tone="secondary"
+            href="/system-settings"
+            ><img class="ui-icon" src="/assets/icons/arrow-left.svg" alt="" aria-hidden="true" /> 返回系统设置</a
+          >
+        </nav>
+        <header class="activity-hero">
+          <h1>让每一次招募，<br /><span>有序发生。</span></h1>
+          <p>创建活动，分享公开报名链接，按计划抽取测试名额。</p>
+          <a href="/surveys" target="_blank" rel="noopener">打开公开报名大厅 <img class="ui-icon" src="/assets/icons/arrow-up-right.svg" alt="" aria-hidden="true" /></a>
+        </header>
+        <div id="message" role="status" aria-live="polite"></div>
+        <div id="admin-content" class="hidden" data-admin-content hidden>
+          <div class="actions">
+            <button class="bbs-action" data-action-tone="primary" id="new-survey">新建活动</button
+            ><button id="refresh" class="secondary bbs-action" data-action-tone="quiet">
+              刷新列表
+            </button>
+          </div>
+          <section id="editor" class="card" hidden>
+            <h2 id="editor-title">新建活动</h2>
+            <form id="survey-form">
+              <label>活动标题 *<input name="title" required maxlength="160" /></label
+              ><label
+                >报名说明<textarea
+                  name="description"
+                  maxlength="5000"
+                  placeholder="介绍测试内容、参与条件、预计用时及联系安排"
+                ></textarea>
+              </label>
+              <p class="muted">时间使用当前设备时区；发布后题目与时间锁定，可复制为下一期。</p>
+              <div class="grid">
+                <div class="activity-datetime-field">
+                  <label for="activity-opensAt">开放时间 *</label>
+                  <div class="activity-datetime-control">
+                    <input
+                      id="activity-opensAt"
+                      name="opensAt"
+                      type="datetime-local"
+                      required
+                    /><button
+                      type="button"
+                      class="secondary"
+                      data-datetime-picker="opensAt"
+                      aria-label="选择开放时间"
+                    >
+                      <img src="/assets/icons/calendar.svg" alt="" />选择时间
+                    </button>
+                  </div>
+                </div>
+                <div class="activity-datetime-field">
+                  <label for="activity-closesAt">截止时间 *</label>
+                  <div class="activity-datetime-control">
+                    <input
+                      id="activity-closesAt"
+                      name="closesAt"
+                      type="datetime-local"
+                      required
+                    /><button
+                      type="button"
+                      class="secondary"
+                      data-datetime-picker="closesAt"
+                      aria-label="选择截止时间"
+                    >
+                      <img src="/assets/icons/calendar.svg" alt="" />选择时间
+                    </button>
+                  </div>
+                </div>
+                <label
+                  >抽签名额 *<input
+                    name="winnerCount"
+                    type="number"
+                    min="1"
+                    max="10000"
+                    value="20"
+                    required /></label
+                ><label
+                  >抽签方式<select name="drawMode">
+                    <option value="auto">截止后自动抽签</option>
+                    <option value="manual">截止后管理员手动抽签</option>
+                  </select></label
+                ><label
+                  >重复发布间隔（天）<input
+                    name="repeatDays"
+                    type="number"
+                    min="0"
+                    max="365"
+                    value="0"
+                    required
+                  /><small>0 表示仅一期；如 7 表示每周同一时间。每期独立报名与抽签。</small></label
+                >
+              </div>
+              <label class="activity-login-setting"
+                ><input type="checkbox" name="requiresLogin" /> 需要登录后才能报名
+                <small
+                  >关闭时可免登录提交；开启时每个账号限报一次。活动列表和详情始终公开可见。</small
+                >
+              </label>
+              <h3>报名表设置</h3>
+              <p class="muted">联系邮箱已内置为必填项，不需要再添加。</p>
+              <div id="questions"></div>
+              <div class="actions">
+                <button
+                  type="button"
+                  id="add-question"
+                  class="secondary bbs-action"
+                  data-action-tone="secondary"
+                >
+                  <img class="ui-icon" src="/assets/icons/plus.svg" alt="" aria-hidden="true" /> 添加题目</button
+                ><button class="bbs-action" data-action-tone="primary" type="submit">
+                  保存草稿</button
+                ><button
+                  type="button"
+                  id="close-editor"
+                  class="secondary bbs-action"
+                  data-action-tone="secondary"
+                >
+                  关闭编辑
+                </button>
+              </div>
+            </form>
+          </section>
+          <section>
+            <h2>所有活动</h2>
+            <div id="survey-list"></div>
+            <nav class="actions" aria-label="活动管理分页">
+              <button
+                id="previous-page"
+                class="secondary bbs-action"
+                data-action-tone="secondary"
+                disabled
+              >
+                上一页
+              </button>
+              <span id="page-status" role="status"></span>
+              <button
+                id="next-page"
+                class="secondary bbs-action"
+                data-action-tone="secondary"
+                disabled
+              >
+                下一页
+              </button>
+            </nav>
+          </section>
+          <section id="entries-panel" class="card" hidden>
+            <h2>报名详情</h2>
+            <p id="draw-audit" class="muted"></p>
+            <div class="actions">
+              <button class="bbs-action" data-action-tone="primary" id="export" disabled>
+                导出 CSV</button
+              ><button id="close-entries" class="secondary bbs-action" data-action-tone="secondary">
+                关闭详情
+              </button>
+            </div>
+            <div id="entries-table" class="table-wrap"></div>
+          </section>
+        </div>
+      </main>
+    </div>
+    <!-- shell:scripts -->
+    <script src="/features/surveys/surveys-common.js"></script>
+    <!-- shell:app -->
+    <script src="/features/admin/system-settings-surveys.js"></script>
+  </body>
+</html>

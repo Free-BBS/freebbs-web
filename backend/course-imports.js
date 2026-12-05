@@ -1,5 +1,5 @@
 const crypto = require('node:crypto');
-const { DEFAULTS } = require('../public/academic-calendar');
+const { DEFAULTS } = require('../public/features/workbench/academic-calendar');
 const { projectCourseSchedules, validSemester } = require('./course-schedule');
 const { normalizeHtmlText } = require('./tsinghua-learn-connector');
 

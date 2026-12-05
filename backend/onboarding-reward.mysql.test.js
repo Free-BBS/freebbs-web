@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { isolatedMysqlConfig } = require('./test-helpers/isolated-mysql');
 const { GUIDE_VERSION, LEGACY_GUIDE_VERSIONS } = require('./onboarding');
-const { RELEASES } = require('../public/max-guide-releases');
+const { RELEASES } = require('../public/features/max/max-guide-releases');
 const { ensureWalletLedger } = require('./wallet-ledger');
 const {
   createMysqlOnboardingRewardStore,

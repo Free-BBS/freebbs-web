@@ -40,7 +40,7 @@ const shellStyles = [
   'desktop-shell',
   'personal-polish',
 ];
-const keepScripts = new Set(['typography.js', 'typography-preferences.js']);
+const keepScripts = new Set(['shell/typography.js', 'shell/typography-preferences.js']);
 const survey = {
   id: 'demo',
   title: '本地活动',
@@ -59,13 +59,13 @@ function htmlFixture(name, dynamic) {
   const source = fs.readFileSync(path.join(root, 'public', `${name}.html`), 'utf8');
   const allowed = new Set(keepScripts);
   if (dynamic && ['surveys', 'system-settings-surveys'].includes(name))
-    ['surveys-common.js', 'request-runtime.js', 'survey-receipts.js', `${name}.js`].forEach(
+    ['features/surveys/surveys-common.js', 'shell/request-runtime.js', 'features/surveys/survey-receipts.js', `${name}.js`].forEach(
       (script) => allowed.add(script),
     );
   const dynamicControllers = {
-    settings: 'course-upload.js',
-    adminusers: 'admin-account-credentials.js',
-    'system-settings-rewards': 'admin-rewards.js',
+    settings: 'features/course/course-upload.js',
+    adminusers: 'features/admin/admin-account-credentials.js',
+    'system-settings-rewards': 'features/admin/admin-rewards.js',
   };
   if (dynamic && dynamicControllers[name]) allowed.add(dynamicControllers[name]);
   let html = preparePageShell(source).replace(

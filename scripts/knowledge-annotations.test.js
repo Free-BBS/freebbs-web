@@ -10,7 +10,7 @@ const {
   correctionExcerpt,
   createUndoHistory,
   COLORS,
-} = require('../public/knowledge-annotations');
+} = require('../public/features/knowledge/knowledge-annotations');
 
 const version = 'a'.repeat(64);
 const changedVersion = 'b'.repeat(64);
@@ -26,7 +26,7 @@ function anchorFor(block, start, end, extra = {}) {
 }
 
 test('empty-document UI copy is not an annotation block regardless of its visible wording', () => {
-  const source = fs.readFileSync(require.resolve('../public/knowledge-annotations'), 'utf8');
+  const source = fs.readFileSync(require.resolve('../public/features/knowledge/knowledge-annotations'), 'utf8');
   const start = source.indexOf('    function blocksFor(container) {');
   const end = source.indexOf('    function textNodes(element)', start);
   assert.ok(start >= 0 && end > start);
@@ -40,7 +40,7 @@ test('empty-document UI copy is not an annotation block regardless of its visibl
   };
   assert.equal(context.blocksFor(container).length, 0);
   assert.equal(context.blocksFor(null).length, 0);
-  const readerSource = fs.readFileSync(require.resolve('../public/knowledge'), 'utf8');
+  const readerSource = fs.readFileSync(require.resolve('../public/features/knowledge/knowledge'), 'utf8');
   assert.match(readerSource, /toggleAttribute\('data-learning-document-empty', !markdown\)/);
   assert.match(source, /if \(container\.hasAttribute\('data-learning-document-empty'\)\)/);
 });
@@ -74,7 +74,7 @@ test('origin and body anchors never relocate onto each other, even for identical
 
 test('only a successful current-session annotation DELETE acknowledges removal', async () => {
   const source = fs
-    .readFileSync(require.resolve('../public/knowledge-workspace'), 'utf8')
+    .readFileSync(require.resolve('../public/features/knowledge/knowledge-workspace'), 'utf8')
     .replace(/\r\n/g, '\n');
   const start = source.indexOf("  page.addEventListener('knowledge:annotation-remove',");
   const boundary = source
@@ -294,7 +294,7 @@ test('long correction quotations keep their complete anchor while bounding the f
 // This verifies their contracts, not native browser layout or a real student's records.
 function annotationNavigationHarness({ pending = false, windowHost = false } = {}) {
   const source = fs
-    .readFileSync(require.resolve('../public/knowledge-annotations'), 'utf8')
+    .readFileSync(require.resolve('../public/features/knowledge/knowledge-annotations'), 'utf8')
     .replace(/\r\n/g, '\n');
   const frames = [];
   const messages = [];
@@ -1130,7 +1130,7 @@ test('dedicated annotation pages are not displaced by mixed records and clear on
       }
     },
   };
-  vm.runInNewContext(fs.readFileSync(require.resolve('../public/knowledge-annotations'), 'utf8'), {
+  vm.runInNewContext(fs.readFileSync(require.resolve('../public/features/knowledge/knowledge-annotations'), 'utf8'), {
     window,
   });
   const emit = (type, detail) => page.dispatchEvent({ type, detail });

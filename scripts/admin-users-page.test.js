@@ -5,22 +5,22 @@ const test = require('node:test');
 const { servedPage } = require('./helpers/served-page');
 
 const root = path.resolve(__dirname, '..');
-const page = servedPage(path.join(root, 'public', 'adminusers.html'));
-const controller = fs.readFileSync(path.join(root, 'public', 'app.js'), 'utf8');
-const styles = fs.readFileSync(path.join(root, 'public', 'adminusers.css'), 'utf8');
+const page = servedPage(path.join(root, 'public', 'pages/adminusers.html'));
+const controller = fs.readFileSync(path.join(root, 'public', 'shell/app.js'), 'utf8');
+const styles = fs.readFileSync(path.join(root, 'public', 'features/admin/adminusers.css'), 'utf8');
 const backend = fs.readFileSync(path.join(root, 'backend', 'server.js'), 'utf8');
 const exportRouter = fs.readFileSync(
   path.join(root, 'backend', 'ai-dialog-export-router.js'),
   'utf8',
 );
 const exportController = fs.readFileSync(
-  path.join(root, 'public', 'admin-ai-dialog-export.js'),
+  path.join(root, 'public', 'features/admin/admin-ai-dialog-export.js'),
   'utf8',
 );
 
 test('user management page exposes the responsive directory controls', () => {
-  const sharedStyleIndex = page.indexOf('/ui-polish.css');
-  const directoryStyleIndex = page.indexOf('/adminusers.css');
+  const sharedStyleIndex = page.indexOf('/shell/ui-polish.css');
+  const directoryStyleIndex = page.indexOf('/features/admin/adminusers.css');
 
   assert.ok(sharedStyleIndex >= 0, 'shared UI stylesheet is missing');
   assert.ok(
@@ -47,7 +47,7 @@ test('AI chat export opens explicit scope controls and downloads an audited admi
   assert.match(exportRouter, /requireAdmin\(request, response\)/);
   assert.match(exportRouter, /Content-Disposition/);
   assert.match(controller, /window\.FreeBbsAiExport\.open\(\)/);
-  assert.match(page, /src="\/admin-ai-dialog-export\.js"/);
+  assert.match(page, /src="\/features\/admin\/admin-ai-dialog-export\.js"/);
   assert.match(exportController, /Authorization: `Bearer \$\{app\.userState\.token\}`/);
   assert.match(exportController, /URL\.createObjectURL\(blob\)/);
   assert.match(exportController, /link\.download = fileName/);

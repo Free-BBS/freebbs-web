@@ -4,7 +4,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const source = fs.readFileSync(path.join(__dirname, '../public/knowledge.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../public/features/knowledge/knowledge.js'), 'utf8');
 const start = source.indexOf('  function selectionHelpPrompt(');
 const end = source.indexOf('  function buildKnowledgeChatRequest(', start);
 assert.ok(start > 0 && end > start);
@@ -251,7 +251,7 @@ test('session changes discard excerpts and local drafts together with visible ch
 
 test('annotation entry forwards explicit source and version to the current Max panel', () => {
   const workspace = fs.readFileSync(
-    path.join(__dirname, '../public/knowledge-workspace.js'),
+    path.join(__dirname, '../public/features/knowledge/knowledge-workspace.js'),
     'utf8',
   );
   const eventStart = workspace.indexOf("  page.addEventListener('knowledge:annotation-ask'");

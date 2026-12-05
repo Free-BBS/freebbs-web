@@ -12,7 +12,7 @@ const {
   presentation,
   availableResource,
   taskEntries,
-} = require('../public/learning-next-steps');
+} = require('../public/features/learning/learning-next-steps');
 
 const node = {
   id: 'S-1-2',
@@ -675,7 +675,7 @@ test('private notes, reflections and chat contents are neither read nor returned
 });
 
 test('the standalone browser export does not depend on DOM, storage or a chat client', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../public/learning-next-steps.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/learning/learning-next-steps.js'), 'utf8');
   const sandbox = {};
   vm.runInNewContext(source, sandbox);
   assert.equal(typeof sandbox.FreeBbsLearningNextSteps.recommend, 'function');
@@ -687,7 +687,7 @@ test('the standalone browser export does not depend on DOM, storage or a chat cl
 });
 
 test('all sixteen familiarity and goal combinations produce the shared strategy without implying assessment success', () => {
-  const { buildStrategy } = require('../public/learning-strategies');
+  const { buildStrategy } = require('../public/features/learning/learning-strategies');
   for (const level of ['new', 'familiar', 'basic', 'advanced']) {
     for (const goal of ['concepts', 'practice', 'review', 'explore']) {
       const learningStartPreference = { level, goal };

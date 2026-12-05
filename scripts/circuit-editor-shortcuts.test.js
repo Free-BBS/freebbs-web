@@ -2,11 +2,11 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const historyModel = require('../public/circuit-history');
-const engine = require('../public/circuit-engine');
-const renderer = require('../public/circuit-renderer');
+const historyModel = require('../public/features/circuit/circuit-history');
+const engine = require('../public/features/circuit/circuit-engine');
+const renderer = require('../public/features/circuit/circuit-renderer');
 
-const source = fs.readFileSync(require.resolve('../public/circuit.js'), 'utf8');
+const source = fs.readFileSync(require.resolve('../public/features/circuit/circuit.js'), 'utf8');
 const copy = (value) => JSON.parse(JSON.stringify(value));
 const documentFixture = () =>
   engine.validateDocument({

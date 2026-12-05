@@ -3,10 +3,10 @@ const fs = require('node:fs');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const uiState = require('../public/ui-state');
+const uiState = require('../public/shell/ui-state');
 
-const appSource = fs.readFileSync('public/app.js', 'utf8');
-const workbenchSource = fs.readFileSync('public/workbench.js', 'utf8');
+const appSource = fs.readFileSync('public/shell/app.js', 'utf8');
+const workbenchSource = fs.readFileSync('public/features/workbench/workbench.js', 'utf8');
 
 function extract(source, start, end) {
   const startIndex = source.indexOf(start);

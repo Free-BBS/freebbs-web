@@ -8,7 +8,7 @@ const { TOKEN } = require('./preview-economy');
 const { servedPage } = require('./helpers/served-page');
 
 const read = (file) =>
-  /^public\/[^/]+\.html$/.test(file) && file !== 'public/development.html'
+  /^public\/pages\/[^\/]+\.html$/.test(file) && file !== 'public/pages/development.html'
     ? servedPage(file)
     : fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 
@@ -28,7 +28,7 @@ test('runtime labels reflect the current server contract, not syntax-highlightin
 });
 
 test('regular navigation retains the agreed eight entries, followed by trial activities and privileged tools', () => {
-  const app = read('public/app.js');
+  const app = read('public/shell/app.js');
   const items = app.split('const navItems = [')[1].split('];')[0];
   const hrefs = [...items.matchAll(/href: '([^']+)'/g)].map((m) => m[1]);
   assert.deepEqual(hrefs, [
@@ -48,7 +48,7 @@ test('regular navigation retains the agreed eight entries, followed by trial act
   assert.match(items, /label: '活动报名（试用）'/);
   assert.match(items, /className: 'system-settings-link hidden'/);
   assert.doesNotMatch(items, /href: '\/circuits'/);
-  const css = read('public/desktop-shell.css');
+  const css = read('public/shell/desktop-shell.css');
   hrefs.slice(0, 9).forEach((href, index) => {
     const rule = css.split(`[href='${href}'] {`)[1]?.split('}')[0];
     assert.ok(rule?.includes(`order: ${index + 1};`), href);
@@ -56,7 +56,7 @@ test('regular navigation retains the agreed eight entries, followed by trial act
 });
 
 test('mobile keeps five primary slots, PBL in tools, and experimental runtimes in learning', () => {
-  const shell = read('public/mobile-shell.js');
+  const shell = read('public/shell/mobile-shell.js');
   const tools = shell.split('const tools = [')[1].split('];')[0];
   assert.match(tools, /\['\/pbl', 'star', 'PBL 计划'\]/);
   assert.match(tools, /活动报名（试用）/);
@@ -67,7 +67,7 @@ test('mobile keeps five primary slots, PBL in tools, and experimental runtimes i
 });
 
 test('PBL uses the construction art and versioned plan, without development access redirects or fake actions', () => {
-  const page = read('public/pbl.html');
+  const page = read('public/pages/pbl.html');
   assert.match(page, /development-construction-bbs-v2.webp/);
   assert.match(page, /datetime="2027-03">2027 年 3 月/);
   assert.match(page, /V2\.0/);
@@ -76,13 +76,13 @@ test('PBL uses the construction art and versioned plan, without development acce
   assert.match(page, /项目匹配/);
   assert.match(page, /PBL 悬赏/);
   assert.doesNotMatch(page, /development-entry.js|<form|data-action|2026 年 10 月/);
-  assert.doesNotMatch(read('public/development.html'), /development-construction|正在建设/);
+  assert.doesNotMatch(read('public/pages/development.html'), /development-construction|正在建设/);
   assert.match(read('server.js'), /\['\/pbl', '\/pbl.html'\]/);
-  assert.match(read('scripts/preview-onboarding.js'), /'\/pbl': 'pbl.html'/);
+  assert.match(read('scripts/preview-onboarding.js'), /'\/pbl': 'pages\/pbl.html'/);
 });
 
 test('creative workshop is a V1.2 October plan, while the existing tool studio keeps its route', () => {
-  const page = read('public/creative-workshop.html');
+  const page = read('public/pages/creative-workshop.html');
   assert.match(page, /development-construction-bbs-v2.webp/);
   assert.match(page, /datetime="2026-10"/);
   assert.match(page, /V1\.2/);
@@ -90,9 +90,9 @@ test('creative workshop is a V1.2 October plan, while the existing tool studio k
   assert.match(page, /Skill/);
   assert.match(page, /插件安装与发布功能尚未开放/);
   assert.doesNotMatch(page, /development-entry.js|<form|data-action/);
-  assert.match(read('public/laboratory.html'), /href="\/tool-workshop"/);
-  assert.match(read('public/tool-workshop.html'), /制作我的工具/);
-  assert.match(read('public/tool-workshop.js'), /\/tool-workshop\?tool=/);
+  assert.match(read('public/pages/laboratory.html'), /href="\/tool-workshop"/);
+  assert.match(read('public/pages/tool-workshop.html'), /制作我的工具/);
+  assert.match(read('public/features/tools/tool-workshop.js'), /\/tool-workshop\?tool=/);
   assert.match(read('server.js'), /\['\/creative-workshop', '\/creative-workshop.html'\]/);
 });
 

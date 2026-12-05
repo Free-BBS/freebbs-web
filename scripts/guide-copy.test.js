@@ -7,11 +7,11 @@ const {
   STATIONS,
   ARCHIVED_STEPS,
   ARCHIVED_STATIONS,
-} = require('../public/max-guide-stations');
+} = require('../public/features/max/max-guide-stations');
 
 const read = (file) => fs.readFileSync(path.join(__dirname, '../public', file), 'utf8');
-const guide = read('guide.html');
-const homepage = read('index.html');
+const guide = read('pages/guide.html');
+const homepage = read('pages/index.html');
 const text = (html) =>
   html
     .replace(/<[^>]+>/g, '')

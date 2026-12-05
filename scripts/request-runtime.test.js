@@ -4,10 +4,10 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const runtimeSource = fs.readFileSync(path.join(__dirname, '../public/request-runtime.js'), 'utf8');
-const appSource = fs.readFileSync(path.join(__dirname, '../public/app.js'), 'utf8');
+const runtimeSource = fs.readFileSync(path.join(__dirname, '../public/shell/request-runtime.js'), 'utf8');
+const appSource = fs.readFileSync(path.join(__dirname, '../public/shell/app.js'), 'utf8');
 const notificationSource = fs.readFileSync(
-  path.join(__dirname, '../public/notifications.js'),
+  path.join(__dirname, '../public/shell/notifications.js'),
   'utf8',
 );
 const never = () => new Promise(() => {});

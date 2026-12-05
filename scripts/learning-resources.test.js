@@ -2,8 +2,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createCourseUploadRouter } = require('../backend/course-upload');
-const { downloadUrl, groupFiles, install } = require('../public/learning-resources');
-const { availableResource } = require('../public/learning-next-steps');
+const { downloadUrl, groupFiles, install } = require('../public/features/learning/learning-resources');
+const { availableResource } = require('../public/features/learning/learning-next-steps');
 
 const API = 'https://freebbs.example/api';
 const ID1 = '00000000-0000-4000-8000-000000000001';

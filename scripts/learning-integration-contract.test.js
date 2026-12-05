@@ -14,82 +14,82 @@ const {
 } = require('../backend/learning-assessment');
 const { documentVersion, createMysqlLearningStore } = require('../backend/learning-workspace');
 const { normalizeAdminAccount } = require('../backend/teacher-accounts');
-const { stripQuizSource } = require('../public/learning-content');
-const { createAnchor, stableBlocks } = require('../public/knowledge-annotations');
+const { stripQuizSource } = require('../public/features/learning/learning-content');
+const { createAnchor, stableBlocks } = require('../public/features/knowledge/knowledge-annotations');
 
 const { servedPage } = require('./helpers/served-page');
 
 const root = path.resolve(__dirname, '..');
 const read = (name) =>
-  /^public\/[^/]+\.html$/.test(name)
+  /^public\/pages\/[^\/]+\.html$/.test(name)
     ? servedPage(name)
     : fs.readFileSync(path.join(root, name), 'utf8');
 
 // Pages revalidate their assets (no-cache + ETag), so there are no cache keys to keep in step.
 test('the human-learning pages load every changed asset, and each exists locally', () => {
   const assets = {
-    'public/knowledge.html': [
-      'course-navigation.js',
-      'knowledge-overview.js',
-      'knowledge-overview.css',
-      'learning-content.js',
-      'learning-graph-layout.js',
-      'knowledge-workspace.css',
-      'human-learning-annotations.css',
-      'learning-stars.js',
-      'learning-analytics.js',
-      'learning-strategies.js',
-      'learning-policy.js',
-      'learning-workflow.js',
-      'learning-workflow-panel.js',
-      'learning-workflow-panel.css',
-      'learning-start.js',
-      'learning-start.css',
-      'learning-next-steps.js',
-      'learning-chat-drafts.js',
-      'knowledge.js',
-      'knowledge-history.js',
-      'learning-answer-drafts.js',
-      'learning-assessment.js',
-      'learning-resources.js',
-      'knowledge-annotations.js',
-      'knowledge-workspace.js',
-      'learning-reader.js',
-      'learning-outline.js',
-      'learning-outline.css',
-      'learning-guide.js',
+    'public/pages/knowledge.html': [
+      'features/course/course-navigation.js',
+      'features/knowledge/knowledge-overview.js',
+      'features/knowledge/knowledge-overview.css',
+      'features/learning/learning-content.js',
+      'features/learning/learning-graph-layout.js',
+      'features/knowledge/knowledge-workspace.css',
+      'features/learning/human-learning-annotations.css',
+      'features/learning/learning-stars.js',
+      'features/learning/learning-analytics.js',
+      'features/learning/learning-strategies.js',
+      'features/learning/learning-policy.js',
+      'features/learning/learning-workflow.js',
+      'features/learning/learning-workflow-panel.js',
+      'features/learning/learning-workflow-panel.css',
+      'features/learning/learning-start.js',
+      'features/learning/learning-start.css',
+      'features/learning/learning-next-steps.js',
+      'features/learning/learning-chat-drafts.js',
+      'features/knowledge/knowledge.js',
+      'features/knowledge/knowledge-history.js',
+      'features/learning/learning-answer-drafts.js',
+      'features/learning/learning-assessment.js',
+      'features/learning/learning-resources.js',
+      'features/knowledge/knowledge-annotations.js',
+      'features/knowledge/knowledge-workspace.js',
+      'features/learning/learning-reader.js',
+      'features/learning/learning-outline.js',
+      'features/learning/learning-outline.css',
+      'features/learning/learning-guide.js',
     ],
-    'public/course.html': [
-      'course-navigation.js',
-      'knowledge-overview.js',
-      'knowledge-overview.css',
-      'course-reader.css',
-      'course-directory.js',
-      'learning-content.js',
-      'learning-graph-layout.js',
-      'course-structure.css',
-      'learning-route.js',
-      'course-learning-route.js',
-      'course-learning-route.css',
-      'course-catalog.js',
-      'course-catalog.css',
-      'learning-guide.js',
-      'learning-stars.js',
-      'course-structure.js',
-      'learning-strategies.js',
-      'learning-policy.js',
-      'learning-start.js',
-      'learning-start.css',
-      'course-map.js',
+    'public/pages/course.html': [
+      'features/course/course-navigation.js',
+      'features/knowledge/knowledge-overview.js',
+      'features/knowledge/knowledge-overview.css',
+      'features/course/course-reader.css',
+      'features/course/course-directory.js',
+      'features/learning/learning-content.js',
+      'features/learning/learning-graph-layout.js',
+      'features/course/course-structure.css',
+      'features/learning/learning-route.js',
+      'features/course/course-learning-route.js',
+      'features/course/course-learning-route.css',
+      'features/course/course-catalog.js',
+      'features/course/course-catalog.css',
+      'features/learning/learning-guide.js',
+      'features/learning/learning-stars.js',
+      'features/course/course-structure.js',
+      'features/learning/learning-strategies.js',
+      'features/learning/learning-policy.js',
+      'features/learning/learning-start.js',
+      'features/learning/learning-start.css',
+      'features/course/course-map.js',
     ],
-    'public/course-map-editor.html': [
-      'learning-graph-layout.js',
-      'learning-content.js',
-      'course-map.js',
+    'public/pages/course-map-editor.html': [
+      'features/learning/learning-graph-layout.js',
+      'features/learning/learning-content.js',
+      'features/course/course-map.js',
     ],
-    'public/settings.html': ['course-upload.js'],
-    'public/adminusers.html': ['learning-analytics.js', 'learning-analytics.css'],
-    'public/profile.html': ['learning-analytics.js', 'learning-analytics.css'],
+    'public/pages/settings.html': ['features/course/course-upload.js'],
+    'public/pages/adminusers.html': ['features/learning/learning-analytics.js', 'features/learning/learning-analytics.css'],
+    'public/pages/profile.html': ['features/learning/learning-analytics.js', 'features/learning/learning-analytics.css'],
   };
   for (const [file, names] of Object.entries(assets)) {
     const markup = read(file);
@@ -364,28 +364,28 @@ function assertBefore(scripts, earlier, later) {
 }
 
 test('user administration retains current certification controls alongside learning analytics and research', () => {
-  const html = read('public/adminusers.html');
+  const html = read('public/pages/adminusers.html');
   const scripts = scriptOrder(html);
   const styles = [...html.matchAll(/<link\b[^>]*\bhref=["']([^"']+)["']/g)].map(
     (match) => match[1].split('?')[0],
   );
   for (const stylesheet of [
-    '/account-identity.css',
-    '/user-certifications.css',
-    '/learning-analytics.css',
-    '/learning-research.css',
+    '/shell/account-identity.css',
+    '/shell/user-certifications.css',
+    '/features/learning/learning-analytics.css',
+    '/features/learning/learning-research.css',
   ]) {
     assert.equal(styles.filter((source) => source === stylesheet).length, 1);
     assert.ok(read(`public${stylesheet}`).trim());
   }
   for (const script of [
-    '/admin-account-credentials.js',
-    '/admin-certifications.js',
-    '/learning-analytics.js',
-    '/learning-research.js',
+    '/features/admin/admin-account-credentials.js',
+    '/features/admin/admin-certifications.js',
+    '/features/learning/learning-analytics.js',
+    '/features/learning/learning-research.js',
   ]) {
     assert.equal(scripts.filter((source) => source === script).length, 1);
-    assertBefore(scripts, '/app.js', script);
+    assertBefore(scripts, '/shell/app.js', script);
     assert.ok(read(`public${script}`).trim());
   }
   assert.match(html, /id="admin-student-requests"/);
@@ -416,53 +416,53 @@ test('CI retains teacher account and learning regression suites after synchroniz
 });
 
 test('course and knowledge pages load shared structure and content helpers before their consumers', () => {
-  const course = scriptOrder(read('public/course.html'));
-  assertBefore(course, '/app.js', '/course-map.js');
-  assertBefore(course, '/learning-progress.js', '/course-map.js');
-  assertBefore(course, '/knowledge-overview.js', '/course-structure.js');
-  assertBefore(course, '/course-navigation.js', '/knowledge-overview.js');
-  assertBefore(course, '/learning-route.js', '/course-learning-route.js');
-  assertBefore(course, '/course-learning-route.js', '/course-structure.js');
-  assertBefore(course, '/course-catalog.js', '/course-structure.js');
-  assertBefore(course, '/learning-content.js', '/course-structure.js');
-  assertBefore(course, '/learning-policy.js', '/learning-strategies.js');
-  assertBefore(course, '/learning-graph-layout.js', '/learning-content.js');
-  assertBefore(course, '/course-structure.js', '/course-map.js');
-  const knowledge = scriptOrder(read('public/knowledge.html'));
-  assertBefore(knowledge, '/app.js', '/knowledge.js');
-  assertBefore(knowledge, '/learning-policy.js', '/learning-strategies.js');
-  assertBefore(knowledge, '/learning-workflow.js', '/knowledge-workspace.js');
-  assertBefore(knowledge, '/learning-workflow-panel.js', '/knowledge-workspace.js');
-  assertBefore(knowledge, '/learning-strategies.js', '/learning-start.js');
-  assertBefore(knowledge, '/learning-progress.js', '/knowledge.js');
-  assertBefore(knowledge, '/learning-content.js', '/knowledge.js');
-  assertBefore(knowledge, '/course-navigation.js', '/knowledge.js');
-  assertBefore(knowledge, '/learning-graph-layout.js', '/learning-content.js');
-  const editor = scriptOrder(read('public/course-map-editor.html'));
-  assertBefore(editor, '/learning-graph-layout.js', '/learning-content.js');
-  assertBefore(knowledge, '/learning-next-steps.js', '/knowledge.js');
-  assertBefore(knowledge, '/learning-next-steps.js', '/knowledge-workspace.js');
-  assertBefore(knowledge, '/knowledge-annotations.js', '/knowledge-workspace.js');
-  assertBefore(knowledge, '/learning-assessment.js', '/knowledge-workspace.js');
-  assertBefore(knowledge, '/learning-analytics.js', '/knowledge.js');
-  assertBefore(knowledge, '/learning-analytics.js', '/knowledge-workspace.js');
+  const course = scriptOrder(read('public/pages/course.html'));
+  assertBefore(course, '/shell/app.js', '/features/course/course-map.js');
+  assertBefore(course, '/features/learning/learning-progress.js', '/features/course/course-map.js');
+  assertBefore(course, '/features/knowledge/knowledge-overview.js', '/features/course/course-structure.js');
+  assertBefore(course, '/features/course/course-navigation.js', '/features/knowledge/knowledge-overview.js');
+  assertBefore(course, '/features/learning/learning-route.js', '/features/course/course-learning-route.js');
+  assertBefore(course, '/features/course/course-learning-route.js', '/features/course/course-structure.js');
+  assertBefore(course, '/features/course/course-catalog.js', '/features/course/course-structure.js');
+  assertBefore(course, '/features/learning/learning-content.js', '/features/course/course-structure.js');
+  assertBefore(course, '/features/learning/learning-policy.js', '/features/learning/learning-strategies.js');
+  assertBefore(course, '/features/learning/learning-graph-layout.js', '/features/learning/learning-content.js');
+  assertBefore(course, '/features/course/course-structure.js', '/features/course/course-map.js');
+  const knowledge = scriptOrder(read('public/pages/knowledge.html'));
+  assertBefore(knowledge, '/shell/app.js', '/features/knowledge/knowledge.js');
+  assertBefore(knowledge, '/features/learning/learning-policy.js', '/features/learning/learning-strategies.js');
+  assertBefore(knowledge, '/features/learning/learning-workflow.js', '/features/knowledge/knowledge-workspace.js');
+  assertBefore(knowledge, '/features/learning/learning-workflow-panel.js', '/features/knowledge/knowledge-workspace.js');
+  assertBefore(knowledge, '/features/learning/learning-strategies.js', '/features/learning/learning-start.js');
+  assertBefore(knowledge, '/features/learning/learning-progress.js', '/features/knowledge/knowledge.js');
+  assertBefore(knowledge, '/features/learning/learning-content.js', '/features/knowledge/knowledge.js');
+  assertBefore(knowledge, '/features/course/course-navigation.js', '/features/knowledge/knowledge.js');
+  assertBefore(knowledge, '/features/learning/learning-graph-layout.js', '/features/learning/learning-content.js');
+  const editor = scriptOrder(read('public/pages/course-map-editor.html'));
+  assertBefore(editor, '/features/learning/learning-graph-layout.js', '/features/learning/learning-content.js');
+  assertBefore(knowledge, '/features/learning/learning-next-steps.js', '/features/knowledge/knowledge.js');
+  assertBefore(knowledge, '/features/learning/learning-next-steps.js', '/features/knowledge/knowledge-workspace.js');
+  assertBefore(knowledge, '/features/knowledge/knowledge-annotations.js', '/features/knowledge/knowledge-workspace.js');
+  assertBefore(knowledge, '/features/learning/learning-assessment.js', '/features/knowledge/knowledge-workspace.js');
+  assertBefore(knowledge, '/features/learning/learning-analytics.js', '/features/knowledge/knowledge.js');
+  assertBefore(knowledge, '/features/learning/learning-analytics.js', '/features/knowledge/knowledge-workspace.js');
   for (const name of [
-    '/knowledge.js',
-    '/knowledge-workspace.js',
-    '/learning-next-steps.js',
-    '/learning-assessment.js',
-    '/knowledge-annotations.js',
-    '/course-structure.js',
+    '/features/knowledge/knowledge.js',
+    '/features/knowledge/knowledge-workspace.js',
+    '/features/learning/learning-next-steps.js',
+    '/features/learning/learning-assessment.js',
+    '/features/knowledge/knowledge-annotations.js',
+    '/features/course/course-structure.js',
   ]) {
     const html = read(
-      name === '/course-structure.js' ? 'public/course.html' : 'public/knowledge.html',
+      name === '/features/course/course-structure.js' ? 'public/pages/course.html' : 'public/pages/knowledge.html',
     );
     assert.ok(html.includes(`src="${name}"`), `${name} is loaded`);
   }
 });
 
 test('six learning tools share one Max input and annotation questions only open a draft', () => {
-  const html = read('public/knowledge.html');
+  const html = read('public/pages/knowledge.html');
   const tools = [
     ...new Set(
       [...html.matchAll(/data-knowledge-tool=["']([^"']+)["']/g)].map((match) => match[1]),
@@ -472,7 +472,7 @@ test('six learning tools share one Max input and annotation questions only open 
   assert.equal((html.match(/id="knowledge-chat-input"/g) || []).length, 1);
   assert.equal((html.match(/id="knowledge-chat-form"/g) || []).length, 1);
   assert.doesNotMatch(html, /id="learning-(?:advice|concern|advice-generate|advice-save)"/);
-  const workspace = read('public/knowledge-workspace.js');
+  const workspace = read('public/features/knowledge/knowledge-workspace.js');
   assert.doesNotMatch(workspace, /streamKnowledgeRagResponse\s*\(/);
   const annotationAsk = workspace.match(
     /page\.addEventListener\('knowledge:annotation-ask',[\s\S]*?\n {2}\}\);/,
@@ -481,7 +481,7 @@ test('six learning tools share one Max input and annotation questions only open 
   assert.match(annotationAsk, /openInteraction\(\s*'max'/);
   assert.match(annotationAsk, /quote: anchor\.quote/);
   assert.doesNotMatch(annotationAsk, /submitChatPrompt|streamKnowledgeRagResponse/);
-  const knowledge = read('public/knowledge.js');
+  const knowledge = read('public/features/knowledge/knowledge.js');
   const openHandler = knowledge.match(
     /page\.addEventListener\('knowledge:open-interaction',[\s\S]*?\n {2}\}\);/,
   )?.[0];
@@ -491,7 +491,7 @@ test('six learning tools share one Max input and annotation questions only open 
 });
 
 test('private path and annotation pagination use separate scoped requests and preserve overlay pages', () => {
-  const workspace = read('public/knowledge-workspace.js');
+  const workspace = read('public/features/knowledge/knowledge-workspace.js');
   assert.match(workspace, /\/entries\?kind=path/);
   const loader = workspace.slice(
     workspace.indexOf('async function loadAnnotationRecords('),
@@ -507,7 +507,7 @@ test('private path and annotation pagination use separate scoped requests and pr
   assert.match(loader, /new Map\(entries\.map/);
   assert.equal((loader.match(/knowledge:annotation-records-loaded/g) || []).length, 1);
   assert.match(workspace, /knowledge:annotations-more[\s\S]{0,110}loadAnnotationRecords\(true\)/);
-  const annotations = read('public/knowledge-annotations.js');
+  const annotations = read('public/features/knowledge/knowledge-annotations.js');
   assert.match(annotations, /knowledge:annotation-records-loaded/);
   assert.match(annotations, /if \(!state\.annotationRecordsLoaded\) attach\(event\.detail\)/);
   assert.doesNotMatch(annotations, /app\.callApi|streamKnowledgeRagResponse/);

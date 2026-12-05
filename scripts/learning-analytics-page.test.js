@@ -8,7 +8,7 @@ const {
   canViewOwnProfile,
   minutes,
   normalizeLearningChoice,
-} = require('../public/learning-analytics');
+} = require('../public/features/learning/learning-analytics');
 
 test('visible, focused and recently active time is bounded and monotonic', () => {
   const input = { start: 1000, end: 21000, lastInteraction: 1000, visible: true, focused: true };
@@ -30,7 +30,7 @@ test('private profile panel only belongs to the signed-in owner', () => {
   assert.equal(minutes(125), '2 分钟');
 });
 test('collector never sends text content or silently downloads a partial export', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../public/learning-analytics.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/learning/learning-analytics.js'), 'utf8');
   assert.match(source, /deltaSeconds/);
   assert.match(source, /document\.hasFocus\(\)/);
   assert.match(source, /state\.enabled = false/);
@@ -191,7 +191,7 @@ function analyticsBrowser(
     hasFocus: () => focused,
   };
   vm.runInNewContext(
-    fs.readFileSync(path.join(__dirname, '../public/learning-analytics.js'), 'utf8'),
+    fs.readFileSync(path.join(__dirname, '../public/features/learning/learning-analytics.js'), 'utf8'),
     {
       window,
       document,

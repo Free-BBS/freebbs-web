@@ -4,9 +4,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const reader = require('../public/learning-reader');
-const progress = require('../public/learning-progress');
-const { labels } = require('../public/knowledge-workspace');
+const reader = require('../public/features/learning/learning-reader');
+const progress = require('../public/features/learning/learning-progress');
+const { labels } = require('../public/features/knowledge/knowledge-workspace');
 
 const VERSION = 'a'.repeat(64);
 function runtime({ blockedStorage = false, fontsPending = false, typography = false } = {}) {
@@ -219,7 +219,7 @@ test('the last-visit shortcut retains its destination after a learner scrolls ba
 });
 
 function workspaceRuntime() {
-  const source = fs.readFileSync(path.join(__dirname, '../public/knowledge-workspace.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/knowledge/knowledge-workspace.js'), 'utf8');
   const functionSource = source.slice(
     source.indexOf('  function switchTool('),
     source.indexOf('  function requestTool('),
@@ -314,7 +314,7 @@ test('storage-denied in-memory reading bookmark remains private to its stable us
 });
 
 function viewNavigation({ resumable = true } = {}) {
-  const source = fs.readFileSync(path.join(__dirname, '../public/knowledge.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/knowledge/knowledge.js'), 'utf8');
   const functionSource = source.slice(
     source.indexOf('  function setKnowledgeView('),
     source.indexOf('  function toggleKnowledgeTag('),

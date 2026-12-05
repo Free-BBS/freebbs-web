@@ -31,9 +31,9 @@ const root = path.resolve(__dirname, '..');
 const output = path.resolve(options.get('--output') || 'output/route-persona-visual-20261016');
 fs.mkdirSync(output, { recursive: true });
 const sourceFiles = [
-  'public/course-learning-route.js',
-  'public/course-learning-route.css',
-  'public/course-structure.css',
+  'public/features/course/course-learning-route.js',
+  'public/features/course/course-learning-route.css',
+  'public/features/course/course-structure.css',
 ];
 const hashes = () =>
   Object.fromEntries(

@@ -10,10 +10,10 @@ const root = path.resolve(__dirname, '..');
 const publicRoot = path.join(root, 'public');
 const TOKEN = 'qa-only-3106-not-a-real-token';
 const pages = new Map([
-  ['/electromagnetic', 'electromagnetic.html'],
-  ['/inventory', 'inventory.html'],
-  ['/settings', 'settings.html'],
-  ['/world', 'world.html'],
+  ['/electromagnetic', 'pages/electromagnetic.html'],
+  ['/inventory', 'pages/inventory.html'],
+  ['/settings', 'pages/settings.html'],
+  ['/world', 'pages/world.html'],
 ]);
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -67,7 +67,7 @@ function patchAppForPreview(source) {
 }
 
 function patchSharedApiForPreview(source, pathname) {
-  const variable = pathname === '/notifications.js' ? 'apiBase' : 'api';
+  const variable = pathname === '/shell/notifications.js' ? 'apiBase' : 'api';
   const initialization = new RegExp(
     `^  const ${variable} =\\s*window\\.FREEBBS_API_BASE \\|\\|[^;]+;`,
     'm',
@@ -353,8 +353,8 @@ function createPreviewServer() {
       }
       let content = await fs.promises.readFile(realFile);
       if (path.extname(realFile) === '.html') content = prepareHtml(content.toString('utf8'));
-      if (pathname === '/app.js') content = patchAppForPreview(content.toString('utf8'));
-      if (pathname === '/notifications.js' || pathname === '/username-guard.js') {
+      if (pathname === '/shell/app.js') content = patchAppForPreview(content.toString('utf8'));
+      if (pathname === '/shell/notifications.js' || pathname === '/shell/username-guard.js') {
         content = patchSharedApiForPreview(content.toString('utf8'), pathname);
       }
       send(200, content, MIME[path.extname(realFile)]);

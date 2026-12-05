@@ -6,13 +6,13 @@ const path = require('node:path');
 // eslint-disable-next-line import/no-dynamic-require
 const puppeteer = require(process.env.PUPPETEER_MODULE || 'puppeteer');
 const { createEconomyPreview } = require('./preview-economy');
-const { COLORS } = require('../public/max-tetris');
+const { COLORS } = require('../public/features/max/max-tetris');
 
 async function main() {
   const output = fs.mkdtempSync(path.join(os.tmpdir(), 'freebbs-max-tetris-'));
   const { server } = createEconomyPreview({
     showcase: true,
-    extraPages: { '/aichat': 'aichat.html' },
+    extraPages: { '/aichat': 'pages/aichat.html' },
   });
   await new Promise((resolve) => {
     server.listen(0, '127.0.0.1', resolve);

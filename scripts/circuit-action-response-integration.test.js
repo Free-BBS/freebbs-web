@@ -1,10 +1,10 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const engine = require('../public/circuit-engine');
-const plot = require('../public/circuit-plot');
-const annotations = require('../public/circuit-annotations');
-const protocol = require('../public/circuit-ai-actions');
-const agent = require('../public/circuit-agent');
+const engine = require('../public/features/circuit/circuit-engine');
+const plot = require('../public/features/circuit/circuit-plot');
+const annotations = require('../public/features/circuit/circuit-annotations');
+const protocol = require('../public/features/circuit/circuit-ai-actions');
+const agent = require('../public/features/circuit/circuit-agent');
 const {
   validateCircuitAssistantInput,
   parseCircuitAssistantResponse,

@@ -1,6 +1,6 @@
 const crypto = require('node:crypto');
 const { listCourseSchedules } = require('./course-schedule');
-const { expand } = require('../public/schedule-recurrence');
+const { expand } = require('../public/features/workbench/schedule-recurrence');
 const { definitionFor, writeDefinition } = require('./schedule-series');
 
 // Manual/audited courses are ordinary owned schedule rows, independent of campus grants.

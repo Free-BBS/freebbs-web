@@ -3,7 +3,7 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const annotations = require('../public/circuit-annotations');
+const annotations = require('../public/features/circuit/circuit-annotations');
 
 class Element {
   constructor(tagName) {
@@ -87,7 +87,7 @@ function harness() {
     },
   });
   vm.runInContext(
-    fs.readFileSync(path.join(__dirname, '../public/circuit-renderer.js'), 'utf8'),
+    fs.readFileSync(path.join(__dirname, '../public/features/circuit/circuit-renderer.js'), 'utf8'),
     context,
   );
   return { renderer: context.FreeBbsCircuitRenderer, container: new Element('div') };
@@ -499,7 +499,7 @@ test('shared embed lists only hidden annotations and preserves their recovery re
         ({ 'embed-channel-summary': summary, 'embed-annotations': hidden })[id],
     },
   });
-  const source = fs.readFileSync(path.join(__dirname, '../public/circuit-embed.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/circuit/circuit-embed.js'), 'utf8');
   const start = source.indexOf('  function redrawWaveform() {');
   const end = source.indexOf('  function setupChannels() {', start);
   vm.runInContext(`${source.slice(start, end)}\nredrawWaveform();`, context);

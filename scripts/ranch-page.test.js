@@ -4,12 +4,12 @@ const path = require('node:path');
 const vm = require('node:vm');
 const test = require('node:test');
 
-const source = fs.readFileSync(path.join(__dirname, '../public/ranch-page.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../public/features/ranch/ranch-page.js'), 'utf8');
 const read = (file) =>
-  /^public\/[^/]+\.html$/.test(file) && file !== 'public/development.html'
+  /^public\/pages\/[^\/]+\.html$/.test(file) && file !== 'public/pages/development.html'
     ? servedPage(file)
     : fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
-const environment = require('../public/ranch-environment');
+const environment = require('../public/features/ranch/ranch-environment');
 const { servedPage } = require('./helpers/served-page');
 
 const { seasons } = environment;
@@ -92,7 +92,7 @@ test('scene selection and theme update the photo and chrome without transactions
 });
 
 test('mobile ranch locks only its viewport, keeps dialogs scrollable, and shortens visible labels without losing names', () => {
-  const css = read('public/ranch-page.css');
+  const css = read('public/features/ranch/ranch-page.css');
   assert.match(
     css,
     /html:has\(body.ranch-page\)\s*\{[^}]*overflow: hidden;[^}]*overscroll-behavior: none;/,
@@ -118,7 +118,7 @@ test('mobile ranch locks only its viewport, keeps dialogs scrollable, and shorte
 });
 
 test('blurred sidebar scenery cannot expand or isolate the navigation scroll container', () => {
-  const css = read('public/ranch-page.css');
+  const css = read('public/features/ranch/ranch-page.css');
   assert.match(source, /document.body.append\(sidebarBackdrop\)/);
   assert.match(css, /\.ranch-sidebar-backdrop\s*\{[^}]*position: fixed;[^}]*overflow: hidden;/);
   assert.doesNotMatch(css, /\.topbar::before/);
@@ -127,10 +127,10 @@ test('blurred sidebar scenery cannot expand or isolate the navigation scroll con
 
 test('standalone ranch preserves existing data and purchases while the profile is only a linked scene', () => {
   assert.match(read('server.js'), /\['\/ranch', '\/ranch.html'\]/);
-  for (const html of ['public/profile.html', 'public/ranch.html']) {
-    assert.ok(read(html).indexOf('/ranch-environment.js') < read(html).indexOf('/ranch-page.js'));
-    assert.match(read(html), /src="\/ranch-page\.js(?:\?v=[^"]+)?"/);
-    assert.match(read(html), /href="\/ranch-page.css"/);
+  for (const html of ['public/pages/profile.html', 'public/pages/ranch.html']) {
+    assert.ok(read(html).indexOf('/features/ranch/ranch-environment.js') < read(html).indexOf('/features/ranch/ranch-page.js'));
+    assert.match(read(html), /src="\/features\/ranch\/ranch-page\.js(?:\?v=[^"]+)?"/);
+    assert.match(read(html), /href="\/features\/ranch\/ranch-page.css"/);
   }
   assert.match(source, /link.href = `\/ranch\?uid=\$\{uid\}`/);
   assert.match(source, /root.replaceChildren\(link, message\)/);
@@ -141,7 +141,7 @@ test('standalone ranch preserves existing data and purchases while the profile i
   assert.match(source, /data-item-key="rubber_rod"/);
   assert.match(source, /data-item-key="max_pet"/);
   assert.doesNotMatch(source, /\/purchase|POST/);
-  const app = read('public/app.js');
+  const app = read('public/shell/app.js');
   assert.match(app, /isCurrentPath\('\/profile'\) \|\| isCurrentPath\('\/ranch'\)/);
   assert.match(app, /\(!isElectromagneticPage\(\) && !isCurrentPath\('\/ranch'\)\)/);
 });
@@ -157,29 +157,29 @@ test('all four scenes have four compressed local seasonal photos', () => {
     }
   for (const match of source.matchAll(/src="(\/assets\/[^"$]+)"/g))
     assert.ok(fs.existsSync(path.join(__dirname, '../public', match[1])), match[1]);
-  const css = read('public/ranch-page.css');
+  const css = read('public/features/ranch/ranch-page.css');
   assert.match(css, /html:has\(body.ranch-page\)[^{]*\{\s*overflow: hidden;/);
   assert.match(css, /ranch-preview-link:focus-visible/);
   assert.match(css, /ranch-drawer::backdrop/);
 });
 
 test('shared desktop chrome leaves new immersive and preview scene dimensions intact', () => {
-  const polish = read('public/personal-polish.css');
-  const css = read('public/ranch-page.css');
+  const polish = read('public/shell/personal-polish.css');
+  const css = read('public/features/ranch/ranch-page.css');
   assert.match(polish, /body.public-profile-page:not\(\.ranch-page\) :is\(\.profile-ranch/);
   assert.match(polish, /\.profile-ranch:not\(\.ranch-photographic\) \.ranch-scene/);
   assert.match(
     css,
     /body.ranch-page.public-profile-page.desktop-shell-active \.main-content\[data-page-title\]\s*\{[^}]*top: var\(--desktop-header-height, 94px\);[^}]*height: auto;[^}]*padding: 0 !important;/,
   );
-  assert.match(read('scripts/preview-economy.js'), /'\/ranch': 'ranch.html'/);
+  assert.match(read('scripts/preview-economy.js'), /'\/ranch': 'pages\/ranch.html'/);
 });
 
 test('ranch supplies load the shared full-row purchase layout, including mobile styles', () => {
-  const html = read('public/ranch.html');
-  const economy = read('public/economy.css');
+  const html = read('public/pages/ranch.html');
+  const economy = read('public/features/economy/economy.css');
   assert.match(html, /<body class="[^"]*ranch-page[^"]*economy-page/);
-  assert.match(html, /href="\/economy.css"/);
+  assert.match(html, /href="\/features\/economy\/economy.css"/);
   assert.match(
     economy,
     /\.economy-page \.shop-inspect-actions\s*\{[^}]*grid-column: 1 \/ -1;[^}]*grid-template-columns: 1fr;/,
@@ -191,7 +191,7 @@ test('ranch supplies load the shared full-row purchase layout, including mobile 
 });
 
 test('photo motion pauses with the actor, tab visibility and reduced-motion preferences', () => {
-  const css = read('public/ranch-page.css');
+  const css = read('public/features/ranch/ranch-page.css');
   assert.match(
     source,
     /scene.classList.toggle\('is-paused', pause.getAttribute\('aria-pressed'\) === 'true'\)/,

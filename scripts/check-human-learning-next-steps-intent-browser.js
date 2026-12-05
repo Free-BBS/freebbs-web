@@ -195,7 +195,7 @@ async function main() {
     )
       report.findings.push({
         id: 'independent-selftest-name-has-no-defined-aid-boundary',
-        source: 'public/learning-next-steps.js:45; public/learning-assessment.js:711',
+        source: 'public/features/learning/learning-next-steps.js:45; public/features/learning/learning-assessment.js:711',
         impact:
           '“独立自测”是正式自测入口，不是闭卷模式；同一正式表单允许查看正文且有可用Max思路按钮。当前未明确独立指本人作答而非闭卷，名称容易诱导错误预期，不能据此声称系统执行了闭卷。',
       });
@@ -255,7 +255,7 @@ async function main() {
       report.findings.push({
         id: 'formal-failure-overrides-saved-explore-while-title-and-chain-disagree-with-explicit-exploration',
         source:
-          'public/learning-next-steps.js:342-412,518; public/knowledge-workspace.js:741,1126,1282',
+          'public/features/learning/learning-next-steps.js:342-412,518; public/features/knowledge/knowledge-workspace.js:741,1126,1282',
         impact:
           '课程已保存探索目标仍被首荐订正；点击探索后只有当前主按钮换为探索，标题和完整链仍订正。重载目标未丢却再次首荐订正。入口未被锁，但推荐诱导与用户已选目标矛盾。',
       });

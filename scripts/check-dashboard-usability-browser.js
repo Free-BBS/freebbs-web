@@ -5,9 +5,9 @@ const path = require('node:path');
 // eslint-disable-next-line import/no-dynamic-require
 const puppeteer = require(process.env.PUPPETEER_MODULE || 'puppeteer');
 const { createDashboardUsabilityPreview } = require('./preview-dashboard-usability');
-const { compareHomework, isPending } = require('../public/workbench-homework');
+const { compareHomework, isPending } = require('../public/features/workbench/workbench-homework');
 const { TOKEN } = require('./preview-economy');
-const { GUIDE_VERSION, LATEST_RELEASE } = require('../public/max-guide-releases');
+const { GUIDE_VERSION, LATEST_RELEASE } = require('../public/features/max/max-guide-releases');
 
 async function main() {
   const output = fs.mkdtempSync(path.join(os.tmpdir(), 'freebbs-dashboard-usability-'));

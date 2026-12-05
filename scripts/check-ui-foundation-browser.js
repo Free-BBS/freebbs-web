@@ -8,7 +8,7 @@ const puppeteer = require(process.env.PUPPETEER_MODULE || 'puppeteer');
 const { createDashboardUsabilityPreview } = require('./preview-dashboard-usability');
 const { createPersonalPreview } = require('./preview-personal');
 const { TOKEN } = require('./preview-economy');
-const { GUIDE_VERSION, LATEST_RELEASE } = require('../public/max-guide-releases');
+const { GUIDE_VERSION, LATEST_RELEASE } = require('../public/features/max/max-guide-releases');
 
 const wait = (ms) =>
   new Promise((resolve) => {

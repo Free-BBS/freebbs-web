@@ -7,9 +7,12 @@ const { preparePageShell } = require('../../page-shell');
 
 const PUBLIC = path.join(__dirname, '..', '..', 'public');
 
-// Accepts 'course.html', 'public/course.html' or a full path into public/.
+// Accept page basenames, public-relative paths, and absolute paths from file-based tests.
 function servedPage(file) {
-  const full = path.isAbsolute(file) ? file : path.join(PUBLIC, file.replace(/^public[\\/]/, ''));
+  const relative = file.replace(/^public[\\/]/, '');
+  const full = path.isAbsolute(file)
+    ? file
+    : path.join(PUBLIC, path.dirname(relative) === '.' ? 'pages' : '', relative);
   return preparePageShell(fs.readFileSync(full, 'utf8'));
 }
 

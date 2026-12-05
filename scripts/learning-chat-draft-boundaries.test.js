@@ -8,7 +8,7 @@ const {
   safeDraft,
   MAX_AGE,
   MAX_ENTRIES,
-} = require('../public/learning-chat-drafts');
+} = require('../public/features/learning/learning-chat-drafts');
 
 const BASE = 'free_bbs_learning_chat_drafts_v1';
 const digest = async (value) => crypto.createHash('sha256').update(value).digest('hex');

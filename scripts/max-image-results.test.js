@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const test = require('node:test');
-const results = require('../public/max-image-results');
+const results = require('../public/features/max/max-image-results');
 
 test('explicit image requests enter the dedicated generation state', () => {
   for (const request of [
@@ -38,9 +38,9 @@ test('image generation status uses clear progressive copy', () => {
 });
 
 test('Ask Max and discussions load and use the image result UI', () => {
-  const app = fs.readFileSync(require.resolve('../public/app'), 'utf8');
-  const chat = fs.readFileSync(require.resolve('../public/aichat.html'), 'utf8');
-  const discussion = fs.readFileSync(require.resolve('../public/discussion.html'), 'utf8');
+  const app = fs.readFileSync(require.resolve('../public/shell/app'), 'utf8');
+  const chat = fs.readFileSync(require.resolve('../public/pages/aichat.html'), 'utf8');
+  const discussion = fs.readFileSync(require.resolve('../public/pages/discussion.html'), 'utf8');
   assert.match(chat, /max-image-results\.js/);
   assert.match(chat, /max-tetris\.js/);
   assert.match(discussion, /max-image-results\.js/);
@@ -54,9 +54,9 @@ test('Ask Max and discussions load and use the image result UI', () => {
 });
 
 test('settings exposes persistent email notification preferences', () => {
-  const html = fs.readFileSync(require.resolve('../public/settings.html'), 'utf8');
+  const html = fs.readFileSync(require.resolve('../public/pages/settings.html'), 'utf8');
   const controller = fs.readFileSync(
-    require.resolve('../public/settings-notification-preferences'),
+    require.resolve('../public/features/settings/settings-notification-preferences'),
     'utf8',
   );
   assert.match(html, /settings-notification-form/);
@@ -66,5 +66,5 @@ test('settings exposes persistent email notification preferences', () => {
 });
 
 function resultsSource() {
-  return fs.readFileSync(require.resolve('../public/max-image-results'), 'utf8');
+  return fs.readFileSync(require.resolve('../public/features/max/max-image-results'), 'utf8');
 }

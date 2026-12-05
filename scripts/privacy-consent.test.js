@@ -3,9 +3,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
-const policy = require('../public/privacy-policy.json');
+const policy = require('../public/features/privacy/privacy-policy.json');
 
-const script = fs.readFileSync(path.join(__dirname, '../public/privacy-consent.js'), 'utf8');
+const script = fs.readFileSync(path.join(__dirname, '../public/shell/privacy-consent.js'), 'utf8');
 const flush = () =>
   new Promise((resolve) => {
     setImmediate(resolve);
@@ -86,7 +86,7 @@ const accepted = {
 };
 
 test('login offers an unchecked inline policy link; an unchecked submission cannot authenticate', async () => {
-  const html = fs.readFileSync(path.join(__dirname, '../public/login.html'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, '../public/pages/login.html'), 'utf8');
   assert.match(html, /id="auth-privacy-agreement"[^>]*type="checkbox"[^>]*required/);
   assert.doesNotMatch(
     html.match(/<input[^>]*id="auth-privacy-agreement"[^>]*>/)[0],

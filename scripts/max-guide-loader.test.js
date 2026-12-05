@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const source = fs.readFileSync(path.join(__dirname, '../public/app.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../public/shell/app.js'), 'utf8');
 function fixture() {
   const scripts = [];
   const timers = new Map();
@@ -40,7 +40,7 @@ test('independent guide dependencies download in parallel before loading the con
   const complete = context.loadMaxGuide();
   assert.deepEqual(
     scripts.map((item) => item.src),
-    ['/max-guide-releases.js', '/max-guide-stations.js', '/max-guide-geometry.js'],
+    ['/features/max/max-guide-releases.js', '/features/max/max-guide-stations.js', '/features/max/max-guide-geometry.js'],
   );
   scripts[2].onload();
   scripts[0].onload();
@@ -50,7 +50,7 @@ test('independent guide dependencies download in parallel before loading the con
   await new Promise((resolve) => {
     setImmediate(resolve);
   });
-  assert.equal(scripts[3].src, '/max-guide.js');
+  assert.equal(scripts[3].src, '/features/max/max-guide.js');
   scripts[3].onload();
   await complete;
   assert.equal(timers.size, 0);

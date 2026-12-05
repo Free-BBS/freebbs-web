@@ -6,8 +6,8 @@ const { once } = require('node:events');
 const { setTimeout: delay } = require('node:timers/promises');
 const express = require('express');
 const sharp = require('sharp');
-const { buildNets, simulate, validateDocument } = require('../public/circuit-engine');
-const { getWireRoute } = require('../public/circuit-renderer');
+const { buildNets, simulate, validateDocument } = require('../public/features/circuit/circuit-engine');
+const { getWireRoute } = require('../public/features/circuit/circuit-renderer');
 const {
   MAX_IMAGE_BYTES,
   MAX_RESPONSE_BYTES,

@@ -253,7 +253,7 @@ async function main() {
         id: 'passed-stored-goal-repeats-current-task-without-recommendation-successor',
         impact:
           '已通过且获得自主星后，继续学习首荐仍是当前题目练习；也可以区无下一点。页尾下一点真实可达，因此不是导航锁定。',
-        source: 'public/learning-next-steps.js:532-592; public/knowledge.js:103',
+        source: 'public/features/learning/learning-next-steps.js:532-592; public/features/knowledge/knowledge.js:103',
       });
     await pass('SS-01-02');
     const last = await snapshot();

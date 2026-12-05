@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
-const { buildRoute } = require('../public/learning-route');
+const { buildRoute } = require('../public/features/learning/learning-route');
 
 const node = (id) => ({ id, title: id, position: { x: 0, y: 0 } });
 const series = (count, chapter = 'SS-01') =>
@@ -42,7 +42,7 @@ function check(result, inputEdges) {
 test('UMD chapter route can load in Node or a browser global without DOM or other reader modules', () => {
   const sandbox = { window: {} };
   vm.runInNewContext(
-    fs.readFileSync(path.join(__dirname, '../public/learning-route.js'), 'utf8'),
+    fs.readFileSync(path.join(__dirname, '../public/features/learning/learning-route.js'), 'utf8'),
     sandbox,
   );
   assert.equal(typeof sandbox.window.FreeBbsLearningRoute.buildRoute, 'function');

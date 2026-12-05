@@ -22,17 +22,17 @@ const output = path.resolve(
 );
 fs.mkdirSync(output, { recursive: true });
 const files = [
-  'public/course-map.js',
-  'public/course-structure.js',
-  'public/course-learning-route.js',
-  'public/course-catalog.js',
-  'public/course-navigation.js',
-  'public/knowledge.js',
-  'public/knowledge-overview.js',
-  'public/learning-guide.js',
-  'public/world.js',
-  'public/world.html',
-  'public/world-course-directory.css',
+  'public/features/course/course-map.js',
+  'public/features/course/course-structure.js',
+  'public/features/course/course-learning-route.js',
+  'public/features/course/course-catalog.js',
+  'public/features/course/course-navigation.js',
+  'public/features/knowledge/knowledge.js',
+  'public/features/knowledge/knowledge-overview.js',
+  'public/features/learning/learning-guide.js',
+  'public/features/world/world.js',
+  'public/pages/world.html',
+  'public/features/world/world-course-directory.css',
 ];
 const repo = path.resolve(__dirname, '..');
 const hashes = () =>
@@ -287,7 +287,7 @@ async function main() {
           'No raw optional-helper exception',
         );
       },
-      '/learning-graph-layout.js',
+      '/features/learning/learning-graph-layout.js',
     );
     await execute('continue-reading-context-basis', 1440, async (page, result) => {
       const desired = fixture.nodes.find((n) => n.title.includes('卷积')) || fixture.nodes.at(-1);
@@ -1015,8 +1015,8 @@ async function main() {
       );
     });
     for (const [key, asset] of [
-      ['missing-catalog-module-390', '/course-catalog.js'],
-      ['missing-route-model-390', '/learning-route.js'],
+      ['missing-catalog-module-390', '/features/course/course-catalog.js'],
+      ['missing-route-model-390', '/features/learning/learning-route.js'],
     ]) {
       await execute(
         key,

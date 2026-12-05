@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 
 test('guide controls preserve the illustrated menu while normal outside clicks and Escape still close it', () => {
-  const source = fs.readFileSync(require.resolve('../public/max-composer'), 'utf8');
+  const source = fs.readFileSync(require.resolve('../public/features/max/max-composer'), 'utf8');
   const start = source.indexOf("  document.addEventListener('pointerdown'");
   const end = source.indexOf('  const update = () => {', start);
   assert.ok(start >= 0 && end > start, 'Composer dismissal listeners must be present');
@@ -113,7 +113,7 @@ test('mobile input uses visible viewport, folds options, and restores layout aft
     },
   };
   const mobile = { matches: true, addEventListener() {} };
-  vm.runInNewContext(fs.readFileSync(require.resolve('../public/max-composer'), 'utf8'), {
+  vm.runInNewContext(fs.readFileSync(require.resolve('../public/features/max/max-composer'), 'utf8'), {
     document,
     window: {
       visualViewport: viewport,

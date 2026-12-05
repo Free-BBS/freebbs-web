@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { compareHomework, isPending } = require('../public/workbench-homework');
+const { compareHomework, isPending } = require('../public/features/workbench/workbench-homework');
 
 test('unfinished homework stays first and sorts from earlier to later deadlines', () => {
   const items = [

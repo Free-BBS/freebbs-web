@@ -4,9 +4,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const vm = require('node:vm');
-const answerDrafts = require('../public/learning-answer-drafts');
+const answerDrafts = require('../public/features/learning/learning-answer-drafts');
 const { parseAssessmentMarkdown, toPublicQuestion } = require('../backend/learning-assessment');
-const { recommend } = require('../public/learning-next-steps');
+const { recommend } = require('../public/features/learning/learning-next-steps');
 const {
   viewLabels,
   latestAttempts,
@@ -18,7 +18,7 @@ const {
   createAssessmentController,
   selectQuestions,
   recommendedDifficulty,
-} = require('../public/learning-assessment');
+} = require('../public/features/learning/learning-assessment');
 
 class Element {
   constructor(tag = 'div') {
@@ -352,7 +352,7 @@ function layeredQuestionsResponse(roles) {
 
 function attachWorkspaceRecommendations(h, preference = null) {
   const { browser } = h;
-  const source = fs.readFileSync(path.join(__dirname, '../public/knowledge-workspace.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/knowledge/knowledge-workspace.js'), 'utf8');
   const selectSource = (start, end) => {
     const from = source.indexOf(start);
     const to = source.indexOf(end, from);
@@ -2801,7 +2801,7 @@ test('a concurrent teacher page cannot revive a reviewed record and only matchin
 });
 
 test('assessment runtime stores no grades in browser storage and creates no independent AI scoring call', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../public/learning-assessment.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/learning/learning-assessment.js'), 'utf8');
   assert.doesNotMatch(
     source,
     /localStorage\.setItem|sessionStorage\.setItem|streamAi|eval\(|new Function/,

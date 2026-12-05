@@ -11,7 +11,7 @@ const {
   documentVersion,
   validateEntry,
 } = require('../backend/learning-workspace');
-const { stableBlocks, createAnchor } = require('../public/knowledge-annotations');
+const { stableBlocks, createAnchor } = require('../public/features/knowledge/knowledge-annotations');
 const { createLearningPreview } = require('./preview-learning-workspace');
 const { listenAllowedLoopback } = require('./fixtures/allowed-loopback');
 
@@ -104,7 +104,7 @@ function annotationUi(app) {
     getElementById: (id) => elements.get(id),
     createElement: () => new FixtureElement(),
   };
-  vm.runInNewContext(fs.readFileSync(require.resolve('../public/knowledge-annotations'), 'utf8'), {
+  vm.runInNewContext(fs.readFileSync(require.resolve('../public/features/knowledge/knowledge-annotations'), 'utf8'), {
     window: browser,
   });
   const emit = (type, detail) => page.dispatchEvent({ type, detail });
@@ -130,7 +130,7 @@ function annotationUi(app) {
 }
 
 async function runCase(mode) {
-  const source = fs.readFileSync(require.resolve('../public/knowledge-workspace'), 'utf8');
+  const source = fs.readFileSync(require.resolve('../public/features/knowledge/knowledge-workspace'), 'utf8');
   const start = source.indexOf('  async function saveAnnotation(detail) {');
   const end = source.indexOf('  function resetSession(', start);
   assert.ok(start > 0 && end > start);

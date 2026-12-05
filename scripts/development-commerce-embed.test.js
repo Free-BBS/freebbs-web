@@ -5,7 +5,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const source = fs.readFileSync(
-  path.join(__dirname, '../public/development-commerce-embed.js'),
+  path.join(__dirname, '../public/features/development/development-commerce-embed.js'),
   'utf8',
 );
 

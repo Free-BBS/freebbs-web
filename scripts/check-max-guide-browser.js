@@ -8,8 +8,8 @@ const path = require('node:path');
 const puppeteer = require(process.env.PUPPETEER_MODULE || 'puppeteer');
 const { createOnboardingPreview } = require('./preview-onboarding');
 const { listenAllowedLoopback } = require('./fixtures/allowed-loopback');
-const { STEPS } = require('../public/max-guide-stations');
-const { GUIDE_VERSION } = require('../public/max-guide-releases');
+const { STEPS } = require('../public/features/max/max-guide-stations');
+const { GUIDE_VERSION } = require('../public/features/max/max-guide-releases');
 
 const scenarios = [
   { name: 'desktop-light-slow', width: 1440, height: 900, theme: 'light', mapDelay: 3500 },

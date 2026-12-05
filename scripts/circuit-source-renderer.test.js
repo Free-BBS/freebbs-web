@@ -7,7 +7,7 @@ const {
   componentValue,
   waveformSampleIndices,
   nearestWaveformSample,
-} = require('../public/circuit-renderer');
+} = require('../public/features/circuit/circuit-renderer');
 
 class Element {
   constructor(tag) {
@@ -86,7 +86,7 @@ function harness() {
   };
   const context = vm.createContext({ document });
   vm.runInContext(
-    fs.readFileSync(path.join(__dirname, '../public/circuit-renderer.js'), 'utf8'),
+    fs.readFileSync(path.join(__dirname, '../public/features/circuit/circuit-renderer.js'), 'utf8'),
     context,
   );
   return { renderer: context.FreeBbsCircuitRenderer, container: new Element('div') };

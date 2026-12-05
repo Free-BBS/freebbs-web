@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { read } = require('../public/max-document-reader');
+const { read } = require('../public/features/max/max-document-reader');
 test('all pages are read in bounded batches before a single final answer', async () => {
   const seen = [];
   const calls = [];

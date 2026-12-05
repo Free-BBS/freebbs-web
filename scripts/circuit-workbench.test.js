@@ -1,10 +1,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const zlib = require('node:zlib');
-const engine = require('../public/circuit-engine');
-const plot = require('../public/circuit-plot');
-const { coordinateAxis } = require('../public/circuit-renderer');
-const imports = require('../public/circuit-waveform-import');
+const engine = require('../public/features/circuit/circuit-engine');
+const plot = require('../public/features/circuit/circuit-plot');
+const { coordinateAxis } = require('../public/features/circuit/circuit-renderer');
+const imports = require('../public/features/circuit/circuit-waveform-import');
 const { validateReport } = require('../backend/circuit-workbench');
 
 test('FFT preserves DC, sine peak amplitude, Nyquist and frequency units', () => {

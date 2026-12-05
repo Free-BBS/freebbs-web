@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { expand } = require('../public/schedule-recurrence');
+const { expand } = require('../public/features/workbench/schedule-recurrence');
 
 const first = { startAt: '2026-09-28T10:00:00+08:00', endAt: '2026-09-28T11:00:00+08:00' };
 

@@ -1,6 +1,6 @@
 const express = require('express');
 const { validateCircuitInput } = require('./circuits');
-const { getDefaultExamples } = require('../public/circuit-default-examples');
+const { getDefaultExamples } = require('../public/features/circuit/circuit-default-examples');
 
 class CircuitExampleError extends Error {
   constructor(message, status = 400, code = 'invalid_circuit_example') {

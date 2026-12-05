@@ -3,9 +3,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
-const engine = require('../public/circuit-engine');
+const engine = require('../public/features/circuit/circuit-engine');
 
-const source = fs.readFileSync(path.join(__dirname, '../public/circuit.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../public/features/circuit/circuit.js'), 'utf8');
 const functions = [
   'renderSchematic',
   'parameterInput',

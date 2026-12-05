@@ -26,10 +26,10 @@ test('ordinary course, learning and discussion headings follow the shared title 
     '.course-map-studio-identity h1',
     '.course-hero h1, .knowledge-header h1',
   ])
-    assert.equal(declaration('course.css', selector, 'font-family'), 'var(--font-zh-title)');
+    assert.equal(declaration('features/course/course.css', selector, 'font-family'), 'var(--font-zh-title)');
   assert.equal(
     declaration(
-      'ui-polish.css',
+      'shell/ui-polish.css',
       'body:not(.world-page) .course-hero h1, body:not(.world-page) .knowledge-header h1',
       'font-family',
     ),
@@ -37,7 +37,7 @@ test('ordinary course, learning and discussion headings follow the shared title 
   );
   assert.equal(
     declaration(
-      'discussion.css',
+      'features/discussion/discussion.css',
       'body.discussion-page .discussion-page-heading h1, body.discussion-page .discussion-board-about h2, body.discussion-page .discussion-stats-section h2, body.discussion-page .discussion-post-card h3, body.discussion-page .discussion-post-title, body.discussion-page .discussion-detail-head h2, body.discussion-page .discussion-comments-head h3, body.discussion-page .discussion-empty strong',
       'font-family',
     ),
@@ -53,20 +53,20 @@ test('ordinary prose, navigation, page titles and Latin labels consume explicit 
     ['body:not(.auth-page-body) .main-content::before', '--font-display'],
     ['body:not(.auth-page-body) .workbench-intro h1', '--font-display'],
   ])
-    assert.equal(declaration('styles.css', selector, 'font-family'), `var(${role})`);
+    assert.equal(declaration('shell/styles.css', selector, 'font-family'), `var(${role})`);
   assert.equal(
-    declaration('discussion.css', 'body.discussion-page .discussion-page-eyebrow', 'font-family'),
+    declaration('features/discussion/discussion.css', 'body.discussion-page .discussion-page-eyebrow', 'font-family'),
     'var(--font-latin)',
   );
   assert.equal(
-    declaration('course.css', '.knowledge-chat-message-body', 'font-family'),
+    declaration('features/course/course.css', '.knowledge-chat-message-body', 'font-family'),
     'var(--font-zh-body)',
   );
   assert.equal(
-    declaration('course.css', '.knowledge-chat-message-body', 'font-weight'),
+    declaration('features/course/course.css', '.knowledge-chat-message-body', 'font-weight'),
     'var(--font-zh-body-weight, 400)',
   );
-  assert.match(read('styles.css'), /--font-copy:\s*var\(--font-zh-body\);/);
+  assert.match(read('shell/styles.css'), /--font-copy:\s*var\(--font-zh-body\);/);
 });
 
 test('shared size and weight tokens retain the exact previous defaults', () => {
@@ -93,90 +93,90 @@ test('shared size and weight tokens retain the exact previous defaults', () => {
     '--type-weight-black': '900',
   };
   for (const [name, value] of Object.entries(defaults))
-    assert.equal(declaration('styles.css', ':root', name), value);
+    assert.equal(declaration('shell/styles.css', ':root', name), value);
 });
 
 test('notification, search, learning entry and desktop profile copy reuse shared size tokens', () => {
   for (const [file, selector, token] of [
-    ['notifications.css', '.notification-panel-header h2', '--type-fixed-section-title-size'],
-    ['notifications.css', '.notification-item-body', '--type-fixed-caption-size'],
+    ['shell/notifications.css', '.notification-panel-header h2', '--type-fixed-section-title-size'],
+    ['shell/notifications.css', '.notification-item-body', '--type-fixed-caption-size'],
     [
-      'notifications.css',
+      'shell/notifications.css',
       '.notification-item time, .notification-item-action',
       '--type-fixed-meta-size',
     ],
-    ['site-search.css', '.site-search-results strong', '--type-fixed-ui-size'],
-    ['site-search.css', '.site-search-results p', '--type-fixed-caption-size'],
-    ['learning-start.css', '.learning-start h3', '--type-fixed-subheading-size'],
+    ['shell/site-search.css', '.site-search-results strong', '--type-fixed-ui-size'],
+    ['shell/site-search.css', '.site-search-results p', '--type-fixed-caption-size'],
+    ['features/learning/learning-start.css', '.learning-start h3', '--type-fixed-subheading-size'],
     [
-      'learning-start.css',
+      'features/learning/learning-start.css',
       '.learning-start select, .learning-start button',
       '--type-fixed-control-size',
     ],
     [
-      'desktop-elegant.css',
+      'shell/desktop-elegant.css',
       'body.personal-settings-page .personal-profile-link',
       '--type-ui-small-size',
     ],
     [
-      'desktop-elegant.css',
+      'shell/desktop-elegant.css',
       'body.personal-settings-page .personal-balances span',
       '--type-meta-size',
     ],
     [
-      'desktop-elegant.css',
+      'shell/desktop-elegant.css',
       'body.personal-settings-page .personal-balances strong',
       '--type-section-title-size',
     ],
   ])
     assert.equal(declaration(file, selector, 'font-size'), `var(${token})`);
   assert.match(
-    declaration('notifications.css', '.notification-badge', 'font'),
+    declaration('shell/notifications.css', '.notification-badge', 'font'),
     /^var\(--type-weight-bold\) var\(--type-fixed-badge-size\)\s*\/\s*1 var\(--font-ui, sans-serif\)$/,
   );
   assert.equal(
-    declaration('max-models.css', '.max-image-viewer-toolbar', 'font'),
+    declaration('features/max/max-models.css', '.max-image-viewer-toolbar', 'font'),
     'var(--type-fixed-control-size) var(--font-ui, sans-serif)',
   );
 });
 
 test('ordinary course and shell text no longer override preferences with installed font stacks', () => {
-  for (const file of ['styles.css', 'course.css', 'discussion.css', 'ui-polish.css'])
+  for (const file of ['shell/styles.css', 'features/course/course.css', 'features/discussion/discussion.css', 'shell/ui-polish.css'])
     assert.doesNotMatch(read(file), /font-family:\s*['"](?:Hiragino Sans GB|PingFang SC|Syne)['"]/);
 });
 
 test('map geometry, formula/code fonts, graphic glyphs and iOS focus sizing remain explicit exceptions', () => {
   assert.match(
-    declaration('course.css', '.course-map-node-id', 'font-family'),
+    declaration('features/course/course.css', '.course-map-node-id', 'font-family'),
     /SFMono-Regular.*Consolas.*monospace/,
   );
   assert.equal(
-    declaration('course.css', '.course-map-immersive :where(.katex, .katex *)', 'font-family'),
+    declaration('features/course/course.css', '.course-map-immersive :where(.katex, .katex *)', 'font-family'),
     'var(--course-map-font-math) !important',
   );
   assert.equal(
-    declaration('knowledge-workspace.css', '.chapter-network text', 'font'),
+    declaration('features/knowledge/knowledge-workspace.css', '.chapter-network text', 'font'),
     '18px var(--font-ui)',
   );
-  assert.equal(declaration('site-search.css', '.site-search-form input', 'font-size'), '16px');
+  assert.equal(declaration('shell/site-search.css', '.site-search-form input', 'font-size'), '16px');
   assert.equal(
     declaration(
-      'post-reader.css',
+      'features/discussion/post-reader.css',
       'body.discussion-page.post-reading .post-comment-sheet textarea',
       'font-size',
     ),
     '16px !important',
   );
-  assert.equal(declaration('notifications.css', '.notification-close', 'font-size'), '24px');
+  assert.equal(declaration('shell/notifications.css', '.notification-close', 'font-size'), '24px');
   assert.equal(
-    declaration('notifications.css', '.notification-item.is-unread strong::before', 'font-size'),
+    declaration('shell/notifications.css', '.notification-item.is-unread strong::before', 'font-size'),
     '8px',
   );
   assert.equal(
-    declaration('publish.css', '.publish-back', 'font'),
+    declaration('features/discussion/publish.css', '.publish-back', 'font'),
     '300 36px/1 sans-serif !important',
   );
-  assert.match(read('circuit-embed.css'), /font-family:\s*system-ui,/);
+  assert.match(read('features/circuit/circuit-embed.css'), /font-family:\s*system-ui,/);
 });
 
 test(
@@ -186,28 +186,28 @@ test(
     // eslint-disable-next-line import/no-dynamic-require
     const puppeteer = require(process.env.PUPPETEER_MODULE);
     const styles = [
-      'styles.css',
-      'course.css',
-      'discussion.css',
-      'desktop-elegant.css',
-      'notifications.css',
-      'max-models.css',
-      'site-search.css',
-      'learning-start.css',
-      'ui-polish.css',
+      'shell/styles.css',
+      'features/course/course.css',
+      'features/discussion/discussion.css',
+      'shell/desktop-elegant.css',
+      'shell/notifications.css',
+      'features/max/max-models.css',
+      'shell/site-search.css',
+      'features/learning/learning-start.css',
+      'shell/ui-polish.css',
     ];
     const allowed = new Set([
       ...styles,
-      'actions.css',
-      'theme-tokens.css',
-      'ui-state.css',
-      'typography-preferences.js',
-      'typography.js',
+      'shell/actions.css',
+      'shell/theme-tokens.css',
+      'shell/ui-state.css',
+      'shell/typography-preferences.js',
+      'shell/typography.js',
     ]);
     const html = `<!doctype html><html><head><meta charset="utf-8">
       ${styles.map((file) => `<link rel="stylesheet" href="/${file}">`).join('')}
-      <script src="/typography-preferences.js"></script></head><body>
-      <script src="/typography.js"></script>
+      <script src="/shell/typography-preferences.js"></script></head><body>
+      <script src="/shell/typography.js"></script>
       <main class="main-content"><header class="course-hero"><h1>课程标题</h1></header>
       <header class="knowledge-header"><h1>知识标题</h1></header>
       <div class="knowledge-chat-message-body">Max 阅读解释</div>

@@ -7,10 +7,10 @@ const path = require('node:path');
 const puppeteer = require(process.env.PUPPETEER_MODULE || 'puppeteer');
 const { createOnboardingPreview } = require('./preview-onboarding');
 const { TOKEN } = require('./preview-economy');
-const { GUIDE_VERSION, LATEST_RELEASE } = require('../public/max-guide-releases');
+const { GUIDE_VERSION, LATEST_RELEASE } = require('../public/features/max/max-guide-releases');
 
 async function main() {
-  const { server } = createOnboardingPreview({ extraPages: { '/code-lab': 'code-lab.html' } });
+  const { server } = createOnboardingPreview({ extraPages: { '/code-lab': 'pages/code-lab.html' } });
   await new Promise((resolve) => {
     server.listen(0, '127.0.0.1', resolve);
   });

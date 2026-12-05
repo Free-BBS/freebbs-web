@@ -9,15 +9,15 @@ const publicRoot = path.join(root, 'public');
 const vendorRoot = path.join(root, 'node_modules');
 const fixture = path.join(__dirname, 'fixtures', 'knowledge-typography.html');
 const publicFiles = new Set([
-  '/styles.css',
-  '/course.css',
-  '/ui-polish.css',
-  '/actions.css',
-  '/theme-tokens.css',
-  '/ui-state.css',
-  '/knowledge-typography.css',
-  '/typography.js',
-  '/typography-preferences.js',
+  '/shell/styles.css',
+  '/features/course/course.css',
+  '/shell/ui-polish.css',
+  '/shell/actions.css',
+  '/shell/theme-tokens.css',
+  '/shell/ui-state.css',
+  '/features/knowledge/knowledge-typography.css',
+  '/shell/typography.js',
+  '/shell/typography-preferences.js',
 ]);
 const mimeTypes = {
   '.html': 'text/html; charset=utf-8',

@@ -43,7 +43,7 @@ test('login password verification leaves the event loop responsive', async () =>
 });
 
 const server = fs.readFileSync(require.resolve('../backend/server'), 'utf8');
-const app = fs.readFileSync(require.resolve('../public/app'), 'utf8');
+const app = fs.readFileSync(require.resolve('../public/shell/app'), 'utf8');
 const summaryCode = server.slice(
   server.indexOf('async function getCheckinSummary('),
   server.indexOf('async function performDailyCheckin('),

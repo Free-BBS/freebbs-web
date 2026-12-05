@@ -71,8 +71,8 @@ const {
   });
   const { server } = createEconomyPreview({
     extraPages: {
-      '/system-settings/rewards': 'system-settings-rewards.html',
-      '/system-settings': 'system-settings.html',
+      '/system-settings/rewards': 'pages/system-settings-rewards.html',
+      '/system-settings': 'pages/system-settings.html',
     },
   });
   await new Promise((resolve) => {
@@ -92,7 +92,7 @@ const {
     let userId = 1;
     let loseResponse = true;
     // Replace the preview bootstrap token immediately before app.js starts.
-    await page.route('**/app.js', async (route) => {
+    await page.route('**/shell/app.js', async (route) => {
       const response = await route.fetch();
       const source = await response.text();
       await route.fulfill({

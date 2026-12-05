@@ -5,7 +5,7 @@
 // A page declares a profile and where the shell goes; everything else in it is its own:
 //   <html lang="zh-CN" data-shell="app">     app | auth | plain | bare (see PROFILES); none = untouched
 //   <head><!-- shell:head --> <title>… page styles … <!-- shell:head-end --></head>
-//                                             optional: base="/course.css …", page styles that the
+//                                             optional: base="/features/course/course.css …", page styles that the
 //                                             shared polish layers override; they load right after
 //                                             styles.css
 //   <!-- shell:header -->                     optional attributes: class="…" brand="off" mobile-nav="off";
@@ -21,7 +21,7 @@ const FONT_STYLESHEET =
 const HEAD_TAGS = (typography) =>
   [
     '<meta charset="UTF-8" />',
-    typography && '<script src="/typography-preferences.js"></script>',
+    typography && '<script src="/shell/typography-preferences.js"></script>',
     '<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />',
     '<link rel="icon" type="image/png" sizes="64x64" href="/assets/favicon-v2-64.png" />',
     '<link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-v2-32.png" />',
@@ -39,50 +39,50 @@ const PROFILES = {
     head: true,
     typography: true,
     styles: [
-      '/styles.css',
-      '/ui-polish.css',
-      '/username-guard.css',
-      '/notifications.css',
-      '/layout-fixes.css',
+      '/shell/styles.css',
+      '/shell/ui-polish.css',
+      '/shell/username-guard.css',
+      '/shell/notifications.css',
+      '/shell/layout-fixes.css',
     ],
-    scripts: ['/typography.js', '/username-guard.js', '/request-runtime.js', '/ui-state.js'],
-    app: ['/app.js', '/notifications.js'],
+    scripts: ['/shell/typography.js', '/shell/username-guard.js', '/shell/request-runtime.js', '/shell/ui-state.js'],
+    app: ['/shell/app.js', '/shell/notifications.js'],
   },
   // Login, registration and password reset (auth.js instead of app.js).
   auth: {
     head: true,
     typography: true,
-    styles: ['/styles.css', '/ui-polish.css', '/username-guard.css', '/layout-fixes.css'],
-    scripts: ['/typography.js', '/username-guard.js'],
+    styles: ['/shell/styles.css', '/shell/ui-polish.css', '/shell/username-guard.css', '/shell/layout-fixes.css'],
+    scripts: ['/shell/typography.js', '/shell/username-guard.js'],
     app: [],
   },
   // Static pages with the base look and no account features (404).
   plain: {
     head: true,
     typography: false,
-    styles: ['/styles.css', '/ui-polish.css'],
+    styles: ['/shell/styles.css', '/shell/ui-polish.css'],
     scripts: [],
     app: [],
   },
   // Self-contained pages with their own head and design (privacy, moderation, embeds, labs).
   bare: { head: false, typography: false, styles: [], scripts: [], app: [] },
 };
-const PROFILE_END_STYLES = ['/ui-system.css'];
+const PROFILE_END_STYLES = ['/shell/ui-system.css'];
 
 // Site-wide layers every searchable page receives after its own resources.
 const SITE_STYLES = [
-  '/site-search.css',
-  '/mobile-shell.css',
-  '/desktop-elegant.css',
-  '/page-transitions.css',
-  '/desktop-shell.css',
-  '/personal-polish.css',
+  '/shell/site-search.css',
+  '/shell/mobile-shell.css',
+  '/shell/desktop-elegant.css',
+  '/shell/page-transitions.css',
+  '/shell/desktop-shell.css',
+  '/shell/personal-polish.css',
 ];
 const SITE_SCRIPTS = [
-  '/site-search.js',
-  '/mobile-shell.js',
-  '/page-transitions.js',
-  '/desktop-shell.js',
+  '/shell/site-search.js',
+  '/shell/mobile-shell.js',
+  '/shell/page-transitions.js',
+  '/shell/desktop-shell.js',
 ];
 
 const stylesheet = (href) => `<link rel="stylesheet" href="${href}" />`;
@@ -151,7 +151,7 @@ function expandShellMarkers(source) {
     (match, attributeText) => {
       const base = (markerAttributes(attributeText).base || '').split(/\s+/).filter(Boolean);
       const styles = profile.styles.flatMap((href) =>
-        href === '/styles.css' ? [href, ...base] : [href],
+        href === '/shell/styles.css' ? [href, ...base] : [href],
       );
       return (profile.head ? HEAD_TAGS(profile.typography) : [])
         .concat(styles.map(stylesheet))
@@ -183,7 +183,7 @@ function expandShellMarkers(source) {
   );
   const tags = (list) =>
     list
-      .filter((src) => !without.has(src.replace(/^\/|\.js$/g, '')))
+      .filter((src) => !without.has(src.split('/').pop().replace(/\.js$/, '')))
       .map(script)
       .join('\n    ');
   const ownAppMarker = html.includes('<!-- shell:app -->');
@@ -229,33 +229,33 @@ function preparePageShell(input) {
       .replace('display=swap', 'display=optional')
       .replace(/\s*\/?>$/, ' media="print" onload="this.onload=null;this.media=\'all\'" />');
   });
-  if (!html.includes('href="/site-footer.css"'))
-    html = html.replace('</head>', '<link rel="stylesheet" href="/site-footer.css"></head>');
-  if (!html.includes('href="/privacy-policy.css"'))
-    html = html.replace('</head>', '<link rel="stylesheet" href="/privacy-policy.css"></head>');
-  if (!html.includes('src="/privacy-consent.js"'))
-    html = html.replace('</head>', '<script src="/privacy-consent.js" defer></script></head>');
-  if (html.includes('src="/app.js"') && !html.includes('src="/identity-badges.js"')) {
+  if (!html.includes('href="/shell/site-footer.css"'))
+    html = html.replace('</head>', '<link rel="stylesheet" href="/shell/site-footer.css"></head>');
+  if (!html.includes('href="/features/privacy/privacy-policy.css"'))
+    html = html.replace('</head>', '<link rel="stylesheet" href="/features/privacy/privacy-policy.css"></head>');
+  if (!html.includes('src="/shell/privacy-consent.js"'))
+    html = html.replace('</head>', '<script src="/shell/privacy-consent.js" defer></script></head>');
+  if (html.includes('src="/shell/app.js"') && !html.includes('src="/shell/identity-badges.js"')) {
     html = html.replace(
-      '<script src="/app.js">',
-      '<script src="/identity-badges.js"></script>\n<script src="/app.js">',
+      '<script src="/shell/app.js">',
+      '<script src="/shell/identity-badges.js"></script>\n<script src="/shell/app.js">',
     );
-    html = html.replace('</head>', '<link rel="stylesheet" href="/identity-badges.css"></head>');
+    html = html.replace('</head>', '<link rel="stylesheet" href="/shell/identity-badges.css"></head>');
   }
   // Apply saved font size and theme before any page content can paint. The same
   // preference module still executes once, before app.js, including on auth pages.
-  const typography = /<script\b[^>]*src=["']\/typography\.js["'][^>]*>\s*<\/script>/;
+  const typography = /<script\b[^>]*src=["']\/shell\/typography\.js["'][^>]*>\s*<\/script>/;
   if (
     typography.test(html) &&
-    !/<body\b[^>]*>\s*<script src="\/typography.js"><\/script>/.test(html)
+    !/<body\b[^>]*>\s*<script src="\/shell\/typography.js"><\/script>/.test(html)
   )
     html = html
       .replace(typography, '')
-      .replace(/(<body\b[^>]*>)/, '$1\n<script src="/typography.js"></script>');
+      .replace(/(<body\b[^>]*>)/, '$1\n<script src="/shell/typography.js"></script>');
   // The preference data is shared with the development frontend. Keep it in
   // the head so the established early body/theme ordering remains unchanged.
   const typographyPreferences =
-    /<script\b[^>]*src=["']\/typography-preferences\.js(?:\?[^"']*)?["'][^>]*>\s*<\/script>/;
+    /<script\b[^>]*src=["']\/shell\/typography-preferences\.js(?:\?[^"']*)?["'][^>]*>\s*<\/script>/;
   if (typography.test(html)) {
     const shared = html.match(typographyPreferences);
     if (!shared || shared.index > html.search(typography)) {
@@ -263,38 +263,38 @@ function preparePageShell(input) {
       if (/<head\b[^>]*>/.test(html))
         html = html.replace(
           /(<head\b[^>]*>)/,
-          '$1\n<script src="/typography-preferences.js"></script>',
+          '$1\n<script src="/shell/typography-preferences.js"></script>',
         );
       else
-        html = html.replace(typography, '<script src="/typography-preferences.js"></script>\n$&');
+        html = html.replace(typography, '<script src="/shell/typography-preferences.js"></script>\n$&');
     }
   }
   // Ranch scenery must be ready before its content paints, just like the theme.
-  const ranchEnvironment = /<script\b[^>]*src=["']\/ranch-environment\.js["'][^>]*>\s*<\/script>/;
+  const ranchEnvironment = /<script\b[^>]*src=["']\/features\/ranch\/ranch-environment\.js["'][^>]*>\s*<\/script>/;
   if (
     /<body\b[^>]*class="[^"]*\branch-page\b/.test(html) &&
     ranchEnvironment.test(html) &&
     !html.includes(
-      '<script src="/typography.js"></script>\n<script src="/ranch-environment.js"></script>',
+      '<script src="/shell/typography.js"></script>\n<script src="/features/ranch/ranch-environment.js"></script>',
     )
   ) {
     html = html
       .replace(ranchEnvironment, '')
       .replace(
-        '<script src="/typography.js"></script>',
-        '<script src="/typography.js"></script>\n<script src="/ranch-environment.js"></script>',
+        '<script src="/shell/typography.js"></script>',
+        '<script src="/shell/typography.js"></script>\n<script src="/features/ranch/ranch-environment.js"></script>',
       );
   }
   // Request consumers share one runtime, after early appearance initialization.
   const requestConsumer =
-    /<script\b[^>]*src=["']\/(?:app|notifications)\.js(?:\?[^"']*)?["'][^>]*>\s*<\/script>/;
-  if (requestConsumer.test(html) && !html.includes('src="/request-runtime.js"'))
-    html = html.replace(requestConsumer, '<script src="/request-runtime.js"></script>\n$&');
-  const stateConsumer = /<script\b[^>]*src=["']\/app\.js(?:\?[^"']*)?["'][^>]*>\s*<\/script>/;
-  if (stateConsumer.test(html) && !html.includes('src="/ui-state.js"'))
-    html = html.replace(stateConsumer, '<script src="/ui-state.js"></script>\n$&');
+    /<script\b[^>]*src=["']\/shell\/(?:app|notifications)\.js(?:\?[^"']*)?["'][^>]*>\s*<\/script>/;
+  if (requestConsumer.test(html) && !html.includes('src="/shell/request-runtime.js"'))
+    html = html.replace(requestConsumer, '<script src="/shell/request-runtime.js"></script>\n$&');
+  const stateConsumer = /<script\b[^>]*src=["']\/shell\/app\.js(?:\?[^"']*)?["'][^>]*>\s*<\/script>/;
+  if (stateConsumer.test(html) && !html.includes('src="/shell/ui-state.js"'))
+    html = html.replace(stateConsumer, '<script src="/shell/ui-state.js"></script>\n$&');
   // Site-wide search, mobile/desktop chrome and page transitions follow every page's own resources.
-  if (!html.includes('href="/site-search.css"'))
+  if (!html.includes('href="/shell/site-search.css"'))
     html = html
       .replace(
         '</head>',

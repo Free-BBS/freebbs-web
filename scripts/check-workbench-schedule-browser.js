@@ -10,7 +10,7 @@ async function main() {
   const previewApi = createWorkbenchPreviewApi();
   const { events, communityNotices } = previewApi;
   const { server } = createEconomyPreview({
-    extraPages: { '/workbench': 'workbench.html', '/aichat': 'aichat.html' },
+    extraPages: { '/workbench': 'pages/workbench.html', '/aichat': 'pages/aichat.html' },
     previewApiHandler: previewApi.handle,
   });
   await new Promise((resolve) => {

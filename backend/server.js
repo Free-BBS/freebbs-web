@@ -9,7 +9,7 @@ const { createLearningAchievementProvider } = require('./achievement-source');
 const { createRanchWorldRouter, ensureRanchWorldTables } = require('./ranch-world');
 const { createRanchDesignRouter, ensureRanchDesignTables } = require('./ranch-designs');
 const { createLanguageLabRouter } = require('./language-lab');
-const { normalize: normalizeMaxArtifact } = require('../public/max-artifact-data');
+const { normalize: normalizeMaxArtifact } = require('../public/features/max/max-artifact-data');
 const {
   modelCatalog,
   resolveModelOptions,
@@ -223,7 +223,7 @@ const {
 const {
   normalizePreference: normalizeLearningStart,
   promptHintFromPreference,
-} = require('../public/learning-start');
+} = require('../public/features/learning/learning-start');
 const { createCircuitsRouter, ensureCircuitTables } = require('./circuits');
 const { createCircuitExamplesRouter, ensureCircuitExampleTables } = require('./circuit-examples');
 const {

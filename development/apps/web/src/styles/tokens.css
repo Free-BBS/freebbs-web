@@ -66,7 +66,7 @@
   --transition-fast: 140ms ease;
 }
 
-/* Both applications use public/actions.css; only role colors vary by theme. */
+/* Both applications use public/shell/actions.css; only role colors vary by theme. */
 :root,
 body {
   --action-secondary: var(--surface-raised);

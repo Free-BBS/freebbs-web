@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const reader = require('../public/learning-reader');
+const reader = require('../public/features/learning/learning-reader');
 
 const VERSION = 'a'.repeat(64);
 const bookmark = (value, index = 0) => ({
@@ -101,7 +101,7 @@ test('tool positions use the actual scrollable reader rather than the outer wind
 });
 
 test('resume remains account-scoped, explicit destinations win and no learning evidence is written', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../public/learning-reader.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/learning/learning-reader.js'), 'utf8');
   assert.match(source, /progress\.scopedKey\(BASE, app\?\.userState\)/);
   assert.match(source, /identity === signature\(\)/);
   assert.match(source, /\['focus', 'question', 'quiz', 'interaction'\]/);
@@ -110,10 +110,10 @@ test('resume remains account-scoped, explicit destinations win and no learning e
 });
 
 test('annotation reader has one static overview icon and no local typography picker', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../public/learning-reader.js'), 'utf8');
-  const html = fs.readFileSync(path.join(__dirname, '../public/knowledge.html'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../public/features/learning/learning-reader.js'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, '../public/pages/knowledge.html'), 'utf8');
   const annotations = fs.readFileSync(
-    path.join(__dirname, '../public/knowledge-annotations.js'),
+    path.join(__dirname, '../public/features/knowledge/knowledge-annotations.js'),
     'utf8',
   );
   assert.equal((html.match(/id="learning-reader-overview"/g) || []).length, 1);
@@ -400,7 +400,7 @@ test('reading restoration counts only actual visible sticky surfaces, not a shor
 
 test('short-window annotation source keeps its popover anchor and does not clip the reader toolbar', () => {
   const css = fs.readFileSync(
-    path.join(__dirname, '../public/human-learning-annotations.css'),
+    path.join(__dirname, '../public/features/learning/human-learning-annotations.css'),
     'utf8',
   );
   assert.match(
@@ -412,7 +412,7 @@ test('short-window annotation source keeps its popover anchor and does not clip 
 test('short-window selected-text actions replace origin stickiness without hiding or closing either surface', () => {
   // CSS contract only; the native selection/save/return diagnostic verifies geometry.
   const css = fs.readFileSync(
-    path.join(__dirname, '../public/human-learning-annotations.css'),
+    path.join(__dirname, '../public/features/learning/human-learning-annotations.css'),
     'utf8',
   );
   const short = css.slice(
