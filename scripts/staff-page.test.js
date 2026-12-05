@@ -1116,7 +1116,7 @@ test('loading and retry failures remain visible and successful directory renderi
   );
 });
 
-test('staff entry retains shared shell and every local asset exists', () => {
+test('staff entry retains shared shell and every local asset exists', async () => {
   const root = path.resolve(__dirname, '..');
   const html = servedPage(path.join(root, 'public/staff.html'));
   assert.doesNotMatch(html, /建设中|暂未开放|development-construction/);
@@ -1146,7 +1146,9 @@ test('staff entry retains shared shell and every local asset exists', () => {
       member.photoThumbnail,
     );
   }
-  const photo = fs.readFileSync(path.join(root, 'public/assets/staff/zhang-yichi.png'));
-  assert.equal(photo.readUInt32BE(16), 162);
-  assert.equal(photo.readUInt32BE(20), 214);
+  const photo = await require('sharp')(
+    path.join(root, 'public/assets/staff/zhang-yichi-preview.webp'),
+  ).metadata();
+  assert.equal(photo.width, 162);
+  assert.equal(photo.height, 214);
 });

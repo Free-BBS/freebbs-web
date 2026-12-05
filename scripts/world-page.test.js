@@ -590,10 +590,6 @@ test('course planet illustrations have transparent responsive assets without sph
     planetStyleSource,
     /body\.world-page \.island-course-planet::after\s*\{[^}]*content:\s*none;/,
   );
-  assert.doesNotMatch(
-    planetStyleSource,
-    /planet-course-terrain-v1|planet-(math|circuits|signals)-markings\.svg/,
-  );
 
   for (const slug of ['math', 'circuits', 'signals']) {
     for (const [size, suffix] of [

@@ -38,7 +38,8 @@ async function createVariant(source, target, budget = BUDGETS.thumbnail) {
 
 async function optimizeStaffPhotos({ assets = ASSETS, rosterFile = ROSTER } = {}) {
   const roster = JSON.parse(await fs.readFile(rosterFile, 'utf8'));
-  const originals = (await fs.readdir(assets)).filter(
+  const filenames = new Set(await fs.readdir(assets));
+  const originals = [...filenames].filter(
     (name) => /\.(?:png|jpe?g|webp)$/i.test(name) && !/-(?:thumb|preview)\.webp$/i.test(name),
   );
   const report = [];
@@ -48,10 +49,19 @@ async function optimizeStaffPhotos({ assets = ASSETS, rosterFile = ROSTER } = {}
     if (/-thumb$/i.test(match[1])) throw new Error(`Invalid source staff photo: ${member.name}`);
     const stem = match[1].replace(/-preview$/i, '');
     const original = originals.find((name) => path.parse(name).name === stem);
-    if (!original) throw new Error(`Original photo missing: ${member.name}`);
-    const source = path.join(assets, original);
     const thumbnail = `${stem}-thumb.webp`;
     const preview = `${stem}-preview.webp`;
+    if (!original) {
+      if (
+        member.photo === `/assets/staff/${preview}` &&
+        member.photoThumbnail === `/assets/staff/${thumbnail}` &&
+        filenames.has(preview) &&
+        filenames.has(thumbnail)
+      )
+        continue;
+      throw new Error(`Original photo missing: ${member.name}`);
+    }
+    const source = path.join(assets, original);
     const thumbInfo = await createVariant(source, path.join(assets, thumbnail), BUDGETS.thumbnail);
     const previewInfo = await createVariant(source, path.join(assets, preview), BUDGETS.preview);
     member.photo = `/assets/staff/${preview}`;
@@ -63,7 +73,7 @@ async function optimizeStaffPhotos({ assets = ASSETS, rosterFile = ROSTER } = {}
       previewInfo,
     });
   }
-  await fs.writeFile(rosterFile, `${JSON.stringify(roster, null, 2)}\n`);
+  if (report.length) await fs.writeFile(rosterFile, `${JSON.stringify(roster, null, 2)}\n`);
   return report;
 }
 
@@ -77,8 +87,8 @@ if (require.main === module) {
             originalBytes: report.reduce((sum, item) => sum + item.originalBytes, 0),
             thumbnailBytes: report.reduce((sum, item) => sum + item.thumbInfo.bytes, 0),
             previewBytes: report.reduce((sum, item) => sum + item.previewInfo.bytes, 0),
-            largestThumbnail: Math.max(...report.map((item) => item.thumbInfo.bytes)),
-            largestPreview: Math.max(...report.map((item) => item.previewInfo.bytes)),
+            largestThumbnail: Math.max(0, ...report.map((item) => item.thumbInfo.bytes)),
+            largestPreview: Math.max(0, ...report.map((item) => item.previewInfo.bytes)),
           },
           null,
           2,

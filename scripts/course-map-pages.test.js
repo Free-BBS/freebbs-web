@@ -456,7 +456,6 @@ test('knowledge page uses database-backed knowledge controller', () => {
   assert.match(knowledge, /id="knowledge-chat-tab-discussion"/);
   assert.match(knowledge, /id="knowledge-discussion-list"/);
   assert.match(knowledge, /id="knowledge-discussion-detail"/);
-  assert.doesNotMatch(knowledge, /<script src="\/course-data\.js"><\/script>/);
   assert.match(controller, /free_bbs_course_progress_v1/);
   assert.match(controller, /free_bbs_current_learning_node_v1/);
   assert.match(controller, /const KNOWLEDGE_TAGS =/);

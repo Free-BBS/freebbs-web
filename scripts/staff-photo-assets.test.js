@@ -15,26 +15,23 @@ const {
 const root = path.resolve(__dirname, '..');
 const assetDirectory = path.join(root, 'public/assets/staff');
 
-test('all staff photos have actual bounded WebP thumbnails and previews, with unchanged originals retained', async () => {
+test('the public roster ships only bounded WebP thumbnails and previews', async () => {
   const assetNames = await fs.readdir(assetDirectory);
   let thumbnailBytes = 0;
   let previewBytes = 0;
-  const originalPaths = new Set();
+  assert.deepEqual(
+    assetNames.sort(),
+    roster.members
+      .flatMap((member) => [member.photo, member.photoThumbnail].map((url) => path.basename(url)))
+      .sort(),
+  );
   assert.equal(new Set(roster.members.map((member) => member.photoThumbnail)).size, 34);
   for (const member of roster.members) {
     assert.match(member.photo, /^\/assets\/staff\/[a-z0-9_-]+-preview\.webp$/);
     assert.match(member.photoThumbnail, /^\/assets\/staff\/[a-z0-9_-]+-thumb\.webp$/);
     const stem = path.basename(member.photo).replace(/-preview\.webp$/, '');
     assert.equal(path.basename(member.photoThumbnail), `${stem}-thumb.webp`);
-    const originalName = assetNames.find(
-      (name) => path.parse(name).name === stem && /\.(?:png|jpe?g|webp)$/i.test(name),
-    );
-    assert.ok(originalName, `${member.name} retains their original file`);
-    originalPaths.add(originalName);
-    const original = await sharp(path.join(assetDirectory, originalName)).metadata();
-    const rotated = [5, 6, 7, 8].includes(original.orientation);
-    const originalWidth = rotated ? original.height : original.width;
-    const originalHeight = rotated ? original.width : original.height;
+    const preview = await sharp(path.join(root, 'public', member.photo)).metadata();
     for (const [url, budget] of [
       [member.photoThumbnail, BUDGETS.thumbnail],
       [member.photo, BUDGETS.preview],
@@ -48,18 +45,17 @@ test('all staff photos have actual bounded WebP thumbnails and previews, with un
         assert.ok(bytes <= MAX_THUMBNAIL_BYTES, `${member.name}: 800 KB thumbnail limit`);
       assert.ok(actual.width <= budget.width && actual.height <= budget.height, url);
       assert.ok(
-        actual.width <= originalWidth && actual.height <= originalHeight,
-        `${url} enlarged`,
+        actual.width <= preview.width && actual.height <= preview.height,
+        `${url} exceeds preview dimensions`,
       );
       const proportionalError = Math.abs(
-        actual.width * originalHeight - actual.height * originalWidth,
+        actual.width * preview.height - actual.height * preview.width,
       );
-      assert.ok(proportionalError <= originalWidth + originalHeight, `${url} changed aspect ratio`);
+      assert.ok(proportionalError <= preview.width + preview.height, `${url} changed aspect ratio`);
       if (url === member.photoThumbnail) thumbnailBytes += bytes;
       else previewBytes += bytes;
     }
   }
-  assert.equal(originalPaths.size, 34);
   assert.ok(thumbnailBytes <= 256 * 1024, 'all directory thumbnails stay below 256 KiB');
   assert.ok(previewBytes <= 4 * 1024 * 1024, 'all larger photos stay below 4 MiB');
 });
@@ -130,4 +126,8 @@ test('delivery conversion preserves real member fields and supports existing pre
   assert.equal(second.length, 1);
   assert.deepEqual(JSON.parse(await fs.readFile(rosterFile, 'utf8')), afterFirst);
   assert.deepEqual(await fs.readFile(source), original);
+  await fs.unlink(source);
+  assert.deepEqual(await optimizeStaffPhotos({ assets, rosterFile }), []);
+  await fs.unlink(path.join(assets, 'person-thumb.webp'));
+  await assert.rejects(optimizeStaffPhotos({ assets, rosterFile }), /Original photo missing/);
 });
