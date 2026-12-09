@@ -84,6 +84,79 @@ function signature(value) {
   return JSON.stringify(value);
 }
 
+function parseJsonColumn(value, fallback = null) {
+  let current = value;
+  for (let depth = 0; depth < 2 && typeof current === 'string'; depth += 1) {
+    try {
+      current = JSON.parse(current);
+    } catch {
+      return fallback;
+    }
+  }
+  return current ?? fallback;
+}
+
+function parseApplicationPayload(body) {
+  const introduction = input(body?.introduction, 5000, '自我介绍');
+  const signed = signature(body?.signature);
+  const { isLexue, preferences } = body || {};
+  if (typeof isLexue !== 'boolean') fail(400, '请选择是否为乐学讲师');
+  if (!Array.isArray(preferences) || !preferences.length || preferences.length > MAX_PREFERENCES) {
+    fail(400, `请按志愿顺位填写 1–${MAX_PREFERENCES} 个科目`);
+  }
+  return { introduction, signed, isLexue, preferences };
+}
+
+async function resolvePreferredCourses(db, batchId, preferences) {
+  const courses = await rows(
+    db,
+    'SELECT id, title_key AS titleKey, offered FROM training_courses WHERE batch_id = ?',
+    [batchId],
+  );
+  const byId = new Map(
+    courses.filter(({ offered }) => offered).map((course) => [course.id, course]),
+  );
+  const byTitle = new Map(courses.map((course) => [course.titleKey, course]));
+  const chosen = new Set();
+  for (const preference of preferences) {
+    let course;
+    if (typeof preference === 'number') {
+      course = byId.get(id(preference));
+      if (!course) fail(400, '所选报名科目不存在');
+    } else {
+      const title = input(preference, 100, '自选科目名称');
+      const key = subjectKey(title);
+      course = byTitle.get(key);
+      if (!course) {
+        const result = await rows(
+          db,
+          `INSERT INTO training_courses
+        (batch_id, title, title_key, feedback_questions) VALUES (?, ?, ?, ?)`,
+          [batchId, title, key, JSON.stringify(DEFAULT_QUESTIONS)],
+        );
+        course = { id: result.insertId };
+        byTitle.set(key, course);
+      }
+    }
+    if (chosen.has(course.id)) fail(400, '报名科目不能重复');
+    chosen.add(course.id);
+  }
+  return [...chosen];
+}
+
+async function insertApplicationPreferences(db, batchId, applicationId, courseIds) {
+  let rank = 1;
+  for (const courseId of courseIds) {
+    await rows(
+      db,
+      `INSERT INTO training_preferences
+    (batch_id, application_id, course_id, preference_rank) VALUES (?, ?, ?, ?)`,
+      [batchId, applicationId, courseId, rank],
+    );
+    rank += 1;
+  }
+}
+
 function replayUrl(value) {
   try {
     const url = new URL(input(value, 2048, '腾讯会议回放链接'));
@@ -280,6 +353,7 @@ async function getCourse(
   );
   return {
     ...course,
+    questions: parseJsonColumn(course.questions, DEFAULT_QUESTIONS),
     canEdit: context.access.staff || Boolean(assigned),
     canEditFeedback: context.access.minister,
   };
@@ -309,6 +383,7 @@ async function reviewData(db, batch, includeDetails = true) {
   const byId = new Map(
     applications.map((application) => {
       const item = application;
+      if (includeDetails) item.signature = parseJsonColumn(item.signature, []);
       item.preferences = [];
       return [item.id, item];
     }),
@@ -352,10 +427,10 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
 
   router.get(
     '/',
-    route(async (request, response, { access }) => {
+    route(async (request, response, { access, user }) => {
       const manage = request.query.manage === '1';
       if (manage) requirePermission(access.staff);
-      const [batches, courses, lecturers] = await Promise.all([
+      const [batches, courses, lecturers, submittedBatches] = await Promise.all([
         rows(pool, `SELECT ${BATCH_FIELDS} FROM training_batches ORDER BY opens_at DESC, id DESC`),
         access.revoked
           ? []
@@ -368,7 +443,11 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
               [manage],
             ),
         access.revoked ? new Map() : assignmentsByCourse(pool),
+        rows(pool, 'SELECT batch_id AS batchId FROM training_applications WHERE user_id = ?', [
+          user.id,
+        ]),
       ]);
+      const appliedBatchIds = new Set(submittedBatches.map(({ batchId }) => batchId));
       const cards = new Map();
       courses.forEach((course) => {
         if (!manage && !lecturers.has(course.id)) return;
@@ -383,6 +462,7 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
           opensAt,
           closesAt,
           phase: phase({ opensAt, closesAt, publishedAt }),
+          hasApplied: appliedBatchIds.has(batchId),
           courses: cards.get(batchId) || [],
         })),
       });
@@ -548,7 +628,7 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
     route(async (request, response, { user }) => {
       const batch = await batchBySlug(pool, request.params.slug);
       const currentPhase = phase(batch);
-      const [courses, application] = await Promise.all([
+      const [courses, applicationRow] = await Promise.all([
         currentPhase === 'open'
           ? rows(
               pool,
@@ -558,19 +638,43 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
           : [],
         one(
           pool,
-          `SELECT a.id, a.submitted_at AS submittedAt, c.title AS assignedCourse
+          `SELECT a.id, a.submitted_at AS submittedAt, a.introduction, a.is_lexue AS isLexue,
+          a.signature, c.title AS assignedCourse
         FROM training_applications a LEFT JOIN training_assignments ta ON ta.application_id = a.id
         LEFT JOIN training_courses c ON c.id = ta.course_id WHERE a.batch_id = ? AND a.user_id = ?`,
           [batch.id, user.id],
         ),
       ]);
+      let application = null;
+      if (applicationRow) {
+        const preferences = await rows(
+          pool,
+          `SELECT p.course_id AS courseId, c.title, c.offered
+          FROM training_preferences p JOIN training_courses c ON c.id = p.course_id
+          WHERE p.application_id = ? ORDER BY p.preference_rank`,
+          [applicationRow.id],
+        );
+        application = {
+          id: applicationRow.id,
+          submittedAt: applicationRow.submittedAt,
+          assignedCourse: applicationRow.assignedCourse ?? null,
+          introduction: applicationRow.introduction,
+          isLexue: Boolean(applicationRow.isLexue),
+          signature: parseJsonColumn(applicationRow.signature, []),
+          preferences: preferences.map(({ courseId, title, offered }) => ({
+            courseId,
+            title,
+            offered: Boolean(offered),
+          })),
+        };
+      }
       response.json({
         title: batch.title,
         opensAt: batch.opensAt,
         closesAt: batch.closesAt,
         phase: currentPhase,
         courses,
-        application: application || null,
+        application,
         fullName: user.full_name,
       });
     }),
@@ -688,17 +792,7 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
   router.post(
     '/batches/:slug/applications',
     route(async (request, response, { user }) => {
-      const introduction = input(request.body.introduction, 5000, '自我介绍');
-      const signed = signature(request.body.signature);
-      const { isLexue, preferences } = request.body;
-      if (typeof isLexue !== 'boolean') fail(400, '请选择是否为乐学讲师');
-      if (
-        !Array.isArray(preferences) ||
-        !preferences.length ||
-        preferences.length > MAX_PREFERENCES
-      ) {
-        fail(400, `请按志愿顺位填写 1–${MAX_PREFERENCES} 个科目`);
-      }
+      const { introduction, signed, isLexue, preferences } = parseApplicationPayload(request.body);
       await transaction(pool, async (db) => {
         const batch = await batchBySlug(db, request.params.slug, true);
         if (phase(batch) !== 'open') fail(409, '当前批次未在报名时间内');
@@ -708,39 +802,7 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
           [batch.id, user.id],
         );
         if (existing) fail(409, '你已填写本期讲师报名问卷');
-        const courses = await rows(
-          db,
-          'SELECT id, title_key AS titleKey, offered FROM training_courses WHERE batch_id = ?',
-          [batch.id],
-        );
-        const byId = new Map(
-          courses.filter(({ offered }) => offered).map((course) => [course.id, course]),
-        );
-        const byTitle = new Map(courses.map((course) => [course.titleKey, course]));
-        const chosen = new Set();
-        for (const preference of preferences) {
-          let course;
-          if (typeof preference === 'number') {
-            course = byId.get(id(preference));
-            if (!course) fail(400, '所选报名科目不存在');
-          } else {
-            const title = input(preference, 100, '自选科目名称');
-            const key = subjectKey(title);
-            course = byTitle.get(key);
-            if (!course) {
-              const result = await rows(
-                db,
-                `INSERT INTO training_courses
-              (batch_id, title, title_key, feedback_questions) VALUES (?, ?, ?, ?)`,
-                [batch.id, title, key, JSON.stringify(DEFAULT_QUESTIONS)],
-              );
-              course = { id: result.insertId };
-              byTitle.set(key, course);
-            }
-          }
-          if (chosen.has(course.id)) fail(400, '报名科目不能重复');
-          chosen.add(course.id);
-        }
+        const courseIds = await resolvePreferredCourses(db, batch.id, preferences);
         const application = await rows(
           db,
           `INSERT INTO training_applications
@@ -758,16 +820,7 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
             Date.now(),
           ],
         );
-        let rank = 1;
-        for (const courseId of chosen) {
-          await rows(
-            db,
-            `INSERT INTO training_preferences
-          (batch_id, application_id, course_id, preference_rank) VALUES (?, ?, ?, ?)`,
-            [batch.id, application.insertId, courseId, rank],
-          );
-          rank += 1;
-        }
+        await insertApplicationPreferences(db, batch.id, application.insertId, courseIds);
         await notifications.notifyInApp(db, [user.id], {
           kind: 'training',
           title: '讲师报名问卷填写成功',
@@ -780,6 +833,47 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
     }),
   );
 
+  router.put(
+    '/batches/:slug/applications',
+    route(async (request, response, { user }) => {
+      const { introduction, signed, isLexue, preferences } = parseApplicationPayload(request.body);
+      await transaction(pool, async (db) => {
+        const batch = await batchBySlug(db, request.params.slug, true);
+        if (phase(batch) !== 'open') fail(409, '当前批次未在报名时间内');
+        const existing = await one(
+          db,
+          'SELECT id FROM training_applications WHERE batch_id = ? AND user_id = ?',
+          [batch.id, user.id],
+        );
+        if (!existing) fail(404, '尚未提交本期讲师报名问卷');
+        const courseIds = await resolvePreferredCourses(db, batch.id, preferences);
+        await rows(
+          db,
+          `UPDATE training_applications
+          SET full_name = ?, student_id = ?, email = ?, introduction = ?,
+              is_lexue = ?, signature = ?, submitted_at = ?
+          WHERE id = ?`,
+          [
+            user.full_name,
+            user.student_id,
+            user.email,
+            introduction,
+            isLexue,
+            signed,
+            Date.now(),
+            existing.id,
+          ],
+        );
+        await rows(db, 'DELETE FROM training_preferences WHERE application_id = ?', [existing.id]);
+        await insertApplicationPreferences(db, batch.id, existing.id, courseIds);
+        await rows(db, 'UPDATE training_batches SET revision = revision + 1 WHERE id = ?', [
+          batch.id,
+        ]);
+      });
+      response.json({ message: '报名内容已更新' });
+    }),
+  );
+
   router.get(
     '/batches/:slug/review',
     route(async (request, response, { access }) => {
@@ -788,23 +882,32 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
         const batch = await batchBySlug(db, request.params.slug);
         const currentPhase = phase(batch);
         const review = await reviewData(db, batch);
-        const published =
-          batch.publishedAt === null
-            ? null
-            : {
-                ...(await one(
-                  db,
-                  'SELECT publication_signature AS signature FROM training_batches WHERE id = ?',
-                  [batch.id],
-                )),
-                assignments: await rows(
-                  db,
-                  `SELECT a.application_id AS applicationId, a.course_id AS courseId
+        let published = null;
+        if (batch.publishedAt !== null) {
+          const rawPublication = await one(
+            db,
+            'SELECT publication_signature AS signature FROM training_batches WHERE id = ?',
+            [batch.id],
+          );
+          const parsedSignature = parseJsonColumn(rawPublication?.signature, null);
+          const normalizedSignature =
+            parsedSignature && typeof parsedSignature === 'object'
+              ? {
+                  ...parsedSignature,
+                  strokes: parseJsonColumn(parsedSignature.strokes, []),
+                }
+              : parsedSignature;
+          published = {
+            signature: normalizedSignature,
+            assignments: await rows(
+              db,
+              `SELECT a.application_id AS applicationId, a.course_id AS courseId
           FROM training_assignments a JOIN training_applications p ON p.id = a.application_id
           WHERE p.batch_id = ? ORDER BY a.application_id`,
-                  [batch.id],
-                ),
-              };
+              [batch.id],
+            ),
+          };
+        }
         return { batch, phase: currentPhase, ...review, published };
       });
       response.json(data);
@@ -1166,9 +1269,12 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
         const distribution = [0, 0, 0, 0, 0];
         let total = 0;
         feedback.forEach(({ scores }) => {
-          const score = scores[index];
-          distribution[score - 1] += 1;
-          total += score;
+          const parsedScores = parseJsonColumn(scores, []);
+          const score = parsedScores[index];
+          if (score >= 1 && score <= 5) {
+            distribution[score - 1] += 1;
+            total += score;
+          }
         });
         return {
           question,
