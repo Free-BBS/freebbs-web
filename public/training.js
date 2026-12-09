@@ -170,9 +170,11 @@
   async function renderDirectory() {
     const { access, batches } = await api('/');
     const open = openRegistrations(batches);
+    const allApplied = open.length > 0 && open.every(({ hasApplied }) => Boolean(hasApplied));
+    const applyLabel = allApplied ? '修改填写内容' : '我要报名';
     const apply = open.length
       ? link(
-          '我要报名',
+          applyLabel,
           open.length === 1 ? route('apply', open[0].slug) : route('register', '1'),
           'primary',
         )
@@ -202,7 +204,11 @@
       (batch) =>
         `<li class="training-row"><div><h2>${escape(batch.title)}</h2><p>截止时间：${date(
           batch.closesAt,
-        )}（北京时间）</p></div>${link('填写报名', route('apply', batch.slug), 'primary')}</li>`,
+        )}（北京时间）</p></div>${link(
+          batch.hasApplied ? '修改填写内容' : '填写报名',
+          route('apply', batch.slug),
+          'primary',
+        )}</li>`,
     );
     setPage(
       '讲师报名',
@@ -421,7 +427,35 @@
     });
   }
 
+  function normalizeStrokes(value) {
+    let current = value;
+    for (let depth = 0; depth < 2 && typeof current === 'string'; depth += 1) {
+      try {
+        current = JSON.parse(current);
+      } catch {
+        return [];
+      }
+    }
+    if (current && !Array.isArray(current) && Array.isArray(current.strokes)) {
+      current = current.strokes;
+    }
+    if (!Array.isArray(current)) return [];
+    return current.filter(
+      (stroke) =>
+        Array.isArray(stroke) &&
+        stroke.length > 0 &&
+        stroke.every(
+          (point) =>
+            Array.isArray(point) &&
+            point.length === 2 &&
+            Number.isFinite(point[0]) &&
+            Number.isFinite(point[1]),
+        ),
+    );
+  }
+
   function paintSignature(canvas, strokes) {
+    const validStrokes = normalizeStrokes(strokes);
     const ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.strokeStyle = '#19343b';
@@ -429,7 +463,7 @@
     ctx.lineWidth = 4;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    strokes.forEach((stroke) => {
+    validStrokes.forEach((stroke) => {
       ctx.beginPath();
       stroke.forEach(([x, y], index) => {
         const point = [(x * canvas.width) / 1000, (y * canvas.height) / 1000];
@@ -456,7 +490,7 @@
       { className: 'training-signature' },
     );
     const canvas = modal.querySelector('canvas');
-    const strokes = structuredClone(previous || []);
+    const strokes = structuredClone(normalizeStrokes(previous));
     let current = null;
     let pointer = null;
     const redraw = () => paintSignature(canvas, strokes);
@@ -516,8 +550,9 @@
   }
 
   function showSignature(container, strokes) {
-    const canvas = container.querySelector('canvas');
-    paintSignature(canvas, strokes);
+    const canvas = container?.querySelector('canvas');
+    if (!canvas) return;
+    paintSignature(canvas, normalizeStrokes(strokes));
     canvas.hidden = false;
   }
 
@@ -526,8 +561,7 @@
     const batch = await api(endpoint);
     const { application } = batch;
     const intro = `${date(batch.opensAt)} 至 ${date(batch.closesAt)}（北京时间）`;
-    let markup = '';
-    if (application) {
+    if (application && batch.phase !== 'open') {
       let status = '报名已提交。录取发布后可在这里查看结果。';
       if (batch.phase === 'published') {
         status = application.assignedCourse
@@ -541,8 +575,15 @@
       setPage(`${batch.title} · 讲师报名`, empty(phases[batch.phase]), intro, '', back);
       return;
     }
-    markup =
+    const editing = Boolean(application);
+    const submittedNote = editing
+      ? `<p>你已提交本期报名（上次提交：${date(application.submittedAt)}），报名截止前可随时修改填写内容并保存。</p>`
+      : '';
+    const yesChecked = editing && application.isLexue === true ? 'checked' : '';
+    const noChecked = editing && application.isLexue === false ? 'checked' : '';
+    const markup =
       `<form class="training-form training-panel">` +
+      `${submittedNote}` +
       `<fieldset><legend>报名课堂</legend><p>添加科目后使用「上移」「下移」调整志愿顺位。</p>` +
       `<div class="training-inline"><label class="visually-hidden" for="training-pick">选择报名科目</label>` +
       `<select id="training-pick"><option value="">选择科目</option>${batch.courses
@@ -555,25 +596,35 @@
       `<input id="training-custom-title" placeholder="输入科目名称" maxlength="100"></div>` +
       `<ol id="training-preferences" class="training-stack"></ol></fieldset>` +
       `<label>自我介绍<textarea name="introduction" rows="5" maxlength="5000" required ` +
-      `placeholder="请说明你的报名原因和优势，包括但不限于成绩、辅导经验等"></textarea></label>` +
+      `placeholder="请说明你的报名原因和优势，包括但不限于成绩、辅导经验等">${
+        editing ? escape(application.introduction || '') : ''
+      }</textarea></label>` +
       `<fieldset><legend>是否乐学讲师</legend><p>本题仅用于确认补助发放方式，不作为报名审核参考。</p>` +
-      `<div class="training-options"><label><input type="radio" name="lexue" value="yes" required>是</label>` +
-      `<label><input type="radio" name="lexue" value="no" required>否</label></div></fieldset>` +
+      `<div class="training-options"><label><input type="radio" name="lexue" value="yes" ${yesChecked} required>是</label>` +
+      `<label><input type="radio" name="lexue" value="no" ${noChecked} required>否</label></div></fieldset>` +
       `<fieldset><legend>签字确认</legend><p>我保证本次问卷为（${escape(
         batch.fullName,
       )}）本人填写，若被录取为讲师，如无特殊原因将听从电子系学生科协学培部对于讲授科目的安排。</p>` +
       `<canvas class="training-signature-preview" width="500" height="180" aria-label="签名预览" hidden></canvas>${button(
         '手写签名',
         'id="training-sign"',
-      )}</fieldset>${errorField}<div class="training-actions">${submit('提交报名')}</div></form>`;
-    setPage(`${batch.title} · 讲师报名`, markup, intro, '', back);
+      )}</fieldset>${errorField}<div class="training-actions">${submit(
+        editing ? '保存修改' : '提交报名',
+      )}</div></form>`;
+    setPage(`${batch.title} · ${editing ? '修改填写内容' : '讲师报名'}`, markup, intro, '', back);
     const form = content.querySelector('form');
     const pick = form.querySelector('#training-pick');
     const custom = form.querySelector('#training-custom');
     const titleInput = custom.querySelector('input');
     const list = form.querySelector('ol');
-    const preferences = [];
-    let signed = null;
+    const preferences = editing
+      ? (application.preferences || []).map(({ courseId: preferredId, title, offered }) => ({
+          title,
+          value: offered ? preferredId : title,
+        }))
+      : [];
+    const initialStrokes = editing ? normalizeStrokes(application.signature) : [];
+    let signed = initialStrokes.length ? initialStrokes : null;
 
     function renderPreferences() {
       list.innerHTML = preferences
@@ -590,6 +641,7 @@
         )
         .join('');
     }
+    renderPreferences();
     pick.addEventListener('change', () => {
       custom.hidden = pick.value !== 'custom';
       if (!custom.hidden) titleInput.focus();
@@ -634,6 +686,10 @@
         ?.focus();
     });
     const sign = form.querySelector('#training-sign');
+    if (signed) {
+      showSignature(form, signed);
+      sign.textContent = '重新签名';
+    }
     sign.addEventListener('click', () =>
       captureSignature(signed, (strokes) => {
         signed = strokes;
@@ -644,14 +700,14 @@
     bindForm(form, async (values) => {
       if (!preferences.length) throw new Error('请添加至少一个报名科目');
       if (!signed) throw new Error('请完成手写签名');
-      await api(`${endpoint}/applications`, 'POST', {
+      await api(`${endpoint}/applications`, editing ? 'PUT' : 'POST', {
         introduction: values.get('introduction'),
         isLexue: values.get('lexue') === 'yes',
         preferences: preferences.map(({ value }) => value),
         signature: signed,
       });
       await renderApplication();
-      tell('讲师报名问卷填写成功');
+      tell(editing ? '报名内容已更新' : '讲师报名问卷填写成功');
     });
   }
 

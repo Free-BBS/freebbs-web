@@ -36,6 +36,9 @@ function createMockPool({
       const record = state.accessByUserId[params[0]];
       return [record ? [{ ...record }] : []];
     }
+    if (sql.includes('FROM training_batches ORDER BY opens_at DESC, id DESC')) {
+      return [state.batches.map((batch) => ({ ...batch }))];
+    }
     if (sql.includes('FROM training_batches WHERE slug = ?')) {
       const batch = state.batches.find((item) => item.slug === params[0]);
       return [
@@ -54,6 +57,53 @@ function createMockPool({
           : [],
       ];
     }
+    if (sql.includes('FROM training_courses c JOIN training_batches b ON b.id = c.batch_id')) {
+      return [[]];
+    }
+    if (
+      sql.startsWith(
+        'SELECT id, title FROM training_courses WHERE batch_id = ? AND offered = 1 ORDER BY id',
+      )
+    ) {
+      return [
+        state.courses
+          .filter((item) => item.batchId === params[0] && item.offered)
+          .map(({ id, title }) => ({ id, title })),
+      ];
+    }
+    if (
+      sql.startsWith(
+        'SELECT id, title_key AS titleKey, offered FROM training_courses WHERE batch_id = ?',
+      )
+    ) {
+      return [
+        state.courses
+          .filter((item) => item.batchId === params[0])
+          .map(({ id, titleKey, title, offered }) => ({
+            id,
+            titleKey: titleKey ?? title.normalize('NFKC').toLowerCase().trim().replace(/\s+/g, ' '),
+            offered,
+          })),
+      ];
+    }
+    if (
+      sql.startsWith(
+        'INSERT INTO training_courses (batch_id, title, title_key, feedback_questions) VALUES (?, ?, ?, ?)',
+      )
+    ) {
+      const [batchId, title, titleKey] = params;
+      const nextId = state.courses.reduce((max, item) => Math.max(max, item.id), 0) + 1;
+      state.courses.push({
+        id: nextId,
+        batchId,
+        title,
+        titleKey,
+        teacher: '',
+        offered: 0,
+        capacity: 0,
+      });
+      return [{ insertId: nextId }];
+    }
     if (
       sql.startsWith(
         'SELECT id, title, teacher, offered, capacity FROM training_courses WHERE batch_id = ?',
@@ -61,6 +111,57 @@ function createMockPool({
     ) {
       return [
         state.courses.filter((item) => item.batchId === params[0]).map((item) => ({ ...item })),
+      ];
+    }
+    if (sql.startsWith('SELECT batch_id AS batchId FROM training_applications WHERE user_id = ?')) {
+      return [
+        state.applications
+          .filter((item) => item.userId === params[0])
+          .map((item) => ({ batchId: item.batchId })),
+      ];
+    }
+    if (sql.startsWith('SELECT id FROM training_applications WHERE batch_id = ? AND user_id = ?')) {
+      return [
+        state.applications
+          .filter((item) => item.batchId === params[0] && item.userId === params[1])
+          .map((item) => ({ id: item.id })),
+      ];
+    }
+    if (sql.includes('FROM training_applications a LEFT JOIN training_assignments ta')) {
+      const app = state.applications.find(
+        (item) => item.batchId === params[0] && item.userId === params[1],
+      );
+      if (!app) return [[]];
+      const assignment = state.assignments.find((item) => item.applicationId === app.id);
+      const assignedCourse = assignment
+        ? (state.courses.find((course) => course.id === assignment.courseId)?.title ?? null)
+        : null;
+      return [
+        [
+          {
+            id: app.id,
+            submittedAt: app.submittedAt,
+            introduction: app.introduction,
+            isLexue: app.isLexue,
+            signature: app.signature,
+            assignedCourse,
+          },
+        ],
+      ];
+    }
+    if (sql.includes('FROM training_preferences p JOIN training_courses c ON c.id = p.course_id')) {
+      return [
+        state.preferences
+          .filter((item) => item.applicationId === params[0])
+          .sort((a, b) => (a.preferenceRank ?? 0) - (b.preferenceRank ?? 0))
+          .map((item) => {
+            const course = state.courses.find((c) => c.id === item.courseId);
+            return {
+              courseId: item.courseId,
+              title: course?.title ?? '',
+              offered: course?.offered ?? 0,
+            };
+          }),
       ];
     }
     if (sql.includes('FROM training_applications WHERE batch_id = ? ORDER BY id')) {
@@ -123,6 +224,9 @@ function createMockPool({
         'FROM training_assignments a JOIN training_applications p ON p.id = a.application_id',
       )
     ) {
+      if (sql.includes('b.published_at IS NOT NULL')) {
+        return [[]];
+      }
       const batchAppIds = new Set(
         state.applications.filter((item) => item.batchId === params[0]).map((item) => item.id),
       );
@@ -134,6 +238,49 @@ function createMockPool({
             courseId: item.courseId,
           })),
       ];
+    }
+    if (
+      sql.startsWith(
+        'UPDATE training_applications SET full_name = ?, student_id = ?, email = ?, introduction = ?, is_lexue = ?, signature = ?, submitted_at = ? WHERE id = ?',
+      )
+    ) {
+      const [fullName, studentId, email, introduction, isLexue, sig, submittedAt, id] = params;
+      const app = state.applications.find((item) => item.id === id);
+      if (!app) return [{ affectedRows: 0 }];
+      app.fullName = fullName;
+      app.studentId = studentId;
+      app.email = email;
+      app.introduction = introduction;
+      app.isLexue = isLexue;
+      app.signature = sig;
+      app.submittedAt = submittedAt;
+      return [{ affectedRows: 1 }];
+    }
+    if (sql.startsWith('DELETE FROM training_preferences WHERE application_id = ?')) {
+      const before = state.preferences.length;
+      state.preferences = state.preferences.filter((item) => item.applicationId !== params[0]);
+      return [{ affectedRows: before - state.preferences.length }];
+    }
+    if (
+      sql.startsWith(
+        'INSERT INTO training_preferences (batch_id, application_id, course_id, preference_rank) VALUES (?, ?, ?, ?)',
+      )
+    ) {
+      const [batchId, applicationId, courseId, preferenceRank] = params;
+      state.preferences.push({
+        batchId,
+        applicationId,
+        courseId,
+        preferenceRank,
+        decision: null,
+      });
+      return [{ affectedRows: 1 }];
+    }
+    if (sql.startsWith('UPDATE training_batches SET revision = revision + 1 WHERE id = ?')) {
+      const batch = state.batches.find((item) => item.id === params[0]);
+      if (!batch) return [{ affectedRows: 0 }];
+      batch.revision += 1;
+      return [{ affectedRows: 1 }];
     }
     if (
       sql.startsWith(
@@ -804,4 +951,220 @@ test('PUT /batches/:slug/status validates transitions, clears published assignme
       assert.deepEqual(pool.state.assignments, []);
     },
   );
+});
+
+test('signature JSON columns are normalized to arrays and submitted applications can be edited while open', async () => {
+  const now = Date.now();
+  const sampleStrokes = [
+    [
+      [10, 10],
+      [120, 80],
+    ],
+  ];
+  const updatedStrokes = [
+    [
+      [20, 20],
+      [200, 140],
+    ],
+  ];
+  await withServer(
+    {
+      batches: [
+        {
+          id: 1,
+          slug: 'open-batch',
+          title: '2026冬',
+          opensAt: now - 3600_000,
+          closesAt: now + 7200_000,
+          publishedAt: null,
+          revision: 2,
+        },
+        {
+          id: 2,
+          slug: 'closed-batch',
+          title: '已截止批次',
+          opensAt: now - 7200_000,
+          closesAt: now - 3600_000,
+          publishedAt: null,
+          revision: 3,
+        },
+        {
+          id: 3,
+          slug: 'published-batch',
+          title: '已发布批次',
+          opensAt: now - 10800_000,
+          closesAt: now - 7200_000,
+          publishedAt: now - 1800_000,
+          publicationSignature: JSON.stringify({
+            fullName: '管理员',
+            strokes: JSON.stringify(sampleStrokes),
+          }),
+          revision: 5,
+        },
+      ],
+      courses: [
+        { id: 11, batchId: 1, title: '电路原理', teacher: '张老师', offered: 1, capacity: 2 },
+        { id: 12, batchId: 1, title: '信号与系统', teacher: '王老师', offered: 1, capacity: 2 },
+      ],
+      applications: [
+        {
+          id: 50,
+          batchId: 1,
+          userId: 7,
+          fullName: '同学A',
+          studentId: '2024010007',
+          email: 'a@example.edu',
+          introduction: '最初简介',
+          signature: JSON.stringify(sampleStrokes),
+          submittedAt: now - 1000_000,
+          isLexue: 1,
+        },
+        {
+          id: 51,
+          batchId: 2,
+          userId: 7,
+          fullName: '同学A',
+          studentId: '2024010007',
+          email: 'a@example.edu',
+          introduction: '已截止不能改',
+          signature: JSON.stringify(sampleStrokes),
+          submittedAt: now - 5000_000,
+          isLexue: 0,
+        },
+        {
+          id: 52,
+          batchId: 3,
+          userId: 8,
+          fullName: '同学B',
+          studentId: '2024010008',
+          email: 'b@example.edu',
+          introduction: '已发布签名字符串',
+          signature: JSON.stringify(JSON.stringify(sampleStrokes)),
+          submittedAt: now - 9000_000,
+          isLexue: 1,
+        },
+      ],
+      preferences: [
+        { batchId: 1, applicationId: 50, courseId: 11, preferenceRank: 1, decision: null },
+        { batchId: 2, applicationId: 51, courseId: 11, preferenceRank: 1, decision: null },
+      ],
+      accessByUserId: {
+        7: null,
+        9: { staffRole: 'minister', revoked: 0 },
+      },
+      user: {
+        id: 7,
+        full_name: '同学A',
+        student_id: '2024010007',
+        email: 'a@example.edu',
+        is_admin: 0,
+      },
+    },
+    async ({ pool, request, setUser }) => {
+      // Directory indicates hasApplied for the user
+      const dirRes = await request('/');
+      assert.equal(dirRes.status, 200);
+      assert.equal(dirRes.data.batches.find((b) => b.slug === 'open-batch').hasApplied, true);
+
+      // Batch detail returns parsed signature array and editable fields
+      const detailRes = await request('/batches/open-batch');
+      assert.equal(detailRes.status, 200);
+      assert.equal(detailRes.data.application.introduction, '最初简介');
+      assert.equal(detailRes.data.application.isLexue, true);
+      assert.deepEqual(detailRes.data.application.signature, sampleStrokes);
+      assert.deepEqual(detailRes.data.application.preferences, [
+        { courseId: 11, title: '电路原理', offered: true },
+      ]);
+
+      // Rejects editing closed batch or duplicate preferences
+      const closedPut = await request('/batches/closed-batch/applications', {
+        method: 'PUT',
+        body: {
+          introduction: '试图修改',
+          isLexue: false,
+          preferences: [11],
+          signature: updatedStrokes,
+        },
+      });
+      assert.equal(closedPut.status, 409);
+
+      const dupPut = await request('/batches/open-batch/applications', {
+        method: 'PUT',
+        body: {
+          introduction: '重复科目',
+          isLexue: false,
+          preferences: [11, 11],
+          signature: updatedStrokes,
+        },
+      });
+      assert.equal(dupPut.status, 400);
+
+      // Missing application returns 404
+      setUser({
+        id: 88,
+        full_name: '未报名',
+        student_id: '2024010088',
+        email: '88@example.edu',
+        is_admin: 0,
+      });
+      const notFoundPut = await request('/batches/open-batch/applications', {
+        method: 'PUT',
+        body: {
+          introduction: '从未提交',
+          isLexue: false,
+          preferences: [11],
+          signature: updatedStrokes,
+        },
+      });
+      assert.equal(notFoundPut.status, 404);
+
+      // Submitted user updates preferences (including custom subject), intro, lexue, and signature
+      setUser({
+        id: 7,
+        full_name: '同学A',
+        student_id: '2024010007',
+        email: 'a@example.edu',
+        is_admin: 0,
+      });
+      const updateRes = await request('/batches/open-batch/applications', {
+        method: 'PUT',
+        body: {
+          introduction: '更新后的自我介绍',
+          isLexue: false,
+          preferences: [12, '数电自选课'],
+          signature: updatedStrokes,
+        },
+      });
+      assert.equal(updateRes.status, 200);
+      assert.equal(updateRes.data.message, '报名内容已更新');
+      assert.equal(pool.state.batches[0].revision, 3);
+
+      const afterDetail = await request('/batches/open-batch');
+      assert.equal(afterDetail.data.application.introduction, '更新后的自我介绍');
+      assert.equal(afterDetail.data.application.isLexue, false);
+      assert.deepEqual(afterDetail.data.application.signature, updatedStrokes);
+      assert.equal(afterDetail.data.application.preferences.length, 2);
+      assert.equal(afterDetail.data.application.preferences[0].title, '信号与系统');
+      assert.equal(afterDetail.data.application.preferences[1].title, '数电自选课');
+      assert.equal(afterDetail.data.application.preferences[1].offered, false);
+
+      // Minister review normalizes stringified & double-stringified JSON signatures to arrays
+      setUser({ id: 9, is_admin: 0 });
+      const reviewRes = await request('/batches/published-batch/review');
+      assert.equal(reviewRes.status, 200);
+      assert.ok(Array.isArray(reviewRes.data.applications[0].signature));
+      assert.deepEqual(reviewRes.data.applications[0].signature, sampleStrokes);
+      assert.ok(Array.isArray(reviewRes.data.published.signature.strokes));
+      assert.deepEqual(reviewRes.data.published.signature.strokes, sampleStrokes);
+    },
+  );
+});
+
+test('public/training.js normalizes signature strokes and supports editing submitted applications', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'public', 'training.js'), 'utf8');
+  assert.match(source, /function normalizeStrokes\(value\)/);
+  assert.match(source, /修改填写内容/);
+  assert.match(source, /hasApplied/);
+  assert.match(source, /保存修改/);
+  assert.match(source, /editing \? 'PUT' : 'POST'/);
 });
