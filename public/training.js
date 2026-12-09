@@ -232,6 +232,9 @@
               )
             : '') +
           (access.minister ? button('复制报名链接', `data-copy="${escape(batch.slug)}"`) : '') +
+          (access.minister && batch.phase !== 'published'
+            ? button('修改截止日期', `data-edit-deadline="${escape(batch.slug)}"`)
+            : '') +
           link('打开报名页', route('apply', batch.slug)) +
           (access.admin && batch.phase === 'open'
             ? button('截止报名', `data-close-registration="${escape(batch.slug)}"`, 'danger')
@@ -258,6 +261,10 @@
     content.querySelectorAll('[data-copy]').forEach((control) => {
       control.addEventListener('click', () => copyLink(control.dataset.copy, control));
     });
+    content.querySelectorAll('[data-edit-deadline]').forEach((control) => {
+      const batch = batches.find(({ slug }) => slug === control.dataset.editDeadline);
+      control.addEventListener('click', () => openDeadlineDialog(batch));
+    });
     content.querySelectorAll('[data-close-registration]').forEach((control) => {
       const batch = batches.find(({ slug }) => slug === control.dataset.closeRegistration);
       control.addEventListener('click', () => openCloseRegistrationDialog(batch));
@@ -277,6 +284,31 @@
       modal.close();
       await renderManagement();
       tell('报名已截止');
+    });
+  }
+
+  function openDeadlineDialog(batch) {
+    const reopenHint =
+      batch.phase === 'closed' ? '将截止时间调整到当前时间之后，将重新开放本期讲师报名。' : '';
+    const modal = dialog(
+      '修改报名截止日期',
+      `<form class="training-form"><p>「${escape(batch.title)}」当前报名时间为 ${date(
+        batch.opensAt,
+      )} 至 ${date(batch.closesAt)}（北京时间）。${reopenHint}</p>` +
+        `<label>新的报名截止时间（北京时间）<input name="closesAt" type="datetime-local" value="${localDate(
+          batch.closesAt,
+        )}" required></label>${errorField}<div class="training-actions">${button(
+          '取消',
+          'data-close',
+        )}${submit('保存截止时间')}</div></form>`,
+    );
+    bindForm(modal.querySelector('form'), async (values) => {
+      await api(`${batchEndpoint(batch.slug)}/deadline`, 'PUT', {
+        closesAt: toTimestamp(values.get('closesAt')),
+      });
+      modal.close();
+      await renderManagement();
+      tell('报名截止时间已更新');
     });
   }
 

@@ -597,6 +597,34 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
     }),
   );
 
+  router.put(
+    '/batches/:slug/deadline',
+    route(async (request, response, { access }) => {
+      requirePermission(access.minister);
+      const closesAt = timestamp(request.body?.closesAt, '报名截止时间');
+      const updated = await transaction(pool, async (db) => {
+        const batch = await batchBySlug(db, request.params.slug, true);
+        const now = Date.now();
+        if (batch.publishedAt !== null) fail(409, '录取已发布，无法修改报名截止时间');
+        if (closesAt <= batch.opensAt || closesAt <= now) {
+          fail(400, '截止时间必须晚于开始时间和当前时间');
+        }
+        if (closesAt !== batch.closesAt) {
+          await rows(
+            db,
+            'UPDATE training_batches SET closes_at = ?, revision = revision + 1 WHERE id = ?',
+            [closesAt, batch.id],
+          );
+        }
+        return {
+          closesAt,
+          phase: phase({ ...batch, closesAt }, now),
+        };
+      });
+      response.json({ message: '报名截止时间已更新', ...updated });
+    }),
+  );
+
   router.post(
     '/batches/:slug/applications',
     route(async (request, response, { user }) => {
