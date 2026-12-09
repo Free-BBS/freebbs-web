@@ -100,6 +100,7 @@ export interface CreateAppOptions {
   developmentRewardProvider?: DevelopmentRewardProvider;
   systemSettingsDirectory?: string;
   financeDirectory?: string;
+  financePilotUids?: readonly string[];
   bannerReactionsDirectory?: string;
   bannerReactionsConfigurationIssue?: string;
   /** Integrated deployment requires banner storage; optional standalone modules remain feature-only. */
@@ -548,6 +549,10 @@ export function createApp(options: CreateAppOptions = {}) {
       },
       authMode,
       nodeEnvironment: environment.nodeEnv,
+      pilotUids:
+        options.financePilotUids === undefined
+          ? environment.financePilotUids
+          : options.financePilotUids,
       directory: financeDataDirectory({
         directory: options.financeDirectory ?? environmentSource.FINANCE_DATA_DIR,
         nodeEnvironment: environment.nodeEnv,

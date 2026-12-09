@@ -27,6 +27,7 @@ export interface IntegratedRuntimeOptions {
   collectionsUploadDirectory: string;
   sportsUploadDirectory?: string;
   financeDirectory?: string;
+  financePilotUids?: readonly string[];
   bannerReactionsDirectory?: string;
   bannerReactionsConfigurationIssue?: string;
   publicUploadDirectory?: string;
@@ -66,6 +67,9 @@ export async function createIntegratedDevelopmentRuntime(
       festivalUploadDirectory: options.uploadDirectory,
       collectionsUploadDirectory: options.collectionsUploadDirectory,
       ...(options.financeDirectory ? { financeDirectory: options.financeDirectory } : {}),
+      ...(options.financePilotUids === undefined
+        ? {}
+        : { financePilotUids: options.financePilotUids }),
       ...(options.bannerReactionsDirectory
         ? { bannerReactionsDirectory: options.bannerReactionsDirectory }
         : {}),
