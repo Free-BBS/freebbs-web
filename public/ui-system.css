@@ -46,6 +46,7 @@
   --ui-focus: #096a77;
   --ui-shadow: 0 1px 2px rgba(12, 31, 36, 0.04), 0 8px 24px rgba(12, 31, 36, 0.055);
   --ui-shadow-hover: 0 2px 6px rgba(12, 31, 36, 0.06), 0 14px 32px rgba(9, 106, 119, 0.1);
+  --ui-header-bg: rgba(243, 246, 247, 0.86);
   --bbs-shell-width: 232px;
   --bbs-shell-sidebar: #072830;
   --bbs-content-gutter: clamp(24px, 3.2vw, 44px);
@@ -80,6 +81,7 @@ body.theme-dark {
   --ui-focus: #8de4ec;
   --ui-shadow: 0 1px 2px rgba(0, 0, 0, 0.24), 0 14px 34px rgba(0, 0, 0, 0.3);
   --ui-shadow-hover: 0 4px 12px rgba(0, 0, 0, 0.32), 0 18px 40px rgba(0, 0, 0, 0.38);
+  --ui-header-bg: rgba(11, 20, 24, 0.86);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -106,6 +108,7 @@ body.theme-dark {
     --ui-focus: #8de4ec;
     --ui-shadow: 0 1px 2px rgba(0, 0, 0, 0.24), 0 14px 34px rgba(0, 0, 0, 0.3);
     --ui-shadow-hover: 0 4px 12px rgba(0, 0, 0, 0.32), 0 18px 40px rgba(0, 0, 0, 0.38);
+    --ui-header-bg: rgba(11, 20, 24, 0.86);
   }
 }
 
@@ -171,7 +174,8 @@ body:not(.auth-page-body) .searchbar {
     box-shadow: none !important;
   }
 
-  body:not(.auth-page-body) .brand {
+  body:not(.auth-page-body) .brand,
+  body.desktop-shell-active:not(.auth-page-body) .topbar > .brand {
     flex-direction: row !important;
     align-items: center !important;
     justify-content: flex-start !important;
@@ -323,33 +327,110 @@ body:not(.auth-page-body) .searchbar {
     background: var(--ui-surface-soft) !important;
   }
 
-  body.desktop-shell-active .desktop-header {
-    left: var(--bbs-shell-width);
-    right: 0;
-    min-height: 72px;
-    padding: 12px var(--bbs-content-gutter);
-    background: rgba(243, 246, 247, 0.86);
+  body.desktop-shell-active:not(.auth-page-body) > .mobile-header-backdrop {
+    height: var(--desktop-header-height, 72px) !important;
+    background: var(--ui-header-bg) !important;
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
   }
 
-  body.theme-dark.desktop-shell-active .desktop-header {
-    background: rgba(11, 20, 24, 0.86);
+  body.desktop-shell-active:not(.auth-page-body) .desktop-header {
+    left: var(--bbs-shell-width) !important;
+    right: 0 !important;
+    min-height: 72px !important;
+    padding: 14px var(--bbs-content-gutter) !important;
+    border-bottom: 1px solid var(--ui-line) !important;
+    background: var(--ui-header-bg) !important;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
   }
 
-  body.desktop-shell-active .desktop-header-title {
-    font-size: 0.94rem !important;
-    font-weight: 600 !important;
+  body.desktop-shell-active:not(.auth-page-body) .desktop-header .desktop-header-title {
+    font: 600 0.96rem/1.4 var(--font-ui) !important;
     letter-spacing: 0.02em !important;
-    color: var(--ui-muted);
+    color: var(--ui-muted) !important;
   }
 
-  body.desktop-shell-active .desktop-header .avatar {
-    width: 38px !important;
-    height: 38px !important;
-    min-width: 38px !important;
-    min-height: 38px !important;
+  body.desktop-shell-active:not(.auth-page-body) .desktop-header .economy-shortcut {
+    width: auto !important;
+    min-width: 36px !important;
+    height: 36px !important;
+    min-height: 36px !important;
+    padding: 0 12px !important;
+    gap: 6px !important;
+    border: 1px solid var(--ui-line) !important;
+    border-radius: 999px !important;
+    background: var(--ui-surface) !important;
+    color: var(--ui-text) !important;
+    font: 500 0.84rem/1 var(--font-ui) !important;
+    box-shadow: 0 1px 2px rgba(12, 31, 36, 0.04) !important;
+  }
+
+  body.desktop-shell-active:not(.auth-page-body) .desktop-header .economy-shortcut:hover {
+    border-color: var(--ui-accent) !important;
+    background: var(--ui-surface) !important;
+    transform: translateY(-1px);
+  }
+
+  body.desktop-shell-active:not(.auth-page-body) .desktop-header .economy-shortcut-icon {
+    width: 16px !important;
+    height: 16px !important;
+    flex: 0 0 16px !important;
+  }
+
+  body.desktop-shell-active:not(.auth-page-body)
+    .desktop-header
+    :is(.site-search-trigger, .desktop-header-tools > .nav-link, .notification-bell) {
+    flex: 0 0 36px !important;
+    width: 36px !important;
+    min-width: 36px !important;
+    height: 36px !important;
+    min-height: 36px !important;
+    padding: 0 !important;
+    border: 1px solid var(--ui-line) !important;
+    border-radius: 999px !important;
+    background: var(--ui-surface) !important;
+    box-shadow: 0 1px 2px rgba(12, 31, 36, 0.04) !important;
+  }
+
+  body.desktop-shell-active:not(.auth-page-body)
+    .desktop-header
+    :is(.site-search-trigger, .desktop-header-tools > .nav-link, .notification-bell):hover {
+    border-color: var(--ui-accent) !important;
+    background: var(--ui-surface-soft) !important;
+  }
+
+  body.desktop-shell-active:not(.auth-page-body)
+    .desktop-header
+    :is(.nav-icon, .notification-bell svg, .site-search-trigger img) {
+    width: 17px !important;
+    height: 17px !important;
+    flex: 0 0 17px !important;
+  }
+
+  body.desktop-shell-active:not(.auth-page-body) .desktop-header .user-summary {
+    padding-left: 10px !important;
+    border-left: 1px solid var(--ui-line);
+  }
+
+  body.desktop-shell-active:not(.auth-page-body) .desktop-header .avatar {
+    width: 36px !important;
+    height: 36px !important;
+    min-width: 36px !important;
+    min-height: 36px !important;
+    border: 0 !important;
     border-radius: 50% !important;
+    box-shadow:
+      0 0 0 2px var(--ui-surface),
+      0 0 0 3px var(--ui-line-strong) !important;
+  }
+
+  body.desktop-shell-active:not(.auth-page-body) .desktop-sidebar-bottom > .nav-link {
+    min-height: 40px !important;
+    border: 1px solid rgba(220, 244, 248, 0.16) !important;
+    border-radius: 10px !important;
+    background: rgba(255, 255, 255, 0.06) !important;
+    font-size: 0.86rem !important;
   }
 
   body:not(.auth-page-body) .user-economy-stack {
@@ -507,7 +588,9 @@ body:not(.auth-page-body) .searchbar {
 body
   :where(button, .button, .auth-submit, .settings-upload-button, .home-panel-link):not(
     .economy-shortcut
-  ):not(.currency):not(.user-icon-button):not(.notification-bell):not(.avatar),
+  ):not(.currency):not(.site-search-trigger):not(.user-icon-button):not(.notification-bell):not(
+    .avatar
+  ),
 body
   :where(input:not([type='checkbox']):not([type='radio']):not([type='range']), textarea, select) {
   border-radius: var(--radius-control) !important;
