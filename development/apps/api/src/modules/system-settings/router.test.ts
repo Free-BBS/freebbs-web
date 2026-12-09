@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RoleKey } from '@freebbs-development/contracts';
 import { createApp, type CreateAppOptions } from '../../app.js';
 import { createMemoryStore } from '../../core/database/memory-store.js';
+import type { DirectoryNameOptions } from '../../core/auth/user-directory.js';
 
 const roots: string[] = [];
 const base = '/api/development/v1';
@@ -29,6 +30,15 @@ async function fixture(extra: Partial<CreateAppOptions> = {}) {
     studentId: `202300000${index}`,
     avatarUrl: null,
   }));
+  function directoryUser(
+    user: (typeof users)[number] | typeof rootUser,
+    options?: DirectoryNameOptions,
+  ) {
+    return {
+      ...user,
+      ...(options?.includeFullName === true ? { fullName: `登记姓名-${user.uid}` } : {}),
+    };
+  }
   for (const user of users) {
     await store.developmentAccess.create({
       subjectUid: user.uid,
@@ -72,9 +82,14 @@ async function fixture(extra: Partial<CreateAppOptions> = {}) {
       },
     },
     userDirectory: {
-      list: async (query) => users.filter((user) => !query || user.uid.includes(query)),
-      get: async (uid) =>
-        uid === rootUid ? rootUser : (users.find((user) => user.uid === uid) ?? null),
+      list: async (query, options) =>
+        users
+          .filter((user) => !query || user.uid.includes(query))
+          .map((user) => directoryUser(user, options)),
+      get: async (uid, options) => {
+        const user = uid === rootUid ? rootUser : users.find((user) => user.uid === uid);
+        return user ? directoryUser(user, options) : null;
+      },
     },
     ...extra,
   });
@@ -341,6 +356,7 @@ describe('development system settings boundaries', () => {
       .get(`${base}/system-settings`)
       .set('Authorization', 'Bearer admin')
       .expect(200);
+    expect(result.headers['cache-control']).toBe('private, no-store');
     expect(result.body.data.users).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ uid: 'target', revision: expect.any(String) }),
@@ -355,6 +371,64 @@ describe('development system settings boundaries', () => {
       .set('Authorization', 'Bearer admin')
       .set('X-Development-Preview-Uid', 'target')
       .expect(403);
+  });
+  it('returns registered names only for actual authorized management reads and never in identity previews or audit snapshots', async () => {
+    const { app, store } = await fixture();
+    await request(app).get(`${base}/system-settings/users`).expect(401);
+    const bootstrap = await request(app)
+      .get(`${base}/system-settings`)
+      .set('Authorization', 'Bearer admin')
+      .expect(200);
+    expect(bootstrap.headers['cache-control']).toBe('private, no-store');
+    expect(bootstrap.body.data.users).toContainEqual(
+      expect.objectContaining({
+        uid: 'target',
+        fullName: '登记姓名-target',
+        displayName: 'target',
+      }),
+    );
+    for (const query of ['', '?page=1&pageSize=20']) {
+      const listing = await request(app)
+        .get(`${base}/system-settings/users${query}`)
+        .set('Authorization', 'Bearer admin')
+        .expect(200);
+      expect(listing.headers['cache-control']).toBe('private, no-store');
+      const items = query ? listing.body.data.items : listing.body.data;
+      expect(items).toContainEqual(
+        expect.objectContaining({ uid: 'target', fullName: '登记姓名-target' }),
+      );
+      const preview = await request(app)
+        .get(`${base}/system-settings/users${query}`)
+        .set('Authorization', 'Bearer lead')
+        .set('X-Development-Preview-Uid', 'admin')
+        .expect(200);
+      expect(preview.headers['cache-control']).toBe('private, no-store');
+      expect(JSON.stringify(preview.body.data)).not.toContain('fullName');
+      expect(JSON.stringify(preview.body.data)).not.toContain('登记姓名-');
+    }
+    const preview = await request(app)
+      .get(`${base}/system-settings`)
+      .set('Authorization', 'Bearer lead')
+      .set('X-Development-Preview-Uid', 'admin')
+      .expect(200);
+    expect(JSON.stringify(preview.body.data)).not.toContain('fullName');
+    const revision = bootstrap.body.data.users.find(
+      (user: { uid: string }) => user.uid === 'target',
+    ).revision;
+    await request(app)
+      .put(`${base}/system-settings/users/target`)
+      .set('Authorization', 'Bearer admin')
+      .send({ revision, roles: ['department.sports_member'], captainTeamIds: [] })
+      .expect(200);
+    const logs = await store.auditLogs.list({ query: 'system_settings.user.update' });
+    expect(logs).toHaveLength(1);
+    expect(JSON.stringify(logs)).not.toContain('fullName');
+    expect(JSON.stringify(logs)).not.toContain('登记姓名-');
+    for (const uid of ['member', 'lead'])
+      await request(app)
+        .get(`${base}/system-settings/users`)
+        .set('Authorization', `Bearer ${uid}`)
+        .expect(403);
   });
   it('assigns business identities atomically with revision and before/after audit, never access or reserved role', async () => {
     const { app, store } = await fixture();

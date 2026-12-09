@@ -21,6 +21,7 @@ import {
   directoryUserContext,
   directoryPage,
   type DirectoryIdentityFilter,
+  type DirectoryNameOptions,
   type DirectoryUser,
   type UserDirectory,
 } from '../../core/auth/user-directory.js';
@@ -72,7 +73,9 @@ export function identitySnapshot(
   user: DirectoryUser,
   roles: RoleAssignmentRecord[],
   tags: TagAssignmentRecord[],
+  { includeFullName = false }: DirectoryNameOptions = {},
 ): SystemSettingsUser {
+  const { fullName, ...identity } = user;
   const now = Date.now();
   const currentlyActive = (row: { status: string; expiresAt: string | null }) => current(row, now);
   const ownedRoles = roles.filter(
@@ -114,7 +117,8 @@ export function identitySnapshot(
     )
     .digest('hex');
   return {
-    ...user,
+    ...identity,
+    ...(includeFullName && fullName ? { fullName } : {}),
     roles: [
       ...new Set(
         ownedRoles
@@ -187,6 +191,7 @@ export async function listDirectoryRows(
   filters: DevelopmentDirectoryFilters,
   demo = false,
   allowedUids: readonly string[] = [],
+  nameOptions: DirectoryNameOptions = {},
 ) {
   const [filterRoles, access] = await Promise.all([
     filters.roleKey || filters.organizationId
@@ -233,6 +238,7 @@ export async function listDirectoryRows(
     page: filters.page ?? 1,
     pageSize: filters.pageSize ?? 20,
     uids,
+    ...nameOptions,
     ...(filters.admission === 'lead' ? { include: identityFilter } : {}),
     ...(filters.admission === 'member' ? { exclude: identityFilter } : {}),
     ...(filters.admission === 'not_admitted' ? { uids: [] } : {}),
@@ -261,27 +267,36 @@ export async function settingsUsersPage(
   filters: DevelopmentDirectoryFilters,
   demo = false,
   allowedUids: readonly string[] = [],
+  nameOptions: DirectoryNameOptions = {},
 ) {
-  const page = await listDirectoryRows(store, directory, filters, demo, allowedUids);
+  const page = await listDirectoryRows(store, directory, filters, demo, allowedUids, nameOptions);
   return {
     ...page,
-    items: page.items.map(({ user, roles, tags }) => identitySnapshot(user, roles, tags)),
+    items: page.items.map(({ user, roles, tags }) =>
+      identitySnapshot(user, roles, tags, nameOptions),
+    ),
   };
 }
 export async function listSettingsUsers(
   store: DevelopmentStore,
   directory: UserDirectory,
   query = '',
+  nameOptions: DirectoryNameOptions = {},
 ) {
   const [users, roles, tags] = await Promise.all([
-    directory.list(query),
+    directory.list(query, nameOptions),
     store.roleAssignments.list(),
     store.tagAssignments.list({ tagKey: 'sports.team_captain' }),
   ]);
   const ownedRoles = groupedByUid(roles),
     ownedTags = groupedByUid(tags);
   return users.map((user) =>
-    identitySnapshot(user, ownedRoles.get(user.uid) ?? [], ownedTags.get(user.uid) ?? []),
+    identitySnapshot(
+      user,
+      ownedRoles.get(user.uid) ?? [],
+      ownedTags.get(user.uid) ?? [],
+      nameOptions,
+    ),
   );
 }
 export async function updateSettingsUser(
@@ -293,7 +308,7 @@ export async function updateSettingsUser(
   allowedUids: readonly string[] = [],
   authority: { readonly rootAdmin?: boolean } = {},
 ) {
-  const target = await directory.get(uid);
+  const target = await directory.get(uid, { includeFullName: true });
   if (!target) throw new HttpError(404, 'user_not_found', 'Main-site user was not found');
   const validation = validateIdentitySelection(input.roles);
   if (!validation.ok) throw new HttpError(400, 'identity_group_conflict', validation.message);
@@ -462,6 +477,6 @@ export async function updateSettingsUser(
       ownerUid: actorUid,
       scope,
     });
-    return next;
+    return target.fullName ? { ...next, fullName: target.fullName } : next;
   });
 }

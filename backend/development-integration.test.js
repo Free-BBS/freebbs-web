@@ -268,6 +268,47 @@ test('development directory exposes a read-only user projection with escaped sea
   assert.match(captured.sql, /role, is_admin/);
 });
 
+test('development directory includes trimmed registered names only with an explicit opt-in for get, list and page', async () => {
+  const rows = [
+    { uid: 'named', username: '昵称', full_name: '  登记姓名  ', student_id: '2026000001' },
+    { uid: 'blank', username: '空姓名', full_name: '   ', student_id: null },
+    { uid: 'missing', username: '未登记', full_name: null, student_id: null },
+  ];
+  const directory = createDevelopmentUserDirectory({
+    execute: async (sql, parameters) => {
+      assert.doesNotMatch(sql, /UPDATE|INSERT|DELETE/i);
+      if (sql.includes('COUNT(*)')) return [[{ total: rows.length }]];
+      if (sql.includes('WHERE uid = ?')) return [rows.filter((row) => row.uid === parameters[0])];
+      return [rows];
+    },
+  });
+  for (const users of [
+    await directory.list(),
+    (await directory.page({ page: 1, pageSize: 20 })).items,
+    [await directory.get('named')],
+  ]) {
+    assert.ok(users.every((user) => !Object.hasOwn(user, 'fullName')));
+    assert.equal(users[0].displayName, '昵称');
+  }
+  const options = { includeFullName: true };
+  const named = await directory.get('named', options);
+  assert.equal(named.fullName, '登记姓名');
+  assert.equal(named.displayName, '昵称');
+  for (const users of [
+    await directory.list('', options),
+    (await directory.page({ page: 1, pageSize: 20, ...options })).items,
+  ]) {
+    assert.equal(users[0].fullName, '登记姓名');
+    assert.ok(users.slice(1).every((user) => !Object.hasOwn(user, 'fullName')));
+  }
+  assert.equal(Object.hasOwn(await directory.get('blank', options), 'fullName'), false);
+  assert.equal(Object.hasOwn(await directory.get('missing', options), 'fullName'), false);
+  assert.equal(
+    Object.hasOwn(await directory.get('named', { includeFullName: false }), 'fullName'),
+    false,
+  );
+});
+
 test('directory legacy-learning-admin provenance uses physical user rows and never arbitrary projected flags', async () => {
   const rows = [
     { uid: 'physical-admin', username: 'physical', is_admin: 1, role: 'student' },

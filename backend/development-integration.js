@@ -177,11 +177,13 @@ function createDevelopmentAuthClient({ verifyToken, getUserById, toUserProfile }
 }
 
 function createDevelopmentUserDirectory(pool) {
-  function map(row) {
+  function map(row, options) {
+    const fullName = options.includeFullName === true ? row.full_name?.trim() : undefined;
     return {
       uid: row.uid,
       username: row.username,
       displayName: row.username || row.full_name || row.uid,
+      ...(fullName ? { fullName } : {}),
       studentId: row.student_id || null,
       avatarUrl: row.avatar_path || null,
       legacyLearningAdmin:
@@ -225,14 +227,14 @@ function createDevelopmentUserDirectory(pool) {
     return { where, parameters };
   }
   return {
-    async list(query = '') {
+    async list(query = '', options = {}) {
       const { where, parameters } = selection({ query });
       const [rows] = await pool.execute(
         `SELECT uid, username, full_name, student_id, avatar_path, role, is_admin FROM users
          WHERE ${where} ORDER BY username ASC, id ASC`,
         parameters,
       );
-      return rows.map(map);
+      return rows.map((row) => map(row, options));
     },
     async page(options = {}) {
       const page = Number.isSafeInteger(options.page) && options.page > 0 ? options.page : 1;
@@ -250,15 +252,20 @@ function createDevelopmentUserDirectory(pool) {
          ORDER BY username ASC, id ASC LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`,
         parameters,
       );
-      return { items: rows.map(map), total: Number(counts[0]?.total || 0), page, pageSize };
+      return {
+        items: rows.map((row) => map(row, options)),
+        total: Number(counts[0]?.total || 0),
+        page,
+        pageSize,
+      };
     },
-    async get(uid) {
+    async get(uid, options = {}) {
       const [rows] = await pool.execute(
         `SELECT uid, username, full_name, student_id, avatar_path, role, is_admin
          FROM users WHERE uid = ? LIMIT 1`,
         [String(uid)],
       );
-      return rows[0] ? map(rows[0]) : null;
+      return rows[0] ? map(rows[0], options) : null;
     },
   };
 }

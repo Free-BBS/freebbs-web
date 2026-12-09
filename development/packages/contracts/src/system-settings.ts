@@ -86,6 +86,7 @@ export interface SystemSettingsUser {
   uid: string;
   username: string;
   displayName: string;
+  fullName?: string;
   studentId: string | null;
   avatarUrl: string | null;
   roles: DevelopmentAssignableRole[];
