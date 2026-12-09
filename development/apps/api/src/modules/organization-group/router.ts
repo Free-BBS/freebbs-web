@@ -34,6 +34,7 @@ import {
   photoBytes,
   now,
   requireAccess,
+  requireLedgerAccess,
   requireManager,
   resourceDto,
   revision,
@@ -565,7 +566,7 @@ export function createOrganizationGroupRouter(options: OrganizationGroupOptions)
   router.get('/entries', async (request, response) => {
     const s = await read();
     const user = actor(response);
-    requireAccess(s, user);
+    requireLedgerAccess(s, user);
     const q = queryInput(request.query);
     year(s, q.yearId ?? s.settings.activeYearId);
     const rows = filteredEntries(s, user, q);
@@ -582,7 +583,7 @@ export function createOrganizationGroupRouter(options: OrganizationGroupOptions)
   router.get('/entries/statistics', async (request, response) => {
     const s = await read();
     const user = actor(response);
-    requireAccess(s, user);
+    requireLedgerAccess(s, user);
     const q = queryInput(request.query);
     year(s, q.yearId ?? s.settings.activeYearId);
     send(response, statistics(filteredEntries(s, user, q)));
@@ -595,7 +596,7 @@ export function createOrganizationGroupRouter(options: OrganizationGroupOptions)
       fail(403, 'export_forbidden', '当前未开放普通用户导出');
     const q = queryInput(request.query);
     year(s, q.yearId ?? s.settings.activeYearId);
-    const rows = filteredEntries(s, user, q);
+    const rows = filteredEntries(s, user, q, { forExport: true });
     const showDifficulties = !s.settings.hideDifficulties || viewsAll(s, user);
     const fields = s.versions
       .filter((v) => v.yearId === (q.yearId ?? s.settings.activeYearId))

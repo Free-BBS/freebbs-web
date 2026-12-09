@@ -7,7 +7,8 @@ import { mkdtemp, readFile, rm, writeFile, access } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
-import type { UserContext } from '@freebbs-development/contracts';
+import type { RoleKey, ScopeRef, UserContext } from '@freebbs-development/contracts';
+import type { AuthorizationContext } from '../../core/authorization/policy.js';
 import { HttpError } from '../../core/errors/http-error.js';
 import { createOrganizationGroupRouter } from './router.js';
 import { inspectFile } from './files.js';
@@ -23,7 +24,11 @@ const png = Buffer.from(
   'base64',
 );
 const paddedPng = (size: number) => Buffer.concat([png, Buffer.alloc(size - png.length)]);
-function appFor(directory?: string, production = false) {
+function appFor(
+  directory?: string,
+  production = false,
+  actors: Record<string, AuthorizationContext> = {},
+) {
   const app = express();
   app.use(express.json());
   app.use(
@@ -35,6 +40,7 @@ function appFor(directory?: string, production = false) {
         const uid = String(headers['x-user'] ?? 'alice');
         if (uid === 'anonymous')
           return { status: 401, code: 'missing_identity', message: 'Login required' };
+        if (actors[uid]) return { status: 200, user: actors[uid] };
         const user: UserContext = {
           uid,
           displayName: uid,
@@ -75,10 +81,10 @@ function appFor(directory?: string, production = false) {
   );
   return app;
 }
-async function fixture() {
+async function fixture(actors: Record<string, AuthorizationContext> = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'organization-group-'));
   directories.push(directory);
-  const app = appFor(directory);
+  const app = appFor(directory, false, actors);
   const initial = (await request(app).get('/org/workspace').set('x-user', 'lead')).body.data;
   const settings = {
     revision: initial.revision,
@@ -187,10 +193,10 @@ it('initializes an empty formal directory and denies implicit department managem
   ).toBe(403);
   expect((await request(app).get('/org/workspace').set('x-user', 'anonymous')).status).toBe(401);
 });
-async function v2Fixture() {
+async function v2Fixture(actors: Record<string, AuthorizationContext> = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'organization-v2-'));
   directories.push(directory);
-  const app = appFor(directory);
+  const app = appFor(directory, false, actors);
   const initial = (await request(app).get('/org/workspace').set('x-user', 'lead')).body.data;
   const configured = await request(app)
     .patch('/org/settings')
@@ -563,6 +569,292 @@ it('keeps ordinary users on their own records across old visibility settings and
       .data.activityCount,
   ).toBe(0);
 });
+function ledgerObserver(
+  roleKey: RoleKey,
+  scope: ScopeRef = { type: 'public', id: '*' },
+  uid = 'ledger-reader',
+): AuthorizationContext {
+  return {
+    uid,
+    displayName: uid,
+    studentId: null,
+    avatarUrl: null,
+    baseRole: 'student',
+    roles: [roleKey],
+    tags: [],
+    roleScopes: [{ subjectUid: uid, roleKey, scope, expiresAt: null }],
+  };
+}
+
+it('lets the exact youth-league leadership and TMS advisor/president appointments read the ledger without granting management', async () => {
+  const roles: RoleKey[] = [
+    'youth_league.organization.deputy_secretary',
+    'youth_league.organization.leader',
+    'youth_league.freshman.deputy_secretary',
+    'youth_league.freshman.leader',
+    'youth_league.volunteer.deputy_secretary',
+    'youth_league.volunteer.leader',
+    'youth_league.practice.deputy_secretary',
+    'youth_league.practice.leader',
+    'youth_league.research.deputy_secretary',
+    'youth_league.research.leader',
+    'youth_league.humanities.deputy_secretary',
+    'youth_league.humanities.leader',
+    'affiliation.tms_lead',
+    'affiliation.tms_director',
+  ];
+  const actors = Object.fromEntries(roles.map((role) => [role, ledgerObserver(role)]));
+  const f = await fixture(actors);
+  const saved = await create(f);
+  expect(saved.status).toBe(201);
+  for (const role of roles) {
+    const workspace = await request(f.app).get('/org/workspace').set('x-user', role).expect(200);
+    const existingOrganizationAuthority = role.startsWith('youth_league.organization.');
+    expect(Boolean(workspace.body.data.ledgerOnly), role).toBe(!existingOrganizationAuthority);
+    expect(workspace.body.data, role).toMatchObject({
+      canViewAll: true,
+      canManage: false,
+      canGrantSecretaries: existingOrganizationAuthority,
+      canGrantManagers: false,
+      canExport: existingOrganizationAuthority,
+      allowedSubmitClassIds: [],
+      members: [],
+      managerUids: [],
+    });
+    const list = await request(f.app).get('/org/entries').set('x-user', role).expect(200);
+    expect(list.body.data.total, role).toBe(1);
+    expect(list.body.data.items[0].canEdit, role).toBe(false);
+    await request(f.app).get(`/org/entries/${saved.body.data.id}`).set('x-user', role).expect(200);
+    const statistics = await request(f.app)
+      .get('/org/entries/statistics')
+      .set('x-user', role)
+      .expect(200);
+    expect(statistics.body.data.activityCount, role).toBe(1);
+  }
+});
+
+it('matches reader appointments to their own department or organization and rejects unrelated, missing, expired and preview authority', async () => {
+  const research = ledgerObserver('youth_league.research.leader');
+  const cases: Array<[string, AuthorizationContext, boolean]> = [
+    [
+      'research-department',
+      ledgerObserver('youth_league.research.leader', {
+        type: 'department',
+        id: 'youth_league.research',
+      }),
+      true,
+    ],
+    [
+      'research-organization',
+      ledgerObserver('youth_league.research.deputy_secretary', {
+        type: 'social_organization',
+        id: 'tuanwei',
+      }),
+      true,
+    ],
+    [
+      'tms-department',
+      ledgerObserver('affiliation.tms_lead', { type: 'department', id: 'tms.position' }),
+      true,
+    ],
+    [
+      'tms-organization',
+      ledgerObserver('affiliation.tms_director', { type: 'social_organization', id: 'tms' }),
+      true,
+    ],
+    [
+      'wrong-department',
+      ledgerObserver('youth_league.research.leader', {
+        type: 'department',
+        id: 'youth_league.organization',
+      }),
+      false,
+    ],
+    [
+      'wrong-organization',
+      ledgerObserver('affiliation.tms_director', { type: 'social_organization', id: 'tuanwei' }),
+      false,
+    ],
+    [
+      'unrelated-resource',
+      ledgerObserver('youth_league.research.leader', { type: 'collection_form', id: 'unrelated' }),
+      false,
+    ],
+    ['member', ledgerObserver('youth_league.research.member'), false],
+    ['tms-member', ledgerObserver('affiliation.tms_member'), false],
+    ['sail-mentor', ledgerObserver('youth_league.sail.mentor'), false],
+    ['unassigned', { ...research, roleScopes: [] }, false],
+    ['missing-scopes', { ...research, roleScopes: undefined }, false],
+    ['removed-role', { ...research, roles: [] }, false],
+    [
+      'wrong-subject',
+      { ...research, roleScopes: [{ ...research.roleScopes![0], subjectUid: 'someone-else' }] },
+      false,
+    ],
+    [
+      'expired',
+      {
+        ...research,
+        roleScopes: [{ ...research.roleScopes![0], expiresAt: '2020-01-01T00:00:00Z' }],
+      },
+      false,
+    ],
+    ['preview', { ...research, previewing: true }, false],
+  ];
+  const actors = Object.fromEntries(cases.map(([name, user]) => [name, user]));
+  const f = await fixture(actors);
+  const saved = (await create(f)).body.data;
+  for (const [name, , allowed] of cases) {
+    const list = await request(f.app).get('/org/entries').set('x-user', name);
+    expect(list.status, name).toBe(allowed ? 200 : 403);
+    const detail = await request(f.app).get(`/org/entries/${saved.id}`).set('x-user', name);
+    expect(detail.status, name).toBe(allowed ? 200 : 404);
+    const file = await request(f.app).get(`/org/files/${saved.photos[0].id}`).set('x-user', name);
+    expect(file.status, name).toBe(allowed ? 200 : 404);
+  }
+  actors['research-department'] = { ...research, roleScopes: [] };
+  await request(f.app).get('/org/entries').set('x-user', 'research-department').expect(403);
+  await request(f.app)
+    .get(`/org/files/${saved.photos[0].id}`)
+    .set('x-user', 'research-department')
+    .expect(404);
+});
+
+it('keeps standalone ledger readers out of hidden remarks, exports, rosters, other module tabs and every mutation', async () => {
+  const reader = ledgerObserver('youth_league.research.leader');
+  const f = await fixture({ reader });
+  const saved = (await create(f)).body.data;
+  const pending = await photo(f.app, f.yearId);
+  const workspace = (await request(f.app).get('/org/workspace').set('x-user', 'manager')).body.data;
+  await request(f.app)
+    .patch('/org/settings')
+    .set('x-user', 'manager')
+    .send({ revision: workspace.revision, hideDifficulties: true, ordinaryExport: true })
+    .expect(200);
+  const detail = await request(f.app)
+    .get(`/org/entries/${saved.id}`)
+    .set('x-user', 'reader')
+    .expect(200);
+  expect(detail.body.data).not.toHaveProperty('difficulties');
+  expect(detail.body.data.canEdit).toBe(false);
+  const search = await request(f.app)
+    .get('/org/entries')
+    .query({ query: '私密困难' })
+    .set('x-user', 'reader')
+    .expect(200);
+  expect(search.body.data.total).toBe(0);
+  await request(f.app).get(`/org/files/${saved.photos[0].id}`).set('x-user', 'reader').expect(200);
+  await request(f.app).get(`/org/files/${pending}`).set('x-user', 'reader').expect(404);
+  for (const path of [
+    '/org/export.xlsx',
+    '/org/rosters/a',
+    '/org/rosters/a/history',
+    '/org/rosters/import/template',
+    '/org/deadlines',
+    '/org/resources',
+  ])
+    await request(f.app).get(path).set('x-user', 'reader').expect(403);
+  expect(
+    (await create(f, 'reader', { photoIds: saved.photos.map((file: { id: string }) => file.id) }))
+      .status,
+  ).toBe(403);
+  await request(f.app)
+    .patch(`/org/entries/${saved.id}`)
+    .set('x-user', 'reader')
+    .send({ revision: saved.revision, summary: '不得写入' })
+    .expect(403);
+  await request(f.app)
+    .patch(`/org/entries/${saved.id}/lock`)
+    .set('x-user', 'reader')
+    .send({ revision: saved.revision, locked: true })
+    .expect(403);
+  await request(f.app)
+    .patch('/org/settings')
+    .set('x-user', 'reader')
+    .send({ revision: workspace.revision, ordinaryExport: true })
+    .expect(403);
+  await request(f.app)
+    .put('/org/rosters/a')
+    .set('x-user', 'reader')
+    .send({ revision: 0, members: [] })
+    .expect(403);
+  await request(f.app)
+    .post('/org/rosters/import')
+    .set('x-user', 'reader')
+    .send({ batches: [{ classId: 'a', revision: 0, members: [] }] })
+    .expect(403);
+  await request(f.app)
+    .post('/org/uploads')
+    .set('x-user', 'reader')
+    .field('yearId', f.yearId)
+    .field('purpose', 'activity_photo')
+    .attach('file', png, 'photo.png')
+    .expect(403);
+  const unchanged = await request(f.app)
+    .get(`/org/entries/${saved.id}`)
+    .set('x-user', 'manager')
+    .expect(200);
+  expect(unchanged.body.data).toMatchObject({
+    revision: saved.revision,
+    summary: saved.summary,
+    locked: false,
+  });
+});
+
+it('preserves an independent secretary grant while keeping its Excel export and roster scope unchanged', async () => {
+  const reader = {
+    ...ledgerObserver(
+      'youth_league.research.leader',
+      { type: 'department', id: 'youth_league.research' },
+      'alice',
+    ),
+    studentId: '001',
+    tags: [{ key: 'class.youth_league_secretary', scope: { type: 'class', id: 'a' } }],
+  };
+  const f = await v2Fixture({ dual: reader });
+  const own = (await createV2(f)).body.data;
+  const other = (await createV2(f, 'bob')).body.data;
+  await createV2(f, 'carol');
+  const workspace = await request(f.app).get('/org/workspace').set('x-user', 'dual').expect(200);
+  expect(Boolean(workspace.body.data.ledgerOnly)).toBe(false);
+  expect(workspace.body.data).toMatchObject({
+    canViewAll: true,
+    canSubmit: true,
+    canExport: true,
+    canManage: false,
+    allowedSubmitClassIds: ['a'],
+  });
+  const list = await request(f.app).get('/org/entries').set('x-user', 'dual').expect(200);
+  expect(list.body.data.total).toBe(3);
+  await request(f.app).get('/org/rosters/a').set('x-user', 'dual').expect(200);
+  await request(f.app).get('/org/rosters/b').set('x-user', 'dual').expect(403);
+  await request(f.app)
+    .patch(`/org/entries/${own.id}`)
+    .set('x-user', 'dual')
+    .send({ revision: own.revision, summary: '仍可编辑本人活动' })
+    .expect(200);
+  await request(f.app)
+    .patch(`/org/entries/${other.id}`)
+    .set('x-user', 'dual')
+    .send({ revision: other.revision, summary: '不得编辑别人活动' })
+    .expect(403);
+  for (const query of ['', '?authorUid=bob']) {
+    const exported = await request(f.app)
+      .get(`/org/export.xlsx${query}`)
+      .set('x-user', 'dual')
+      .buffer(true)
+      .parse((res, done) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk) => chunks.push(chunk));
+        res.on('end', () => done(null, Buffer.concat(chunks)));
+      })
+      .expect(200);
+    const book = new ExcelJS.Workbook();
+    await book.xlsx.load(exported.body);
+    expect(book.worksheets[0]!.rowCount).toBe(query ? 1 : 2);
+  }
+});
+
 it('does not let old manual members retain submission or edit rights after their shared secretary tag is revoked', async () => {
   const f = await fixture();
   const saved = await create(f);
