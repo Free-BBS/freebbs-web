@@ -436,8 +436,14 @@ describe('FinanceWorkspace', () => {
     });
   });
 
-  it('updates the final reviewer budget view only after the Excel preview is explicitly committed', async () => {
-    const { request } = setup(fixture({ canManageBudget: true }));
+  it('keeps manual budget management available without giving the account Excel import', async () => {
+    setup(fixture({ canManageBudget: true, canImportBudget: false }));
+    expect(await screen.findByRole('button', { name: '录入项目预算' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '导入 Excel' })).not.toBeInTheDocument();
+  });
+
+  it('updates the budget view only after an authorized Excel import is explicitly committed', async () => {
+    const { request } = setup(fixture({ canManageBudget: true, canImportBudget: true }));
     await userEvent.click(await screen.findByRole('button', { name: '导入 Excel' }));
     await userEvent.upload(
       screen.getByLabelText('预算 Excel 文件'),
@@ -473,7 +479,11 @@ describe('FinanceWorkspace', () => {
       screen.queryByRole('table', { name: '导入后的活动预算 分项余额' }),
     ).not.toBeInTheDocument();
     request.mockResolvedValueOnce({
-      workspace: fixture({ canManageBudget: true, projects: [importedProject] }),
+      workspace: fixture({
+        canManageBudget: true,
+        canImportBudget: true,
+        projects: [importedProject],
+      }),
       summary: { created: 1, updated: 0, unchanged: 0 },
     });
     fireEvent.submit(screen.getByRole('dialog').querySelector('form')!);

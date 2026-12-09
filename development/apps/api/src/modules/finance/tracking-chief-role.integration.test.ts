@@ -98,6 +98,10 @@ it('uses two globally appointed final reviewers through system settings and appl
     canAccess: false,
     canManageBudget: false,
   });
+  await request(app)
+    .get(`${finance}/imports/template`)
+    .set('Authorization', 'Bearer settings-admin')
+    .expect(403);
   const unassigned = await identity('chief-a');
   await request(app)
     .put(`${base}/system-settings/users/chief-a`)
@@ -123,6 +127,15 @@ it('uses two globally appointed final reviewers through system settings and appl
       canAccess: true,
       canManageBudget: true,
     });
+    const workspace = await request(app)
+      .get(finance)
+      .set('Authorization', `Bearer ${uid}`)
+      .expect(200);
+    expect(workspace.body.data.canImportBudget).toBe(true);
+    await request(app)
+      .get(`${finance}/imports/template`)
+      .set('Authorization', `Bearer ${uid}`)
+      .expect(200);
   }
 
   const input = {
@@ -164,6 +177,15 @@ it('uses two globally appointed final reviewers through system settings and appl
     .set('Authorization', 'Bearer chief-a')
     .expect(200);
   expect(revoked.body.data.canManageBudget).toBe(false);
+  const revokedWorkspace = await request(app)
+    .get(finance)
+    .set('Authorization', 'Bearer chief-a')
+    .expect(200);
+  expect(revokedWorkspace.body.data.canImportBudget).toBe(false);
+  await request(app)
+    .get(`${finance}/imports/template`)
+    .set('Authorization', 'Bearer chief-a')
+    .expect(403);
   const retained = await request(app)
     .get(`${finance}/access`)
     .set('Authorization', 'Bearer chief-b')
@@ -189,6 +211,10 @@ it('rejects expired counselor appointments while honoring the authenticated root
     .set('Authorization', 'Bearer local-chief')
     .expect(200);
   expect(expired.body.data.canManageBudget).toBe(false);
+  await request(app)
+    .get(`${finance}/imports/template`)
+    .set('Authorization', 'Bearer local-chief')
+    .expect(403);
   const root = await request(app)
     .get(`${base}/me`)
     .set('Authorization', `Bearer ${rootUid}`)
@@ -199,6 +225,15 @@ it('rejects expired counselor appointments while honoring the authenticated root
     .set('Authorization', `Bearer ${rootUid}`)
     .expect(200);
   expect(allowed.body.data).toEqual({ configured: true, canAccess: true, canManageBudget: true });
+  const rootWorkspace = await request(app)
+    .get(finance)
+    .set('Authorization', `Bearer ${rootUid}`)
+    .expect(200);
+  expect(rootWorkspace.body.data.canImportBudget).toBe(true);
+  await request(app)
+    .get(`${finance}/imports/template`)
+    .set('Authorization', `Bearer ${rootUid}`)
+    .expect(200);
 });
 
 it('does not treat a local counselor appointment as global and permits explicit global assignment', async () => {

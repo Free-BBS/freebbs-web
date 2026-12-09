@@ -20,9 +20,17 @@ const owner: AuthorizationContext = {
   displayName: 'owner',
   avatarUrl: null,
   baseRole: 'student',
-  roles: [],
+  roles: ['counselor.youth_league'],
   tags: [],
   rootAdmin: true,
+  roleScopes: [
+    {
+      subjectUid: 'pilot-owner',
+      roleKey: 'counselor.youth_league',
+      scope: { type: 'public', id: '*' },
+      expiresAt: null,
+    },
+  ],
 };
 const otherRoot: AuthorizationContext = { ...owner, uid: 'other-root', displayName: 'other root' };
 const counselor: AuthorizationContext = {
@@ -158,14 +166,15 @@ describe('finance deployment pilot gate', () => {
         ownerUid: 'setup',
         scope: { type: 'public', id: '*' },
       });
-    await store.roleAssignments.create({
-      subjectUid: counselor.uid,
-      roleKey: 'counselor.youth_league',
-      expiresAt: null,
-      status: 'active',
-      ownerUid: 'setup',
-      scope: { type: 'public', id: '*' },
-    });
+    for (const user of [owner, counselor])
+      await store.roleAssignments.create({
+        subjectUid: user.uid,
+        roleKey: 'counselor.youth_league',
+        expiresAt: null,
+        status: 'active',
+        ownerUid: 'setup',
+        scope: { type: 'public', id: '*' },
+      });
     const app = createApp({
       environment: {
         NODE_ENV: 'test',
