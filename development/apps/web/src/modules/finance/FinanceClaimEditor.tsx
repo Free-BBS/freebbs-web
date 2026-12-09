@@ -265,16 +265,19 @@ export function FinanceClaimEditor({
   onClose: () => void;
   onSave: (input: FinanceClaimInput, prepareSubmit?: boolean) => Promise<void>;
 }) {
+  const allowedDepartmentIds =
+    (kind === 'reimbursement' ? data.reimbursementDepartmentIds : undefined) ??
+    data.submittableDepartmentIds;
   const options = useMemo(
     () =>
       data.projects.filter(
         (project) =>
-          data.submittableDepartmentIds.includes(project.departmentId) &&
+          allowedDepartmentIds.includes(project.departmentId) &&
           (kind === 'reimbursement'
             ? project.reimbursementCents > 0
             : project.directPaymentCents > 0),
       ),
-    [data, kind],
+    [allowedDepartmentIds, data.projects, kind],
   );
   const selectedProject = claim
     ? options.find(
@@ -283,7 +286,7 @@ export function FinanceClaimEditor({
       )
     : options[0];
   const departments = data.departments.filter((department) =>
-    data.submittableDepartmentIds.includes(department.id),
+    allowedDepartmentIds.includes(department.id),
   );
   const [departmentId, setDepartmentId] = useState(selectedProject?.departmentId ?? '');
   const [organization, setOrganization] = useState(

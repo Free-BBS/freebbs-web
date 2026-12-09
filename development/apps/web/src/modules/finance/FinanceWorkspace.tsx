@@ -376,22 +376,23 @@ export function FinanceWorkspace({ page, client, user: suppliedUser }: FinanceWo
                 </button>
               </>
             ) : null}
+            {page === 'claims' &&
+            (data?.reimbursementDepartmentIds ?? data?.submittableDepartmentIds)?.length ? (
+              <button
+                type="button"
+                className="primary-button"
+                onClick={() => open({ kind: 'claim', paymentKind: 'reimbursement' })}
+              >
+                新增报销
+              </button>
+            ) : null}
             {page === 'claims' && data?.submittableDepartmentIds.length ? (
-              <>
-                <button
-                  type="button"
-                  className="primary-button"
-                  onClick={() => open({ kind: 'claim', paymentKind: 'reimbursement' })}
-                >
-                  新增报销
-                </button>
-                <button
-                  type="button"
-                  onClick={() => open({ kind: 'claim', paymentKind: 'direct_payment' })}
-                >
-                  新增代发
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={() => open({ kind: 'claim', paymentKind: 'direct_payment' })}
+              >
+                新增代发
+              </button>
             ) : null}
           </div>
         }
@@ -669,7 +670,7 @@ export function FinanceWorkspace({ page, client, user: suppliedUser }: FinanceWo
                 <AsyncState
                   state="empty"
                   title="暂无相关报销或代发记录"
-                  description="选择“新增报销”或“新增代发”填写，未完成的信息可以暂存。"
+                  description="保存的草稿和提交后的办理进度会显示在这里。"
                 />
               )}
             </>

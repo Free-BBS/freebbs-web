@@ -239,7 +239,9 @@ export interface FinanceTrackingPayload {
   canManageReviewPolicies?: boolean;
   ownerUid: string | null;
   departments: FinanceDepartment[];
+  /** Established submission scope. Also the reimbursement scope on older APIs. */
   submittableDepartmentIds: string[];
+  reimbursementDepartmentIds?: string[];
   projects: FinanceBudgetSummary[];
   claims: FinanceClaimView[];
   settings: FinanceTrackingSettings | null;

@@ -9,6 +9,7 @@ import type {
   FinanceClaimStatus,
   FinanceClaimView,
   FinanceDepartment,
+  FinancePaymentKind,
   FinanceTrackingClaim,
   FinanceTrackingPayload,
   FinanceTrackingSettings,
@@ -229,7 +230,9 @@ export class FinanceTrackingService {
     }
     if (
       !this.isChief(actor) &&
-      !state.settings.departments.some(({ id }) => this.canSubmit(state, actor, id))
+      !state.settings.departments.some(({ id }) =>
+        this.canSubmit(state, actor, id, 'direct_payment'),
+      )
     )
       forbidden();
   }
@@ -448,11 +451,16 @@ export class FinanceTrackingService {
     return financeDepartmentAccess(actor, department).read;
   }
 
-  private canSubmit(state: FinanceLedger, actor: UserContext, departmentId: string): boolean {
+  private canSubmit(
+    state: FinanceLedger,
+    actor: UserContext,
+    departmentId: string,
+    kind: FinancePaymentKind,
+  ): boolean {
     const department = state.settings.departments.find(({ id }) => id === departmentId);
     return (
       this.isChief(actor) ||
-      (department !== undefined && financeDepartmentAccess(actor, department).submit)
+      (department !== undefined && financeDepartmentAccess(actor, department, kind).submit)
     );
   }
 
@@ -489,7 +497,7 @@ export class FinanceTrackingService {
     const actions: FinanceClaimAction[] = [];
     const creator = actor.uid === claim.submitterUid;
     const editable = claim.status === 'draft' || claim.status === 'returned';
-    if (creator && this.canSubmit(state, actor, claim.departmentId)) {
+    if (creator && this.canSubmit(state, actor, claim.departmentId, claim.kind)) {
       if (editable) actions.push('submit');
       if (editable || claim.status === 'department_review') actions.push('withdraw');
       if (claim.status === 'school_review') actions.push('confirm_received');
@@ -529,6 +537,7 @@ export class FinanceTrackingService {
         ownerUid: null,
         departments: [],
         submittableDepartmentIds: [],
+        reimbursementDepartmentIds: [],
         projects: [],
         claims: [],
         settings: null,
@@ -537,15 +546,20 @@ export class FinanceTrackingService {
     const departments = state.settings.departments.filter(({ id }) =>
       this.readable(state, actor, id),
     );
+    const submittableDepartments = (kind: FinancePaymentKind) =>
+      actor.previewing
+        ? []
+        : departments
+            .filter(({ id }) => this.canSubmit(state, actor, id, kind))
+            .map(({ id }) => id);
     return snapshot({
       configured: true,
       canManageBudget: this.isChief(actor) && !actor.previewing,
       canManageReviewPolicies: actor.rootAdmin === true && !actor.previewing,
       ownerUid: null,
       departments,
-      submittableDepartmentIds: actor.previewing
-        ? []
-        : departments.filter(({ id }) => this.canSubmit(state, actor, id)).map(({ id }) => id),
+      submittableDepartmentIds: submittableDepartments('direct_payment'),
+      reimbursementDepartmentIds: submittableDepartments('reimbursement'),
       projects: financeBudgetPools(
         state.projects.filter(({ departmentId }) => this.readable(state, actor, departmentId)),
       ).map((project) => summarize(project, state.claims)),
@@ -556,7 +570,7 @@ export class FinanceTrackingService {
           canEdit:
             !actor.previewing &&
             claim.submitterUid === actor.uid &&
-            this.canSubmit(state, actor, claim.departmentId) &&
+            this.canSubmit(state, actor, claim.departmentId, claim.kind) &&
             (claim.status === 'draft' || claim.status === 'returned'),
           allowedActions: this.allowedActions(state, actor, claim),
         })),
@@ -1054,19 +1068,17 @@ export class FinanceTrackingService {
     state: FinanceLedger,
     actor: UserContext,
     projectId: string,
-    kind?: FinanceClaimInput['kind'],
+    kind: FinancePaymentKind,
   ): FinanceBudgetProject {
     const project = state.projects.find(({ id }) => id === projectId);
-    if (!project || !this.canSubmit(state, actor, project.departmentId)) forbidden();
-    if (kind) {
-      const pool = financeBudgetPools(state.projects).find((item) =>
-        item.memberProjectIds.includes(projectId),
-      );
-      const allowance =
-        kind === 'reimbursement' ? pool?.reimbursementCents : pool?.directPaymentCents;
-      if ((allowance ?? 0) <= 0)
-        fail(400, 'finance_channel_unavailable', '本项目没有该类款项的批准额度');
-    }
+    if (!project || !this.canSubmit(state, actor, project.departmentId, kind)) forbidden();
+    const pool = financeBudgetPools(state.projects).find((item) =>
+      item.memberProjectIds.includes(projectId),
+    );
+    const allowance =
+      kind === 'reimbursement' ? pool?.reimbursementCents : pool?.directPaymentCents;
+    if ((allowance ?? 0) <= 0)
+      fail(400, 'finance_channel_unavailable', '本项目没有该类款项的批准额度');
     return project;
   }
 
@@ -1144,7 +1156,10 @@ export class FinanceTrackingService {
       );
     return this.change(actor, (state) => {
       const claim = this.visibleClaim(state, actor, id);
-      if (claim.submitterUid !== actor.uid || !this.canSubmit(state, actor, claim.departmentId))
+      if (
+        claim.submitterUid !== actor.uid ||
+        !this.canSubmit(state, actor, claim.departmentId, claim.kind)
+      )
         forbidden();
       if (claim.revision !== revision) conflict();
       if (claim.status !== 'draft' && claim.status !== 'returned')

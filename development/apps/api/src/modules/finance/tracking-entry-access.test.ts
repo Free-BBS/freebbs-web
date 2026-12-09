@@ -4,7 +4,9 @@ import { join } from 'node:path';
 import {
   DEPARTMENT_DIRECTORY,
   DEVELOPMENT_IDENTITY_BY_ROLE,
+  financeClaimChecklist,
   financeWorkPortRoleScope,
+  type FinanceClaimInput,
   type RoleKey,
   type ScopeRef,
 } from '@freebbs-development/contracts';
@@ -66,7 +68,11 @@ describe('finance navigation eligibility', () => {
       expect((await service.access(user)).canAccess).toBe(allowed);
       const payload = await service.read(user);
       expect(payload.departments.some(({ id }) => id === departmentId)).toBe(allowed);
+      expect(payload.reimbursementDepartmentIds?.includes(departmentId)).toBe(allowed);
       expect(payload.canManageBudget).toBe(false);
+      expect(payload.reimbursementDepartmentIds?.slice().sort()).toEqual(
+        payload.departments.map(({ id }) => id).sort(),
+      );
       if (!allowed) {
         expect(payload.departments).toEqual([]);
         expect(payload.projects).toEqual([]);
@@ -96,6 +102,9 @@ describe('finance navigation eligibility', () => {
       const payload = await service.read(user);
       expect(payload.departments.length).toBeGreaterThan(0);
       expect(payload.canManageBudget).toBe(false);
+      expect(payload.reimbursementDepartmentIds?.slice().sort()).toEqual(
+        payload.departments.map(({ id }) => id).sort(),
+      );
       expect(
         payload.departments.every((department) =>
           department.id === 'student_union.sports_center'
@@ -208,4 +217,196 @@ it('re-evaluates granting, expiry and revocation against current shared appointm
   await access(true);
   await store.roleAssignments.update(appointment.id, { status: 'inactive' });
   await access(false);
+});
+
+const trackingBase = '/api/development/v1/finance/tracking';
+async function reimbursementFixture(
+  roleKey: RoleKey = 'science_association.chair',
+  scope: ScopeRef = globalScope,
+) {
+  const directory = await mkdtemp(join(tmpdir(), 'finance-reimbursement-entry-'));
+  directories.push(directory);
+  const departments = DEFAULT_FINANCE_DEPARTMENTS.filter(({ id }) =>
+    [
+      'science_association.software',
+      'science_association.hardware',
+      'youth_league.practice',
+    ].includes(id),
+  );
+  const seeded = new FinanceTrackingService({ directory, defaultDepartments: departments });
+  const chief = { ...actor(), uid: 'entry-seed-root', rootAdmin: true };
+  const projects: Record<string, string> = {};
+  for (const [index, department] of departments.entries()) {
+    const data = await seeded.createProject(chief, `entry-project-${index}`, {
+      year: '2026-2027',
+      departmentId: department.id,
+      code: `ENTRY-${index}`,
+      name: '合成权限测试项目',
+      reimbursementCents: 100000,
+      directPaymentCents: 100000,
+      notes: '',
+    });
+    projects[department.id] = data.projects.find(
+      (project) => project.departmentId === department.id,
+    )!.id;
+  }
+  const identity = actor(roleKey, scope);
+  const store = createMemoryStore();
+  const appointment = await store.roleAssignments.create({
+    subjectUid: identity.uid,
+    roleKey,
+    scope,
+    expiresAt: null,
+    status: 'active',
+    ownerUid: chief.uid,
+  });
+  const app = createApp({
+    environment: { NODE_ENV: 'test', AUTH_MODE: 'main' },
+    store,
+    financeDirectory: directory,
+    authClient: { introspect: async () => identity },
+  });
+  return { app, store, appointment, projects, uid: identity.uid };
+}
+function reimbursementInput(projectId: string): FinanceClaimInput {
+  const input: FinanceClaimInput = {
+    projectId,
+    kind: 'reimbursement',
+    amountCents: 1000,
+    items: [],
+    payeeName: '合成收款人',
+    payeeStudentId: 'SYNTHETIC-001',
+    materials: [],
+    externalReference: '',
+    externalSubmittedAt: '',
+    notes: '',
+    invoiceLines: [{ category: 'activity_materials', amountCents: 1000, repeatCount: 1 }],
+  };
+  input.checklist = financeClaimChecklist(input).map(({ key }) => key);
+  return input;
+}
+
+it('lets a science chair create, edit and submit authorized reimbursements without gaining payroll or approval rights', async () => {
+  const { app, projects, uid } = await reimbursementFixture();
+  const auth = { Authorization: 'Bearer reimbursement-holder' };
+  const data = (await request(app).get(trackingBase).set(auth).expect(200)).body.data;
+  expect(data.reimbursementDepartmentIds.slice().sort()).toEqual([
+    'science_association.hardware',
+    'science_association.software',
+  ]);
+  expect(data.submittableDepartmentIds).toEqual([]);
+  expect(data.canManageBudget).toBe(false);
+  const input = reimbursementInput(projects['science_association.software']);
+  const created = await request(app)
+    .post(`${trackingBase}/claims`)
+    .set(auth)
+    .send({ requestId: 'chair-reimbursement', ...input })
+    .expect(201);
+  const claim = created.body.data.claims.find(
+    (row: { submitterUid: string }) => row.submitterUid === uid,
+  );
+  expect(claim).toMatchObject({ kind: 'reimbursement', status: 'draft', canEdit: true });
+  const editedInput = { ...input, notes: '按本岗位正常补充报销说明' };
+  const edited = await request(app)
+    .put(`${trackingBase}/claims/${claim.id}`)
+    .set(auth)
+    .send({ revision: claim.revision, ...editedInput })
+    .expect(200);
+  const current = edited.body.data.claims.find((row: { id: string }) => row.id === claim.id);
+  expect(current.notes).toBe(editedInput.notes);
+  const payroll = {
+    ...input,
+    kind: 'direct_payment',
+    invoiceLines: undefined,
+    directPayment: { hourlyRateCents: 1000, workContent: '合成工作内容', proofFileIds: [] },
+  };
+  await request(app)
+    .post(`${trackingBase}/claims`)
+    .set(auth)
+    .send({ requestId: 'chair-payroll-denied', ...payroll })
+    .expect(403);
+  await request(app)
+    .put(`${trackingBase}/claims/${claim.id}`)
+    .set(auth)
+    .send({ revision: current.revision, ...payroll })
+    .expect(403);
+  await request(app)
+    .post(`${trackingBase}/claims`)
+    .set(auth)
+    .send({
+      requestId: 'chair-foreign-denied',
+      ...reimbursementInput(projects['youth_league.practice']),
+    })
+    .expect(403);
+  const submitted = await request(app)
+    .post(`${trackingBase}/claims/${claim.id}/actions`)
+    .set(auth)
+    .send({ revision: current.revision, action: 'submit' })
+    .expect(200);
+  const pending = submitted.body.data.claims.find((row: { id: string }) => row.id === claim.id);
+  expect(pending).toMatchObject({
+    kind: 'reimbursement',
+    status: 'department_review',
+    canEdit: false,
+  });
+  expect(pending.allowedActions).not.toContain('approve');
+  for (const action of ['approve', 'record_school_submission'])
+    await request(app)
+      .post(`${trackingBase}/claims/${claim.id}/actions`)
+      .set(auth)
+      .send({ revision: pending.revision, action })
+      .expect(403);
+});
+
+it('limits a department appointment to that reimbursement department and revalidates expiry before edits and submission', async () => {
+  const { app, store, appointment, projects } = await reimbursementFixture(
+    'science_association.software.minister',
+    { type: 'department', id: 'science_association.software' },
+  );
+  const auth = { Authorization: 'Bearer scoped-reimbursement-holder' };
+  const data = (await request(app).get(trackingBase).set(auth).expect(200)).body.data;
+  expect(data.reimbursementDepartmentIds).toEqual(['science_association.software']);
+  const input = reimbursementInput(projects['science_association.software']);
+  const created = await request(app)
+    .post(`${trackingBase}/claims`)
+    .set(auth)
+    .send({ requestId: 'scoped-department-reimbursement', ...input })
+    .expect(201);
+  const claim = created.body.data.claims[0];
+  for (const departmentId of ['science_association.hardware', 'youth_league.practice'])
+    await request(app)
+      .post(`${trackingBase}/claims`)
+      .set(auth)
+      .send({ requestId: `outside-${departmentId}`, ...reimbursementInput(projects[departmentId]) })
+      .expect(403);
+  await store.roleAssignments.update(appointment.id, { expiresAt: '2000-01-01T00:00:00Z' });
+  await request(app)
+    .put(`${trackingBase}/claims/${claim.id}`)
+    .set(auth)
+    .send({ revision: claim.revision, ...input, notes: '过期岗位不能修改' })
+    .expect(404);
+  await request(app)
+    .post(`${trackingBase}/claims/${claim.id}/actions`)
+    .set(auth)
+    .send({ revision: claim.revision, action: 'submit' })
+    .expect(404);
+  const revoked = (await request(app).get(trackingBase).set(auth).expect(200)).body.data;
+  expect(revoked.reimbursementDepartmentIds).toEqual([]);
+  expect(revoked.submittableDepartmentIds).toEqual([]);
+});
+
+it('keeps an ordinary science department member out of reimbursement and payroll authoring', async () => {
+  const { app, projects } = await reimbursementFixture('science_association.software.member');
+  const auth = { Authorization: 'Bearer ordinary-department-member' };
+  const data = (await request(app).get(trackingBase).set(auth).expect(200)).body.data;
+  expect(data.reimbursementDepartmentIds).toEqual([]);
+  expect(data.submittableDepartmentIds).toEqual([]);
+  await request(app)
+    .post(`${trackingBase}/claims`)
+    .set(auth)
+    .send({
+      requestId: 'member-reimbursement-denied',
+      ...reimbursementInput(projects['science_association.software']),
+    })
+    .expect(403);
 });

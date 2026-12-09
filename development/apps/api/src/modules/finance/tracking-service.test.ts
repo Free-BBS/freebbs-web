@@ -152,9 +152,11 @@ describe('finance shared-identity permissions and accounting', () => {
     await expect(service.createClaim(other, 'foreign', input(projectId))).rejects.toMatchObject({
       status: 403,
     });
-    await expect(service.createClaim(officer, 'officer', input(projectId))).rejects.toMatchObject({
-      status: 403,
-    });
+    const officerDraft = (
+      await service.createClaim(officer, 'officer', input(projectId))
+    ).claims.find(({ submitterUid }) => submitterUid === officer.uid);
+    expect(officerDraft?.status).toBe('draft');
+    expect((await service.read(head)).claims.map(({ id }) => id)).toEqual([claim.id]);
   });
 
   it('does not grant authority through finance settings and discards legacy duplicate personnel configuration', async () => {

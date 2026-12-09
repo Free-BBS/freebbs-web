@@ -294,6 +294,28 @@ describe('FinanceWorkspace', () => {
     expect(JSON.parse(request.mock.calls[2][1].body).requestId).toBe(firstBody.requestId);
   });
 
+  it('offers a reimbursement draft within the newly allowed department without enabling direct payment', async () => {
+    setup(
+      fixture({
+        departments: [
+          { id: 'practice', name: '实践组', portId: 'youth_league' },
+          { id: 'software', name: '软件部', portId: 'science_association' },
+        ],
+        projects: [project, { ...project, id: 'software-project', departmentId: 'software' }],
+        submittableDepartmentIds: [],
+        reimbursementDepartmentIds: ['software'],
+        claims: [],
+      }),
+      'claims',
+    );
+    await userEvent.click(await screen.findByRole('button', { name: '新增报销' }));
+    const dialog = within(screen.getByRole('dialog', { name: '新增报销' }));
+    expect(dialog.getByLabelText('所属部门')).toHaveValue('software');
+    expect(dialog.getByLabelText('预算项目')).toHaveValue('software-project');
+    expect(dialog.queryByRole('option', { name: '实践组' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '新增代发' })).not.toBeInTheDocument();
+  });
+
   it('does not truncate fractions of a cent when recording a draft', async () => {
     const { request } = setup(fixture(), 'claims');
     await userEvent.click(await screen.findByRole('button', { name: '新增报销' }));
