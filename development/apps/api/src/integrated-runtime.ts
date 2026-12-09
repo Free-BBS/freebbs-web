@@ -28,6 +28,8 @@ export interface IntegratedRuntimeOptions {
   sportsUploadDirectory?: string;
   financeDirectory?: string;
   financePilotUids?: readonly string[];
+  bannerReactionsDirectory?: string;
+  bannerReactionsConfigurationIssue?: string;
   publicUploadDirectory?: string;
   developmentRewardProvider?: DevelopmentRewardProvider;
   learningAchievementProvider?: LearningAchievementProvider;
@@ -60,6 +62,7 @@ export async function createIntegratedDevelopmentRuntime(
       checkReadiness: handle.checkReadiness,
       authMode: 'main',
       authClient: options.authClient,
+      bannerReactionsRequired: true,
       userDirectory: options.userDirectory,
       festivalUploadDirectory: options.uploadDirectory,
       collectionsUploadDirectory: options.collectionsUploadDirectory,
@@ -67,6 +70,12 @@ export async function createIntegratedDevelopmentRuntime(
       ...(options.financePilotUids === undefined
         ? {}
         : { financePilotUids: options.financePilotUids }),
+      ...(options.bannerReactionsDirectory
+        ? { bannerReactionsDirectory: options.bannerReactionsDirectory }
+        : {}),
+      ...(options.bannerReactionsConfigurationIssue
+        ? { bannerReactionsConfigurationIssue: options.bannerReactionsConfigurationIssue }
+        : {}),
       ...(options.publicUploadDirectory
         ? { publicUploadDirectory: options.publicUploadDirectory }
         : {}),

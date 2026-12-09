@@ -19,12 +19,14 @@ echo "[ci] syntax check"
 for script in scripts/*.sh; do
   bash -n "$script"
 done
-node --test scripts/pr-validation-workflow.test.js scripts/mysql-isolation.test.js scripts/development-migration-boundary.test.js
+node --test scripts/pr-validation-workflow.test.js scripts/mysql-isolation.test.js scripts/development-migration-boundary.test.js scripts/provision-banner-storage.test.js
 node --check scripts/map-bridge-configure.js
 node --test scripts/map-bridge-configure.test.js scripts/map-bridge-configure-workflow.test.js
 node --check scripts/moderation-access-check.js
 node --test scripts/moderation-access-check.test.js
 node --check server.js
+node --check private-development-uploads.js
+node --test private-development-uploads.test.js
 node --check public/page-transitions.js
 node --check public/publish.js
 node --check public/post-reader.js

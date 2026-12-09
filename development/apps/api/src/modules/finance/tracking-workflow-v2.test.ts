@@ -13,6 +13,7 @@ import {
   type RoleKey,
   type ScopeRef,
   type FinanceDepartment,
+  type FinanceTrackingClaim,
 } from '@freebbs-development/contracts';
 import type { AuthorizationContext } from '../../core/authorization/policy.js';
 import { HttpError } from '../../core/errors/http-error.js';
@@ -128,6 +129,52 @@ async function proof(service: FinanceTrackingService, uid = head.uid) {
     buffer,
     size: buffer.length,
   } as Express.Multer.File);
+}
+
+const legacySchoolAt = '2026-10-02T00:00:00.000Z';
+const legacyTeacherAt = '2026-10-03T00:00:00.000Z';
+const legacyUpdatedAt = '2026-10-04T00:00:00.000Z';
+async function legacyFixture(input: {
+  kind?: FinanceClaimInput['kind'];
+  status?: FinanceTrackingClaim['status'];
+  schoolSubmittedAt?: string | null;
+  teacherApprovedAt?: string | null;
+  version2?: boolean;
+}) {
+  const context = await fixture();
+  const created = (await context.service.createClaim(head, 'legacy', invoice(context.projectId)))
+    .claims[0];
+  const directory = join(context.directory, 'finance-tracking');
+  const filePath = join(
+    directory,
+    (await readdir(directory)).find((name) => name.endsWith('.json'))!,
+  );
+  const raw = JSON.parse(await readFile(filePath, 'utf8'));
+  const record = raw.claims ? raw : raw.record;
+  const claim: FinanceTrackingClaim = record.claims.find(
+    (row: { id: string }) => row.id === created.id,
+  );
+  Object.assign(claim, {
+    kind: input.kind ?? 'reimbursement',
+    status: input.status ?? 'school_review',
+    schoolSubmittedAt: input.schoolSubmittedAt ?? null,
+    teacherApprovedAt: input.teacherApprovedAt ?? null,
+    createdAt: '2026-10-01T00:00:00.000Z',
+    updatedAt: legacyUpdatedAt,
+  });
+  if (!input.version2) delete claim.workflowVersion;
+  delete claim.initialApprovedAt;
+  delete claim.counselorFinancialApprovedAt;
+  const bytes = JSON.stringify(raw);
+  await writeFile(filePath, bytes);
+  const stored = async () => {
+    const value = JSON.parse(await readFile(filePath, 'utf8'));
+    return (value.claims ? value : value.record) as {
+      claims: FinanceTrackingClaim[];
+      audit: Array<{ action: string; before: unknown; after: unknown }>;
+    };
+  };
+  return { ...context, filePath, bytes, claim, stored };
 }
 
 describe('v2 invoice checklist and counselor workflow', () => {
@@ -369,45 +416,205 @@ describe('v2 invoice checklist and counselor workflow', () => {
     );
   });
 
-  it('downgrades legacy school-review labels without claiming school-finance approval has occurred', async () => {
-    const { service, directory, projectId } = await fixture();
-    const created = (await service.createClaim(head, 'legacy', invoice(projectId))).claims[0];
-    const path = join(directory, 'finance-tracking', 'finance-tracking.json');
-    // Use the on-disk storage contract to model a pre-v2 record, not new API input.
-    let filePath = path;
-    try {
-      await readFile(filePath);
-    } catch {
-      const candidates = await readdir(join(directory, 'finance-tracking'));
-      filePath = join(
-        directory,
-        'finance-tracking',
-        candidates.find((f) => f.endsWith('.json'))!,
+  it.each(['reimbursement', 'direct_payment'] as const)(
+    'requires confirmation for old %s school-review labels without recorded school progress',
+    async (kind) => {
+      const f = await legacyFixture({ kind });
+      const read = (await f.service.read(chief)).claims[0];
+      expect(read).toMatchObject({
+        status: 'initial_approved',
+        schoolSubmittedAt: null,
+        teacherApprovedAt: null,
+        counselorFinancialApprovedAt: null,
+      });
+      expect(read.allowedActions).toContain('record_school_submission');
+      expect(read.allowedActions).not.toContain('record_teacher_approval');
+      expect((await f.service.read(head)).claims[0].allowedActions).not.toContain(
+        'confirm_received',
       );
-    }
-    const raw = JSON.parse(await readFile(filePath, 'utf8'));
-    const record = raw.claims ? raw : raw.record;
-    const claim = record.claims.find((c: { id: string }) => c.id === created.id);
-    delete claim.workflowVersion;
-    claim.status = 'school_review';
-    claim.schoolSubmittedAt = '2026-10-01T00:00:00Z';
-    await writeFile(filePath, JSON.stringify(raw));
-    const read = await service.read(chief);
-    expect(read.claims[0]).toMatchObject({
+      expect(await readFile(f.filePath, 'utf8')).toBe(f.bytes);
+      await expect(
+        f.service.act(head, f.claim.id, f.claim.revision, 'confirm_received'),
+      ).rejects.toMatchObject({ status: 403 });
+      const confirmed = (
+        await f.service.act(chief, f.claim.id, f.claim.revision, 'record_school_submission')
+      ).claims[0];
+      expect(confirmed.status).toBe('school_review');
+      expect(confirmed.schoolSubmittedAt).toBeTruthy();
+      expect(confirmed.counselorFinancialApprovedAt).toBe(confirmed.schoolSubmittedAt);
+      const first = await f.stored();
+      expect(first.claims[0].workflowVersion).toBe(2);
+      expect(first.audit.filter((event) => event.action === 'workflow.compat_v2')).toEqual([
+        expect.objectContaining({
+          before: [{ id: f.claim.id, status: 'school_review' }],
+          after: [{ id: f.claim.id, status: 'initial_approved' }],
+        }),
+      ]);
+      const restarted = new FinanceTrackingService({
+        directory: f.directory,
+        defaultDepartments: [department],
+      });
+      const paid = (await restarted.act(head, f.claim.id, confirmed.revision, 'confirm_received'))
+        .claims[0];
+      expect(paid).toMatchObject({
+        status: 'received',
+        schoolSubmittedAt: confirmed.schoolSubmittedAt,
+        counselorFinancialApprovedAt: confirmed.counselorFinancialApprovedAt,
+      });
+      expect(
+        (await f.stored()).audit.filter((event) => event.action === 'workflow.compat_v2'),
+      ).toHaveLength(1);
+    },
+  );
+
+  for (const kind of ['reimbursement', 'direct_payment'] as const) {
+    it.each([
+      {
+        label: 'school submission only',
+        schoolSubmittedAt: legacySchoolAt,
+        teacherApprovedAt: null,
+      },
+      {
+        label: 'teacher approval only',
+        schoolSubmittedAt: null,
+        teacherApprovedAt: legacyTeacherAt,
+      },
+      {
+        label: 'both timestamps',
+        schoolSubmittedAt: legacySchoolAt,
+        teacherApprovedAt: legacyTeacherAt,
+      },
+    ])(
+      `preserves old ${kind} progress with $label through read, first persistence, restart and receipt`,
+      async (timestamps) => {
+        const f = await legacyFixture({ kind, ...timestamps });
+        const previousTimes = {
+          schoolSubmittedAt: timestamps.schoolSubmittedAt,
+          teacherApprovedAt: timestamps.teacherApprovedAt,
+        };
+        const chiefView = (await f.service.read(chief)).claims[0];
+        expect(chiefView).toMatchObject({
+          ...previousTimes,
+          status: 'school_review',
+          workflowVersion: 2,
+          counselorFinancialApprovedAt: null,
+          updatedAt: legacyUpdatedAt,
+          revision: f.claim.revision,
+        });
+        expect(chiefView.allowedActions).not.toContain('return');
+        expect(chiefView.allowedActions).not.toContain('record_school_submission');
+        expect(chiefView.allowedActions.includes('record_teacher_approval')).toBe(
+          !timestamps.teacherApprovedAt,
+        );
+        expect((await f.service.read(head)).claims[0].allowedActions).toContain('confirm_received');
+        expect(await readFile(f.filePath, 'utf8')).toBe(f.bytes);
+        for (const action of ['return', 'record_school_submission'] as const)
+          await expect(
+            f.service.act(
+              chief,
+              f.claim.id,
+              f.claim.revision,
+              action,
+              'legacy progress must remain',
+            ),
+          ).rejects.toMatchObject({ status: 403 });
+        if (timestamps.teacherApprovedAt)
+          await expect(
+            f.service.act(chief, f.claim.id, f.claim.revision, 'record_teacher_approval'),
+          ).rejects.toMatchObject({ status: 403 });
+        expect(await readFile(f.filePath, 'utf8')).toBe(f.bytes);
+        // An unrelated legitimate write triggers the one-time compatibility persistence.
+        await f.service.updateSettings(chief, (await f.service.read(chief)).settings!);
+        const first = await f.stored();
+        expect(first.claims[0]).toMatchObject({
+          ...previousTimes,
+          status: 'school_review',
+          workflowVersion: 2,
+          updatedAt: legacyUpdatedAt,
+          revision: f.claim.revision,
+        });
+        expect(first.audit.filter((event) => event.action === 'workflow.compat_v2')).toHaveLength(
+          1,
+        );
+        const restarted = new FinanceTrackingService({
+          directory: f.directory,
+          defaultDepartments: [department],
+        });
+        expect((await restarted.read(head)).claims[0].allowedActions).toContain('confirm_received');
+        const paid = (await restarted.act(head, f.claim.id, f.claim.revision, 'confirm_received'))
+          .claims[0];
+        expect(paid).toMatchObject({
+          ...previousTimes,
+          status: 'received',
+          counselorFinancialApprovedAt: null,
+        });
+        const afterReceipt = await f.stored();
+        expect(afterReceipt.claims[0]).toMatchObject({ ...previousTimes, status: 'received' });
+        expect(
+          afterReceipt.audit.filter((event) => event.action === 'workflow.compat_v2'),
+        ).toHaveLength(1);
+      },
+    );
+  }
+
+  it.each([false, true])(
+    'keeps an already received legacy claim settled (school timestamps: %s)',
+    async (withEvidence) => {
+      const f = await legacyFixture({
+        status: 'received',
+        schoolSubmittedAt: withEvidence ? legacySchoolAt : null,
+        teacherApprovedAt: withEvidence ? legacyTeacherAt : null,
+      });
+      for (const actor of [chief, head]) {
+        const read = (await f.service.read(actor)).claims[0];
+        expect(read).toMatchObject({
+          status: 'received',
+          schoolSubmittedAt: f.claim.schoolSubmittedAt,
+          teacherApprovedAt: f.claim.teacherApprovedAt,
+        });
+        expect(read.allowedActions).toEqual([]);
+      }
+      expect(await readFile(f.filePath, 'utf8')).toBe(f.bytes);
+      await expect(
+        f.service.act(head, f.claim.id, f.claim.revision, 'confirm_received'),
+      ).rejects.toMatchObject({ status: 403 });
+      await f.service.updateSettings(chief, (await f.service.read(chief)).settings!);
+      expect((await f.stored()).claims[0]).toMatchObject({
+        status: 'received',
+        workflowVersion: 2,
+        schoolSubmittedAt: f.claim.schoolSubmittedAt,
+        teacherApprovedAt: f.claim.teacherApprovedAt,
+      });
+    },
+  );
+
+  it('preserves a prior school timestamp when an existing v2 record still needs counselor confirmation', async () => {
+    const f = await legacyFixture({
+      version2: true,
       status: 'initial_approved',
-      counselorFinancialApprovedAt: null,
+      schoolSubmittedAt: legacySchoolAt,
+      teacherApprovedAt: legacyTeacherAt,
     });
-    expect(read.claims[0].allowedActions).toContain('record_school_submission');
-    expect(read.claims[0].allowedActions).not.toContain('record_teacher_approval');
-    await service.act(chief, created.id, created.revision, 'record_school_submission');
-    const persisted = JSON.parse(await readFile(filePath, 'utf8'));
+    const confirmed = (
+      await f.service.act(chief, f.claim.id, f.claim.revision, 'record_school_submission')
+    ).claims[0];
+    expect(confirmed).toMatchObject({
+      status: 'school_review',
+      schoolSubmittedAt: legacySchoolAt,
+      teacherApprovedAt: legacyTeacherAt,
+    });
+    expect(confirmed.counselorFinancialApprovedAt).toBeTruthy();
+    await expect(
+      f.service.act(chief, f.claim.id, confirmed.revision, 'record_school_submission'),
+    ).rejects.toMatchObject({ status: 403 });
+    expect((await f.stored()).claims[0]).toMatchObject({
+      schoolSubmittedAt: legacySchoolAt,
+      teacherApprovedAt: legacyTeacherAt,
+      counselorFinancialApprovedAt: confirmed.counselorFinancialApprovedAt,
+    });
     expect(
-      persisted.audit.some(
-        (event: { action: string; before: unknown }) =>
-          event.action === 'workflow.compat_v2' &&
-          JSON.stringify(event.before).includes('school_review'),
-      ),
-    ).toBe(true);
+      (await f.stored()).audit.filter((event) => event.action === 'workflow.compat_v2'),
+    ).toEqual([]);
   });
 
   it('shares numbered public pools across original member IDs without merging ordinary project channels', async () => {

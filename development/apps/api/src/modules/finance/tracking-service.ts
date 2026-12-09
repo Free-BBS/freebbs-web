@@ -177,21 +177,29 @@ export class FinanceTrackingService {
     const legacy = state.claims
       .filter((claim) => claim.workflowVersion !== 2)
       .map(({ id, status }) => ({ id, status }));
-    state.claims = state.claims.map((claim) =>
-      claim.workflowVersion === 2
-        ? claim
-        : {
-            ...claim,
-            workflowVersion: 2 as const,
-            // Legacy "school_review" meant BBS approval, not counselor approval in school finance.
-            status: claim.status === 'school_review' ? 'initial_approved' : claim.status,
-            initialApprovedAt:
-              claim.status === 'school_review' || claim.status === 'received'
-                ? claim.updatedAt
-                : null,
-            counselorFinancialApprovedAt: null,
-          },
-    );
+    state.claims = state.claims.map((claim) => {
+      if (claim.workflowVersion === 2) return claim;
+      // Old approve set school_review before any school progress was recorded.
+      // Explicit school timestamps are stronger evidence and must keep their stage.
+      const schoolProgress = Boolean(
+        claim.schoolSubmittedAt || claim.teacherApprovedAt || claim.counselorFinancialApprovedAt,
+      );
+      return {
+        ...claim,
+        workflowVersion: 2 as const,
+        status:
+          claim.status === 'school_review' && !schoolProgress
+            ? ('initial_approved' as const)
+            : claim.status,
+        initialApprovedAt:
+          claim.initialApprovedAt ??
+          (claim.status === 'school_review' || claim.status === 'received'
+            ? claim.updatedAt
+            : null),
+        // A legacy school submission is not a new counselor confirmation.
+        counselorFinancialApprovedAt: claim.counselorFinancialApprovedAt ?? null,
+      };
+    });
     if (persisting && legacy.length)
       state.audit.push({
         id: randomUUID(),
@@ -1212,8 +1220,8 @@ export class FinanceTrackingService {
       if (action === 'withdraw') claim.status = 'withdrawn';
       if (action === 'record_school_submission') {
         claim.status = 'school_review';
-        claim.schoolSubmittedAt = at;
-        claim.counselorFinancialApprovedAt = at;
+        claim.schoolSubmittedAt ??= at;
+        claim.counselorFinancialApprovedAt ??= at;
       }
       if (action === 'record_teacher_approval') claim.teacherApprovedAt = at;
       if (action === 'confirm_received') claim.status = 'received';

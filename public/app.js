@@ -469,6 +469,7 @@ function initializeDashboardShell() {
     '/circuit': '电路仿真',
     '/circuit-challenge': '电路闯关',
     '/workbench': '我的工作台',
+    '/training': '小班辅导',
     '/aichat': '问问 Max',
     '/search': '全站搜索',
     '/surveys': '活动报名（试用）',
@@ -564,6 +565,19 @@ function initializeDashboardShell() {
         link.removeAttribute('aria-current');
       }
     });
+    if (!nav.classList.contains('mobile-nav')) {
+      const training = createNavLink({
+        href: '/training',
+        icon: 'book',
+        text: '小班辅导',
+        className: 'training-nav-link',
+      });
+      if (activePath === '/training') {
+        training.classList.add('is-active');
+        training.setAttribute('aria-current', 'page');
+      }
+      nav.querySelector('.nav-link[href="/world"]').after(training);
+    }
   });
 
   centerActiveMobileNavigation();
@@ -908,7 +922,7 @@ function renderCheckinCalendar(container, payload) {
         `<button type="button" class="checkin-day ${fortune?.colorClass || 'is-unchecked'}${key === today ? ' is-today' : ''}" data-day="${key}" aria-label="${escapeHtml(detail)}" title="${escapeHtml(detail)}"${key === today ? ' aria-current="date"' : ''}>${day}</button>`,
       );
     }
-    container.innerHTML = `<div class="checkin-month-heading"><button type="button" data-month-step="-1" aria-label="上个月" ${month <= oldestMonth ? 'disabled' : ''}>‹</button><strong>${year} 年 ${number} 月</strong><button type="button" data-month-step="1" aria-label="下个月" ${month >= currentMonth ? 'disabled' : ''}>›</button></div><p class="checkin-month-summary">本月已签到 ${checked} 天 · 灰色为未签到</p><div class="checkin-calendar" aria-label="${year} 年 ${number} 月签到日历">${['一', '二', '三', '四', '五', '六', '日'].map((label) => `<span class="checkin-weekday">${label}</span>`).join('')}${cells.join('')}</div><p class="checkin-day-detail" aria-live="polite">点击日期查看签到详情 · 按北京时间记录</p>`;
+    container.innerHTML = `<div class="checkin-month-heading"><button type="button" data-month-step="-1" aria-label="上个月" ${month <= oldestMonth ? 'disabled' : ''}><img class="ui-icon" src="/assets/icons/arrow-left.svg" alt="" aria-hidden="true" /></button><strong>${year} 年 ${number} 月</strong><button type="button" data-month-step="1" aria-label="下个月" ${month >= currentMonth ? 'disabled' : ''}><img class="ui-icon" src="/assets/icons/arrow-right.svg" alt="" aria-hidden="true" /></button></div><p class="checkin-month-summary">本月已签到 ${checked} 天 · 灰色为未签到</p><div class="checkin-calendar" aria-label="${year} 年 ${number} 月签到日历">${['一', '二', '三', '四', '五', '六', '日'].map((label) => `<span class="checkin-weekday">${label}</span>`).join('')}${cells.join('')}</div><p class="checkin-day-detail" aria-live="polite">点击日期查看签到详情 · 按北京时间记录</p>`;
     container.querySelectorAll('[data-month-step]').forEach((button) => {
       button.onclick = () => {
         month = new Date(Date.UTC(year, number - 1 + Number(button.dataset.monthStep), 1))
@@ -940,7 +954,7 @@ function ensureFortuneModal() {
   modal.innerHTML = `
     <div class="fortune-backdrop" data-action="close"></div>
     <section class="fortune-panel" aria-labelledby="fortune-title">
-      <button class="fortune-close" type="button" data-action="close" aria-label="关闭">×</button>
+      <button class="fortune-close" type="button" data-action="close" aria-label="关闭"><img class="ui-icon" src="/assets/icons/close.svg" alt="" aria-hidden="true" /></button>
       <h2 class="fortune-title" id="fortune-title">签到</h2>
       <p class="fortune-date" id="fortune-date"></p>
       <div class="fortune-badge" id="fortune-badge"></div>
@@ -1160,7 +1174,7 @@ function ensureElectromagneticModal() {
   modal.innerHTML = `
     <div class="fortune-backdrop" data-action="close"></div>
     <section class="fortune-panel electromagnetic-panel currency-guide-panel" role="dialog" aria-modal="true" aria-labelledby="electromagnetic-title">
-      <button class="fortune-close" type="button" data-action="close" aria-label="关闭">×</button>
+      <button class="fortune-close" type="button" data-action="close" aria-label="关闭"><img class="ui-icon" src="/assets/icons/close.svg" alt="" aria-hidden="true" /></button>
       <h2 class="fortune-title" id="electromagnetic-title">电磁场系统</h2>
       <p class="fortune-tagline">把认真探索和日常陪伴，变成一点点积累。</p>
       <div class="electromagnetic-balances" id="electromagnetic-balances"></div>
@@ -1382,7 +1396,7 @@ function ensureShopInspectModal() {
   modal.innerHTML = `
     <div class="fortune-backdrop" data-action="close-shop-inspect"></div>
     <section class="fortune-panel shop-inspect-panel" role="dialog" aria-modal="true" aria-labelledby="shop-inspect-title" tabindex="-1">
-      <button class="fortune-close" type="button" data-action="close-shop-inspect" aria-label="关闭">×</button>
+      <button class="fortune-close" type="button" data-action="close-shop-inspect" aria-label="关闭"><img class="ui-icon" src="/assets/icons/close.svg" alt="" aria-hidden="true" /></button>
       <div class="shop-inspect-layout">
         <div class="shop-inspect-image">
           <img id="shop-inspect-image" src="/assets/icons/battery.svg" alt="" aria-hidden="true" />
@@ -3125,8 +3139,8 @@ function renderWorkbenchDashboard() {
     const prompt = encodeURIComponent('请根据我本周的学习目标，生成一份可确认的时间计划草稿');
     workbenchAgentAction.href = userState.isLoggedIn ? `/aichat?prompt=${prompt}` : '/login';
     workbenchAgentAction.innerHTML = userState.isLoggedIn
-      ? '让工作管家帮我规划 <span aria-hidden="true">↗</span>'
-      : '登录后使用工作管家 <span aria-hidden="true">↗</span>';
+      ? '让工作管家帮我规划 <span aria-hidden="true"><img class="ui-icon" src="/assets/icons/arrow-up-right.svg" alt="" aria-hidden="true" /></span>'
+      : '登录后使用工作管家 <span aria-hidden="true"><img class="ui-icon" src="/assets/icons/arrow-up-right.svg" alt="" aria-hidden="true" /></span>';
     workbenchAgentAction.setAttribute(
       'aria-label',
       userState.isLoggedIn ? '让工作管家生成计划草稿' : '登录后使用工作管家',
@@ -4423,7 +4437,7 @@ function renderDiscussionPosts() {
           ${post.canDelete ? `<button class="discussion-delete-action" type="button" data-action="delete-post" data-post-id="${escapeHtml(post.id)}"><img class="discussion-action-icon" src="/assets/icons/trash.svg" alt="" aria-hidden="true" /><span>删除</span></button>` : ''}
         </div>
       </div>
-      <span class="discussion-post-open" aria-hidden="true">↗</span>
+      <span class="discussion-post-open" aria-hidden="true"><img class="ui-icon" src="/assets/icons/arrow-up-right.svg" alt="" aria-hidden="true" /></span>
     </article>
   `;
     })
@@ -8634,7 +8648,7 @@ function renderAdminUserEditor(user, permissionCatalog) {
         <header>
           <div>
             <h3>负责范围</h3>
-            <p>选择该用户可以管理的讨论板块与课程资料。</p>
+            <p>设置讨论板块、课程资料和小班辅导权限。</p>
           </div>
         </header>
         <div class="admin-user-permissions">
@@ -8650,6 +8664,26 @@ function renderAdminUserEditor(user, permissionCatalog) {
             permissionCatalog.courses || [],
             user.courseManagerSlugs || [],
           )}
+          <fieldset class="admin-permission-group" data-admin-training-access
+            data-saved-staff-role="${escapeHtml(user.trainingAccess?.staffRole || '')}"
+            data-saved-revoked="${Boolean(user.trainingAccess?.revoked)}" ${user.isAdmin ? 'disabled' : ''}>
+            <legend>小班辅导权限</legend>
+            <p data-admin-training-inherited ${user.isAdmin ? '' : 'hidden'}>主站管理员继承全部学培权限。</p>
+            <div class="admin-permission-options">
+              <label class="admin-user-field">
+                <span>学培身份</span>
+                <select data-field="trainingStaffRole" aria-label="${escapeHtml(ownerLabel)}的学培身份">
+                  <option value="">未分配学培身份</option>
+                  <option value="member" ${user.trainingAccess?.staffRole === 'member' ? 'selected' : ''}>学培部部员</option>
+                  <option value="minister" ${user.trainingAccess?.staffRole === 'minister' ? 'selected' : ''}>学培部部长</option>
+                </select>
+              </label>
+              <label class="admin-permission-toggle">
+                <input data-field="trainingRevoked" type="checkbox" ${user.trainingAccess?.revoked ? 'checked' : ''} />
+                <span>暂停小班辅导课程查看</span>
+              </label>
+            </div>
+          </fieldset>
         </div>
       </section>
 
@@ -9110,6 +9144,13 @@ function handleAdminUserFieldInput(event) {
   const roleField = card.querySelector('[data-field="role"]');
   if (field === adminToggle && !adminToggle.checked && roleField?.value === 'admin') {
     roleField.value = 'student';
+  }
+  if (field === adminToggle) {
+    const trainingFields = card.querySelector('[data-admin-training-access]');
+    if (trainingFields) {
+      trainingFields.disabled = adminToggle.checked;
+      trainingFields.querySelector('[data-admin-training-inherited]').hidden = !adminToggle.checked;
+    }
   }
   if (field.dataset.field === 'companyName') field.setCustomValidity('');
   refreshAdminCompanyField(card);
@@ -9600,6 +9641,18 @@ async function handleAdminUsersClick(event) {
       setAdminUserCardStatus(card, '正在保存…');
       setAdminMessage('正在保存用户...');
       const updateOwner = `${userState.uid}:${userState.token}`;
+      const trainingFields = card.querySelector('[data-admin-training-access]');
+      let trainingAccess;
+      if (trainingFields && !trainingFields.disabled) {
+        const staffRole = trainingFields.querySelector('[data-field="trainingStaffRole"]').value;
+        const revoked = trainingFields.querySelector('[data-field="trainingRevoked"]').checked;
+        if (
+          staffRole !== trainingFields.dataset.savedStaffRole ||
+          String(revoked) !== trainingFields.dataset.savedRevoked
+        ) {
+          trainingAccess = { staffRole: staffRole || null, revoked };
+        }
+      }
       const payload = await callApi(`/admin/users/${userId}`, {
         method: 'PATCH',
         body: JSON.stringify({
@@ -9612,6 +9665,7 @@ async function handleAdminUsersClick(event) {
           heat: values.heat,
           boardModeratorSlugs: values.boardModeratorSlugs,
           courseManagerSlugs: values.courseManagerSlugs,
+          trainingAccess,
         }),
       });
       if (`${userState.uid}:${userState.token}` !== updateOwner || !userState.isAdmin) return;
@@ -9627,6 +9681,13 @@ async function handleAdminUsersClick(event) {
       }
       if (`${userState.uid}:${userState.token}` !== updateOwner || !userState.isAdmin) return;
       card.dataset.savedRole = savedUser?.role || values.role;
+      if (trainingFields && savedUser?.trainingAccess) {
+        const { staffRole, revoked } = savedUser.trainingAccess;
+        trainingFields.dataset.savedStaffRole = staffRole || '';
+        trainingFields.dataset.savedRevoked = String(revoked);
+        trainingFields.querySelector('[data-field="trainingStaffRole"]').value = staffRole || '';
+        trainingFields.querySelector('[data-field="trainingRevoked"]').checked = revoked;
+      }
       if (Array.isArray(savedUser?.certifications)) {
         const savedCompanyName = getAdminCertifiedCompanyName(savedUser);
         const companyField = card.querySelector('[data-field="companyName"]');

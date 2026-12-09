@@ -9,6 +9,18 @@ const STORAGE_KEY = 'free_bbs_auth_token';
 const THEME_STORAGE_KEY = 'free_bbs_theme_mode';
 
 const authForm = document.getElementById('auth-page-form');
+const trainingInvite =
+  authForm?.dataset.authMode === 'register'
+    ? (new URLSearchParams(window.location.hash?.slice(1)).get('training-invite') ?? undefined)
+    : undefined;
+if (trainingInvite !== undefined) {
+  const notice = document.getElementById('registration-eligibility-note');
+  if (notice) {
+    notice.textContent =
+      '这是学培部专属注册链接。请填写名单上的姓名和本人学号，并验证邮箱。注册成功后将自动获得学培身份。';
+  }
+}
+
 const authMessage = document.getElementById('auth-message');
 const authSubmit = document.getElementById('auth-submit');
 const sendEmailCodeButton = document.getElementById('send-email-code');
@@ -404,6 +416,7 @@ async function handleAuthSubmit(event) {
         email: document.getElementById('auth-email').value.trim(),
         emailCode: document.getElementById('auth-email-code').value.trim(),
         password: document.getElementById('auth-password').value,
+        trainingInvite,
         communityAgreementAccepted: true,
         communityAgreementVersion: agreement.dataset.version,
       };
@@ -507,7 +520,10 @@ async function handleSendEmailCode() {
           studentId: studentIdInput?.value.trim() || '',
           ...(mode === 'remake' ? resetIdentity() : {}),
           ...(mode === 'register'
-            ? { fullName: document.getElementById('auth-full-name').value.trim() }
+            ? {
+                fullName: document.getElementById('auth-full-name').value.trim(),
+                trainingInvite,
+              }
             : {}),
         }),
       },
@@ -547,6 +563,7 @@ function activityReturnPath() {
       next.pathname === '/publish' ||
       next.pathname === '/moderation' ||
       next.pathname === '/surveys' ||
+      next.pathname === '/training' ||
       next.pathname.startsWith('/development/') ||
       (next.pathname === '/discussion' &&
         /^[a-zA-Z0-9_-]{1,80}$/.test(next.searchParams.get('post') || ''));

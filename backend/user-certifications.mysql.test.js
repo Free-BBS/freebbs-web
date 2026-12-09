@@ -15,6 +15,19 @@ const {
 const { isolatedMysqlConfig, assertIsolatedMysql } = require('./test-helpers/isolated-mysql');
 const { ensureNotificationTables, createNotificationService } = require('./notifications');
 const {
+  claimTrainingRoster,
+  createTrainingRouter,
+  ensureTrainingTables,
+  findTrainingRosterInvitation,
+  setTrainingUserAccess,
+} = require('./training');
+const {
+  assertRegistrationWhitelisted,
+  claimRegistrationWhitelist,
+  ensureRegistrationWhitelistTables,
+  fingerprintIdentity,
+} = require('./registration-whitelist');
+const {
   normalizeAdminAccount,
   ensureTeacherAccountTables,
   createAccountIdentityService,
@@ -71,6 +84,7 @@ test(
     await ensureUserCertificationTables(pool);
     await ensureTeacherAccountTables(pool);
     await ensureNotificationTables(pool);
+    await ensureTrainingTables(pool);
     await ensureUsernameChangeTables(pool);
     await ensurePrivacyPolicySchema(pool);
     const privacyPolicyService = createPrivacyPolicyService({ pool });
@@ -140,6 +154,7 @@ test(
     };
     const app = express();
     app.use(express.json());
+    app.use('/api/training', createTrainingRouter({ pool, requireAuth, notifications }));
     app.use('/api', createUserCertificationRouter({ service, requireAuth, requireAdmin }));
     const source = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
     const start = source.indexOf("app.post('/api/admin/users',");
@@ -160,6 +175,7 @@ test(
       approveEnterpriseCertification,
       syncEnterpriseCertification,
       readApprovedCertifications,
+      setTrainingUserAccess,
       hashPassword,
       getUserById,
       toUserProfile: (user) => ({
@@ -234,6 +250,34 @@ test(
       toUserProfile: (user) => ({ id: user.id, username: user.username }),
       issueToken: (user) => `qa:${user.id}`,
     });
+    await ensureRegistrationWhitelistTables(pool);
+    await pool.query(`CREATE TABLE email_verification_codes (
+      id BIGINT PRIMARY KEY AUTO_INCREMENT, email VARCHAR(128) NOT NULL,
+      code_hash VARCHAR(192) NOT NULL, used_at DATETIME NULL, expires_at DATETIME NOT NULL,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB`);
+    const registerStart = source.indexOf("app.post('/api/auth/register',");
+    const registerEnd = source.indexOf("app.post('/api/auth/send-reset-code',", registerStart);
+    assert.ok(registerStart >= 0 && registerEnd > registerStart);
+    const sentVerificationEmails = [];
+    Object.assign(routeContext, {
+      isValidUsername,
+      claimTrainingRoster,
+      findTrainingRosterInvitation,
+      hashCode: (email, code) => `${email}:${code}`,
+      privacyPolicyService,
+      issueToken: (user) => `qa:${user.id}`,
+      assertCommunityAgreement: () => {},
+      consumeRegistrationChallenge: async () => null,
+      assertRegistrationWhitelisted,
+      claimRegistrationWhitelist,
+      CODE_TTL_MINUTES: 10,
+      generateEmailCode: () => '123456',
+      buildExpiryDate: () => new Date(Date.now() + 600_000),
+      sendVerificationCode: async (email, code) => sentVerificationEmails.push({ email, code }),
+      recordCommunityAgreement: async () => {},
+    });
+    vm.runInContext(source.slice(registerStart, registerEnd), routeContext);
     const server = app.listen(0, '127.0.0.1');
     await once(server, 'listening');
     t.after(
@@ -654,6 +698,27 @@ test(
       },
     );
 
+    await t.test('admin user editor saves and reads tutoring permissions', async () => {
+      const url = '/admin/users/5';
+      const profile = { fullName: '其他用户', role: 'student' };
+      const trainingAccess = { staffRole: 'minister', revoked: true };
+      assert.equal((await request(url, 3, 'PATCH', { ...profile, trainingAccess })).status, 403);
+
+      const updated = await request(url, 1, 'PATCH', { ...profile, trainingAccess });
+      assert.equal(updated.status, 200);
+      assert.deepEqual(updated.data.user.trainingAccess, trainingAccess);
+
+      const profileOnly = await request(url, 1, 'PATCH', profile);
+      assert.equal(profileOnly.status, 200);
+      assert.equal(profileOnly.data.user.trainingAccess, undefined);
+      const directory = await request('/admin/users', 1);
+      assert.equal(directory.status, 200);
+      assert.deepEqual(
+        directory.data.users.find(({ id }) => id === 5).trainingAccess,
+        trainingAccess,
+      );
+    });
+
     for (const roleOnly of [false, true]) {
       const routeName = roleOnly ? 'role PATCH' : 'full-user PATCH';
       await t.test(
@@ -934,6 +999,122 @@ test(
           { code: 'payment_confirmation_required' },
         );
         assert.equal((await getUserById(3)).username, 'student_repaired');
+      },
+    );
+
+    await t.test(
+      'a tutoring invite authorizes email verification and signup for its named recipient exactly once',
+      async () => {
+        const roster = '/training/roster';
+        const payload = { fullNames: ['学培新同学'], staffRole: 'member' };
+        assert.equal((await request(roster)).status, 401);
+        assert.equal((await request(roster, 3, 'POST', payload)).status, 403);
+        assert.equal((await request(roster, 5)).status, 403);
+
+        const created = await request(roster, 1, 'POST', payload);
+        assert.equal(created.status, 201);
+        const [{ id: entryId, token: original }] = created.data.links;
+        assert.match(original, /^[A-Za-z0-9_-]{43}$/);
+        const list = await request(roster, 1);
+        assert.equal(list.status, 200);
+        assert.deepEqual(list.data.entries, [
+          {
+            id: entryId,
+            fullName: payload.fullNames[0],
+            staffRole: 'member',
+            claimedAt: null,
+          },
+        ]);
+        assert.match(list.headers.get('cache-control'), /no-store/);
+        const rotated = await request(`${roster}/${entryId}/link`, 1, 'POST');
+        assert.equal(rotated.status, 200);
+        const { token } = rotated.data;
+        assert.notEqual(original, token);
+
+        const identityFor = (index, fullName = payload.fullNames[0]) => ({
+          fullName,
+          studentId: `20260100${index}`,
+          email: `tutoring-${index}@example.test`,
+        });
+        const sendCode = (index, trainingInvite, name) =>
+          request('/auth/send-email-code', null, 'POST', {
+            ...identityFor(index, name),
+            trainingInvite,
+          });
+
+        async function register(
+          index,
+          trainingInvite,
+          { name, code = '123456', prefillCode = true } = {},
+        ) {
+          const identity = identityFor(index, name);
+          if (prefillCode) {
+            await pool.execute(
+              'INSERT INTO email_verification_codes (email, code_hash, expires_at) VALUES (?, ?, NOW() + INTERVAL 10 MINUTE)',
+              [identity.email, `${identity.email}:123456`],
+            );
+          }
+          return request('/auth/register', null, 'POST', {
+            ...identity,
+            username: `tutoring_${index}`,
+            emailCode: code,
+            password: 'test-only-pass',
+            trainingInvite,
+          });
+        }
+
+        assert.equal((await sendCode(15)).status, 403);
+        assert.equal((await sendCode(15, original)).status, 409);
+        assert.equal((await sendCode(15, token, '同名名单以外')).status, 409);
+        assert.equal(sentVerificationEmails.length, 0);
+        assert.equal((await sendCode(15, token)).status, 200);
+        assert.deepEqual(sentVerificationEmails, [
+          { email: identityFor(15).email, code: '123456' },
+        ]);
+        assert.equal((await sendCode(15, token)).status, 429);
+
+        assert.equal((await register(11, original)).status, 409);
+        assert.equal((await register(12, token, { name: '同名名单以外' })).status, 409);
+        assert.equal((await register(13, token, { code: '000000' })).status, 400);
+        assert.equal((await register(18)).status, 403);
+        const regularIdentity = identityFor(14);
+        await pool.execute(
+          'INSERT INTO registration_whitelist (fingerprint, student_id, full_name, email) VALUES (?, ?, ?, ?)',
+          [
+            fingerprintIdentity(regularIdentity),
+            regularIdentity.studentId,
+            regularIdentity.fullName,
+            regularIdentity.email,
+          ],
+        );
+        assert.equal((await sendCode(14)).status, 200);
+        const sameName = await register(14, undefined, { prefillCode: false });
+        assert.equal(sameName.status, 201);
+        assert.equal((await request('/training/?manage=1', sameName.data.user.id)).status, 403);
+
+        const accepted = await register(15, token, { prefillCode: false });
+        assert.equal(accepted.status, 201);
+        const managed = await request('/training/?manage=1', accepted.data.user.id);
+        assert.equal(managed.status, 200);
+        assert.deepEqual(managed.data.access, {
+          admin: false,
+          minister: false,
+          staff: true,
+          revoked: false,
+        });
+        assert.equal((await sendCode(16, token)).status, 409);
+        assert.equal((await register(16, token)).status, 409);
+        assert.ok((await request(roster, 1)).data.entries[0].claimedAt);
+        assert.equal((await request(`${roster}/${entryId}/link`, 1, 'POST')).status, 404);
+
+        const canceled = await request(roster, 1, 'POST', {
+          fullNames: ['另一位学培同学'],
+          staffRole: 'minister',
+        });
+        assert.equal(canceled.status, 201);
+        const [pending] = canceled.data.links;
+        assert.equal((await request(`${roster}/${pending.id}`, 1, 'DELETE')).status, 200);
+        assert.equal((await register(17, pending.token, { name: '另一位学培同学' })).status, 409);
       },
     );
   },

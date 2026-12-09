@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { StringDecoder } = require('node:string_decoder');
 const sharp = require('sharp');
+const { guardPrivateDevelopmentUploads } = require('../private-development-uploads');
 const { createLearningAchievementProvider } = require('./achievement-source');
 const { createRanchWorldRouter, ensureRanchWorldTables } = require('./ranch-world');
 const { createRanchDesignRouter, ensureRanchDesignTables } = require('./ranch-designs');
@@ -67,6 +68,7 @@ const {
 assertProductionConfiguration(config);
 const {
   createDevelopmentAuthClient,
+  createDevelopmentBannerReactionsStorageOptions,
   createDevelopmentDatabaseConfig,
   createDevelopmentUserDirectory,
   configuredPlatformRootAdminUids,
@@ -251,6 +253,13 @@ const {
   ensureNotificationTables,
 } = require('./notifications');
 const { createWorkbenchRouter, ensureWorkbenchTables } = require('./workbench');
+const {
+  claimTrainingRoster,
+  createTrainingRouter,
+  ensureTrainingTables,
+  findTrainingRosterInvitation,
+  setTrainingUserAccess,
+} = require('./training');
 const { createSchedulePlannerRouter } = require('./workbench-schedule-planner');
 const { createCampusConnectorBroker } = require('./tsinghua-connectors/broker');
 const { createTsinghuaCasAdapter } = require('./tsinghua-connectors/cas-adapter');
@@ -622,6 +631,7 @@ const maxImageAccess = createMaxImageAccess({
 });
 
 // Apply the same decoding and normalization as the static server before guarding documents.
+app.use(guardPrivateDevelopmentUploads);
 app.use(
   '/uploads',
   maxImageAccess.guardUploads,
@@ -3076,6 +3086,7 @@ app.use(
   '/api',
   createNotificationsRouter({ pool, requireAuth, requireAdmin, service: notifications }),
 );
+app.use('/api/training', createTrainingRouter({ pool, requireAuth, notifications }));
 app.use(
   '/api',
   createAdminRewardsRouter({
@@ -5705,7 +5716,15 @@ app.post('/api/auth/register', async (request, response) => {
       );
       if (challengeError) return { challengeError };
       const identity = { studentId, fullName, email };
-      await assertRegistrationWhitelisted(connection, identity, { lock: true });
+      const invitation = await findTrainingRosterInvitation(
+        connection,
+        request.body.trainingInvite,
+        fullName,
+        { lock: true },
+      );
+      if (!invitation) {
+        await assertRegistrationWhitelisted(connection, identity, { lock: true });
+      }
       const [codeRows] = await connection.execute(
         `SELECT id FROM email_verification_codes
          WHERE email = ? AND code_hash = ? AND used_at IS NULL AND expires_at > NOW()
@@ -5731,7 +5750,11 @@ app.post('/api/auth/register', async (request, response) => {
           '电子信息科学与技术',
         ],
       );
-      await claimRegistrationWhitelist(connection, identity, result.insertId);
+      if (invitation) {
+        await claimTrainingRoster(connection, invitation, result.insertId);
+      } else {
+        await claimRegistrationWhitelist(connection, identity, result.insertId);
+      }
       await connection.execute('UPDATE email_verification_codes SET used_at = NOW() WHERE id = ?', [
         codeRows[0].id,
       ]);
@@ -5770,11 +5793,9 @@ app.post('/api/auth/send-email-code', async (request, response) => {
   }
 
   try {
-    await assertRegistrationWhitelisted(pool, {
-      studentId: request.body.studentId,
-      fullName: request.body.fullName,
-      email,
-    });
+    const { studentId, fullName, trainingInvite } = request.body;
+    const invitation = await findTrainingRosterInvitation(pool, trainingInvite, fullName);
+    if (!invitation) await assertRegistrationWhitelisted(pool, { studentId, fullName, email });
     const [existingUsers] = await pool.execute(`SELECT id FROM users WHERE email = ? LIMIT 1`, [
       email,
     ]);
@@ -6334,6 +6355,10 @@ async function addUserResponsibilities(users, executor = pool) {
     certifications: certificationsByUser.get(Number(row.id)) || [],
     boardModeratorSlugs: boardSlugsByUser.get(Number(row.id)) || [],
     courseManagerSlugs: courseSlugsByUser.get(Number(row.id)) || [],
+    trainingAccess: {
+      staffRole: row.training_staff_role ?? null,
+      revoked: Boolean(row.training_viewing_revoked),
+    },
   }));
 }
 
@@ -6399,9 +6424,13 @@ app.get('/api/admin/users', async (request, response) => {
     await ensureDiscussionTables();
     await ensureCourseMapTables(pool);
     const [rows] = await pool.execute(
-      `SELECT id, uid, username, full_name, student_id, email, email_verified_at, role, is_admin, electrons, manetrons, heat, grade, major, avatar_path, bio, website_url, created_at
-       FROM users
-       ORDER BY created_at DESC`,
+      `SELECT u.id, u.uid, u.username, u.full_name, u.student_id, u.email, u.email_verified_at,
+              u.role, u.is_admin, u.electrons, u.manetrons, u.heat, u.grade, u.major, u.avatar_path,
+              u.bio, u.website_url, u.created_at, training.staff_role AS training_staff_role,
+              training.viewing_revoked AS training_viewing_revoked
+       FROM users u
+       LEFT JOIN training_user_access training ON training.user_id = u.id
+       ORDER BY u.created_at DESC`,
     );
 
     response.json({
@@ -6716,6 +6745,15 @@ app.patch('/api/admin/users/:id', async (request, response) => {
       boardModeratorSlugs,
       courseManagerSlugs,
     );
+    let trainingAccess;
+    if (request.body.trainingAccess !== undefined) {
+      trainingAccess = await setTrainingUserAccess(
+        connection,
+        targetId,
+        request.body.trainingAccess,
+        isAdmin || isMainSiteRootAdminUid(previousUser.uid),
+      );
+    }
     await connection.commit();
 
     const user = await getUserById(targetId);
@@ -6725,6 +6763,7 @@ app.patch('/api/admin/users/:id', async (request, response) => {
       user: {
         ...toUserProfile(user),
         certifications: certificationsByUser.get(targetId) || [],
+        trainingAccess,
       },
     });
   } catch (error) {
@@ -6933,6 +6972,7 @@ async function start() {
   await ensureRegistrationWhitelistTables(pool);
   await ensureRegistrationGuardTables(pool);
   await ensureNotificationTables(pool);
+  await ensureTrainingTables(pool);
   await ensureSurveyTables(pool);
   await ensureAdminRewardTables(pool);
   await ensureWalletLedger(pool);
@@ -6971,6 +7011,7 @@ async function start() {
     sportsUploadDirectory: path.join(config.uploadDir, 'development', 'sports'),
     publicUploadDirectory: config.uploadDir,
     financeDirectory: process.env.FINANCE_DATA_DIR?.trim(),
+    ...createDevelopmentBannerReactionsStorageOptions(config.uploadDir, path.join(__dirname, '..')),
     developmentRewardProvider: createDevelopmentRewardProvider({ pool }),
   });
   await decayHeatIfNeeded(new Date());
