@@ -295,7 +295,7 @@ async function reviewData(db, batch, includeDetails = true) {
   const applications = await rows(
     db,
     `SELECT id
-    ${includeDetails ? ', full_name AS fullName, student_id AS studentId, email, introduction, signature' : ''}
+    ${includeDetails ? ', full_name AS fullName, student_id AS studentId, email, introduction, signature, submitted_at AS submittedAt' : ''}
     ${includeDetails && batch.publishedAt !== null ? ', is_lexue AS isLexue' : ''}
     FROM training_applications WHERE batch_id = ? ORDER BY id`,
     [batch.id],
@@ -625,6 +625,66 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
     }),
   );
 
+  router.put(
+    '/batches/:slug/status',
+    route(async (request, response, { access }) => {
+      requirePermission(access.minister);
+      const targetStatus = request.body?.status;
+      if (!['open', 'closed'].includes(targetStatus)) fail(400, '请选择有效的发布状态');
+      const rawClosesAt = request.body?.closesAt;
+      const requestedClosesAt =
+        rawClosesAt !== undefined && rawClosesAt !== null && rawClosesAt !== ''
+          ? timestamp(rawClosesAt, '报名截止时间')
+          : null;
+      const updated = await transaction(pool, async (db) => {
+        const batch = await batchBySlug(db, request.params.slug, true);
+        const now = Date.now();
+        const currentPhase = phase(batch, now);
+        if (targetStatus === 'closed' && currentPhase === 'closed') {
+          return {
+            opensAt: batch.opensAt,
+            closesAt: batch.closesAt,
+            phase: 'closed',
+          };
+        }
+        const nextOpensAt = Math.min(batch.opensAt, now);
+        const closedAt = currentPhase === 'published' ? Math.min(batch.closesAt, now) : now;
+        const nextClosesAt =
+          targetStatus === 'open' ? (requestedClosesAt ?? batch.closesAt) : closedAt;
+        if (targetStatus === 'open' && (nextClosesAt <= nextOpensAt || nextClosesAt <= now)) {
+          fail(400, '重新开放报名时，截止时间必须晚于开始时间和当前时间');
+        }
+        if (currentPhase === 'published') {
+          await rows(
+            db,
+            'DELETE a FROM training_assignments a JOIN training_applications p ON p.id = a.application_id WHERE p.batch_id = ?',
+            [batch.id],
+          );
+          await rows(
+            db,
+            `UPDATE training_batches
+             SET opens_at = ?, closes_at = ?, published_at = NULL, published_by = NULL,
+                 publication_signature = NULL, revision = revision + 1
+             WHERE id = ?`,
+            [nextOpensAt, nextClosesAt, batch.id],
+          );
+        } else if (nextOpensAt !== batch.opensAt || nextClosesAt !== batch.closesAt) {
+          await rows(
+            db,
+            'UPDATE training_batches SET opens_at = ?, closes_at = ?, revision = revision + 1 WHERE id = ?',
+            [nextOpensAt, nextClosesAt, batch.id],
+          );
+        }
+        return {
+          opensAt: nextOpensAt,
+          closesAt: nextClosesAt,
+          phase: phase({ opensAt: nextOpensAt, closesAt: nextClosesAt, publishedAt: null }, now),
+        };
+      });
+      response.json({ message: '发布状态已更新', ...updated });
+    }),
+  );
+
   router.post(
     '/batches/:slug/applications',
     route(async (request, response, { user }) => {
@@ -726,7 +786,7 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
       requirePermission(access.minister);
       const data = await transaction(pool, async (db) => {
         const batch = await batchBySlug(db, request.params.slug);
-        if (!['closed', 'published'].includes(phase(batch))) fail(409, '报名截止后可查看报名情况');
+        const currentPhase = phase(batch);
         const review = await reviewData(db, batch);
         const published =
           batch.publishedAt === null
@@ -745,7 +805,7 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
                   [batch.id],
                 ),
               };
-        return { batch, ...review, published };
+        return { batch, phase: currentPhase, ...review, published };
       });
       response.json(data);
     }),
@@ -882,7 +942,7 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
             title: '讲师报名录取成功',
             body: `你已被录取为「${batch.title}」的「${byId.get(courseId).title}」讲师。`,
             link: `/training?course=${courseId}`,
-            eventKey: `training-admission:${batch.id}`,
+            eventKey: `training-admission:${batch.id}:${batch.revision + 1}`,
           });
         }
         return schedule;
