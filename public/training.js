@@ -220,18 +220,16 @@
     const actions =
       (access.minister ? button('新建报名批次', 'id="training-new"', 'primary') : '') +
       (access.admin ? link('用户管理', '/adminusers') : '');
+    const reviewLabels = { published: '录取名单', closed: '审核与排班' };
     const markup = batches
       .map((batch) => {
-        const reviewing = batch.phase === 'closed' || batch.phase === 'published';
+        const reviewLabel = reviewLabels[batch.phase] || '查看已提交人员';
         const tools =
-          (access.minister && reviewing
-            ? link(
-                batch.phase === 'published' ? '录取名单' : '审核与排班',
-                route('review', batch.slug),
-                'primary',
-              )
-            : '') +
+          (access.minister ? link(reviewLabel, route('review', batch.slug), 'primary') : '') +
           (access.minister ? button('复制报名链接', `data-copy="${escape(batch.slug)}"`) : '') +
+          (access.minister
+            ? button('修改发布状态', `data-edit-status="${escape(batch.slug)}"`)
+            : '') +
           (access.minister && batch.phase !== 'published'
             ? button('修改截止日期', `data-edit-deadline="${escape(batch.slug)}"`)
             : '') +
@@ -261,6 +259,10 @@
     content.querySelectorAll('[data-copy]').forEach((control) => {
       control.addEventListener('click', () => copyLink(control.dataset.copy, control));
     });
+    content.querySelectorAll('[data-edit-status]').forEach((control) => {
+      const batch = batches.find(({ slug }) => slug === control.dataset.editStatus);
+      control.addEventListener('click', () => openStatusDialog(batch, renderManagement));
+    });
     content.querySelectorAll('[data-edit-deadline]').forEach((control) => {
       const batch = batches.find(({ slug }) => slug === control.dataset.editDeadline);
       control.addEventListener('click', () => openDeadlineDialog(batch));
@@ -284,6 +286,55 @@
       modal.close();
       await renderManagement();
       tell('报名已截止');
+    });
+  }
+
+  function openStatusDialog(batch, onUpdated = renderManagement) {
+    const defaultStatus = batch.phase === 'open' || batch.phase === 'published' ? 'closed' : 'open';
+    const withdrawNotice =
+      batch.phase === 'published'
+        ? '<p>撤回「录取已发布」状态后，将清除已发布的录取分配与签字记录，保留全部已提交报名名单、志愿与审核决定，可重新排班并再次发布。</p>'
+        : '';
+    const defaultCloseValue = batch.closesAt > Date.now() ? localDate(batch.closesAt) : '';
+    const modal = dialog(
+      '修改发布状态',
+      `<form class="training-form">` +
+        `<p>「${escape(batch.title)}」当前状态：${escape(phases[batch.phase])}（报名时间：${date(
+          batch.opensAt,
+        )} 至 ${date(batch.closesAt)}，北京时间）。</p>` +
+        `${withdrawNotice}` +
+        `<label>目标发布状态<select name="status">` +
+        `<option value="open" ${defaultStatus === 'open' ? 'selected' : ''}>报名中（开放讲师报名）</option>` +
+        `<option value="closed" ${defaultStatus === 'closed' ? 'selected' : ''}>报名已截止（停止报名，进入审核与排班）</option>` +
+        `</select></label>` +
+        `<label data-status-deadline>报名截止时间（北京时间）<input name="closesAt" type="datetime-local" value="${defaultCloseValue}"></label>` +
+        `<p>如需设为「录取已发布」，请切换为「报名已截止」后进入「审核与排班」完成排班并签名发布。</p>` +
+        `${errorField}<div class="training-actions">${button('取消', 'data-close')}${submit(
+          '保存发布状态',
+        )}</div></form>`,
+    );
+    const form = modal.querySelector('form');
+    const select = form.querySelector('select[name="status"]');
+    const deadlineRow = form.querySelector('[data-status-deadline]');
+    const deadlineInput = deadlineRow.querySelector('input');
+    function syncDeadlineVisibility() {
+      const opening = select.value === 'open';
+      deadlineRow.hidden = !opening;
+      deadlineInput.required = opening;
+    }
+    syncDeadlineVisibility();
+    select.addEventListener('change', syncDeadlineVisibility);
+    bindForm(form, async (values) => {
+      const status = values.get('status');
+      const closesAtValue = values.get('closesAt');
+      const payload =
+        status === 'open'
+          ? { status, closesAt: closesAtValue ? toTimestamp(closesAtValue) : null }
+          : { status };
+      await api(`${batchEndpoint(batch.slug)}/status`, 'PUT', payload);
+      modal.close();
+      await onUpdated();
+      tell('发布状态已更新');
     });
   }
 
@@ -606,7 +657,15 @@
 
   async function renderReview() {
     const endpoint = batchEndpoint(reviewSlug);
-    const { batch, courses, applications, published } = await api(`${endpoint}/review`);
+    const {
+      batch,
+      phase: responsePhase,
+      courses,
+      applications,
+      published,
+    } = await api(`${endpoint}/review`);
+    const currentPhase = responsePhase || (published ? 'published' : 'closed');
+    const canReview = currentPhase === 'closed';
     const courseById = new Map(courses.map((course) => [course.id, course]));
     const applicationById = new Map(
       applications.map((application) => [application.id, application]),
@@ -614,7 +673,7 @@
     const expanded = new Set(
       Array.from(content.querySelectorAll('details[open]'), (item) => item.id),
     );
-    const disabled = published ? 'disabled' : '';
+    const disabled = canReview ? '' : 'disabled';
     const selected = (value, actual) => (value === actual ? 'selected' : '');
     const courseList = courses
       .map(
@@ -627,7 +686,7 @@
           `<label>讲师名额<input name="capacity" type="number" min="${
             course.offered ? 1 : 0
           }" max="20" value="${course.capacity}" required ${disabled}></label>${
-            published ? '' : submit('保存')
+            canReview ? submit('保存') : ''
           }${errorField}</form>`,
       )
       .join('');
@@ -643,7 +702,11 @@
           )}</span></summary>` +
           `<div class="training-applicant-body"><p>邮箱 ${escape(
             application.email || '未提供',
-          )}</p>` +
+          )}</p>${
+            application.submittedAt
+              ? `<p>提交时间 ${escape(date(application.submittedAt))}（北京时间）</p>`
+              : ''
+          }` +
           `<p class="training-preserve">${escape(application.introduction)}</p>${
             published ? `<p>乐学讲师 ${application.isLexue ? '是' : '否'}</p>` : ''
           }<canvas class="training-signature-preview" width="500" height="180" aria-label="报名签名"></canvas>` +
@@ -655,15 +718,15 @@
                 }" data-preference="${preference}"><strong>${index + 1}. ${escape(
                   courseById.get(preference).title,
                 )}</strong>${
-                  published
-                    ? `<span>${decisions[decision] || '常规排班'}</span>`
-                    : `<label>审核决定<select name="decision">` +
+                  canReview
+                    ? `<label>审核决定<select name="decision">` +
                       `<option value="" ${selected(null, decision)}>按志愿排班</option>` +
                       `<option value="accept" ${selected('accept', decision)}>保送</option>` +
                       `<option value="deny" ${selected(
                         'deny',
                         decision,
                       )}>否决</option></select></label>${submit('保存')}`
+                    : `<span>${decisions[decision] || (published ? '常规排班' : '待报名截止后审核')}</span>`
                 }${errorField}</form></li>`,
             )
             .join('')}</ol></div></details>`,
@@ -695,6 +758,38 @@
       )}</p>`;
     }
 
+    const headerActions = button('修改发布状态', 'id="training-edit-status"');
+    const applicationsPanel =
+      `<section class="training-panel"><h2>报名名单（${applications.length}）</h2>` +
+      `<div class="training-stack">${applicationList || empty('本期暂无报名。')}</div></section>`;
+    const coursesPanel = `<section class="training-panel"><h2>排班科目</h2>${
+      canReview ? '<p>自选科目设置至少一个名额后即可参与排班。</p>' : ''
+    }<div class="training-stack">${courseList}</div></section>`;
+
+    if (!canReview && !published) {
+      setPage(
+        `${batch.title} · 已提交报名人员`,
+        `${applicationsPanel}${coursesPanel}`,
+        `当前状态：${phases[currentPhase]}（报名时间：${date(batch.opensAt)} 至 ${date(
+          batch.closesAt,
+        )}，北京时间）。报名期间可随时查看已提交人员；点击「修改发布状态」切换为「报名已截止」后，即可审核、排班并发布录取。`,
+        headerActions,
+        backTo('管理小班辅导', managementPage),
+      );
+      content
+        .querySelector('#training-edit-status')
+        ?.addEventListener('click', () =>
+          openStatusDialog({ ...batch, phase: currentPhase }, renderReview),
+        );
+      applications.forEach((application) => {
+        showSignature(
+          content.querySelector(`#application-${application.id}`),
+          application.signature,
+        );
+      });
+      return;
+    }
+
     const schedule = `<section class="training-panel" id="training-schedule"><h2>录取名单</h2>${
       published
         ? `${resultMarkup(published.assignments)}<p>已由 ${escape(
@@ -712,18 +807,17 @@
           )}</div>${errorField}`
     }</section>`;
     setPage(
-      `${batch.title} · 审核与排班`,
-      `<section class="training-panel"><h2>排班科目</h2>${
-        published ? '' : '<p>自选科目设置至少一个名额后即可参与排班。</p>'
-      }<div class="training-stack">${courseList}</div></section>` +
-        `<section class="training-panel"><h2>报名名单（${applications.length}）</h2>` +
-        `<div class="training-stack">${applicationList || empty('本期暂无报名。')}</div></section>${
-          schedule
-        }`,
+      `${batch.title} · ${published ? '录取名单' : '审核与排班'}`,
+      `${coursesPanel}${applicationsPanel}${schedule}`,
       '',
-      '',
+      headerActions,
       backTo('管理小班辅导', managementPage),
     );
+    content
+      .querySelector('#training-edit-status')
+      ?.addEventListener('click', () =>
+        openStatusDialog({ ...batch, phase: currentPhase }, renderReview),
+      );
     applications.forEach((application) => {
       showSignature(content.querySelector(`#application-${application.id}`), application.signature);
     });
