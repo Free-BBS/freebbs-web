@@ -235,6 +235,8 @@ export interface FinanceClaimView extends FinanceTrackingClaim {
 export interface FinanceTrackingPayload {
   configured: boolean;
   canManageBudget: boolean;
+  /** Server-authorized access to workbook templates, preview and import confirmation. */
+  canImportBudget?: boolean;
   /** False when omitted by an older API. Review restrictions are configurable only by root admins. */
   canManageReviewPolicies?: boolean;
   ownerUid: string | null;

@@ -18,17 +18,20 @@ afterEach(async () => {
     temporary.splice(0).map((directory) => rm(directory, { recursive: true, force: true })),
   );
 });
-const chief = (uid = 'counselor'): AuthorizationContext => ({
+const chief = (
+  uid = 'counselor',
+  roleKey: 'counselor.youth_league' | 'counselor.youth_league_secretary' = 'counselor.youth_league',
+): AuthorizationContext => ({
   uid,
   displayName: uid,
   avatarUrl: null,
   baseRole: 'student',
-  roles: ['counselor.youth_league'],
+  roles: [roleKey],
   tags: [],
   roleScopes: [
     {
       subjectUid: uid,
-      roleKey: 'counselor.youth_league',
+      roleKey,
       scope: { type: 'public', id: '*' },
       expiresAt: null,
     },
@@ -67,6 +70,36 @@ async function fixture() {
 }
 
 describe('finance budget import transactions', () => {
+  it('rechecks importing authority inside the transaction when an appointment expires after the initial guard', async () => {
+    const { directory } = await fixture();
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+    const actor = { ...chief('other-root'), rootAdmin: true };
+    actor.roleScopes![0].expiresAt = new Date(now + 1000).toISOString();
+    let expireDuringSynchronization = false;
+    const service = new FinanceTrackingService({
+      directory,
+      defaultDepartments: departments,
+      getSharedTeams: async () => {
+        if (expireDuringSynchronization) clock.mockReturnValue(now + 2000);
+        return [];
+      },
+    });
+    const preview = await service.previewImport(actor, await workbook(), 'budget.xlsx', {
+      year: '2026-2027',
+    });
+    expect(() => service.assertCanImport(actor)).not.toThrow();
+    expireDuringSynchronization = true;
+    await expect(service.commitImport(actor, preview.previewId)).rejects.toMatchObject({
+      status: 403,
+    });
+    // The unrelated root still manages budgets, but its expired appointment cannot authorize import.
+    const unchanged = await service.read(actor);
+    expect(unchanged.canManageBudget).toBe(true);
+    expect(unchanged.canImportBudget).toBe(false);
+    expect(unchanged.projects).toEqual([]);
+  });
+
   it('invalidates a preview when the shared sports directory changes before confirmation', async () => {
     const { directory } = await fixture();
     const teams = [{ id: 'team-a', name: '甲队', status: 'active' }];
@@ -271,7 +304,7 @@ describe('finance budget import transactions', () => {
 });
 
 describe('finance import HTTP boundary', () => {
-  async function appFixture() {
+  async function appFixture(actors: Record<string, AuthorizationContext> = {}) {
     const { directory } = await fixture();
     const app = express();
     app.use(express.json());
@@ -281,6 +314,8 @@ describe('finance import HTTP boundary', () => {
         directory,
         defaultDepartments: departments,
         authenticate: async (headers) => {
+          const actor = actors[String(headers['x-user'])];
+          if (actor) return { status: 200, user: actor };
           if (headers['x-user'] === 'chief') return { status: 200, user: chief() };
           if (headers['x-user'] === 'preview')
             return { status: 200, user: { ...chief(), previewing: true } };
@@ -306,10 +341,57 @@ describe('finance import HTTP boundary', () => {
     });
     return app;
   }
-  it('requires actual final-reviewer access for template, preview and commit', async () => {
-    const app = await appFixture();
+  it('requires an active global importing appointment or the designated authenticated root for every import endpoint', async () => {
+    const root: AuthorizationContext = {
+      ...chief('other-root'),
+      rootAdmin: true,
+      roles: [],
+      roleScopes: [],
+    };
+    const expired = chief('expired');
+    expired.roleScopes![0].expiresAt = '2020-01-01T00:00:00Z';
+    const local = chief('local');
+    local.roleScopes![0].scope = { type: 'department', id: departments[0].id };
+    const mismatched = chief('mismatched');
+    mismatched.roleScopes![0].subjectUid = 'someone-else';
+    const actors: Record<string, AuthorizationContext> = {
+      root,
+      minister: {
+        ...chief('minister'),
+        roles: ['youth_league.practice.leader'],
+        roleScopes: [
+          {
+            subjectUid: 'minister',
+            roleKey: 'youth_league.practice.leader',
+            scope: { type: 'department', id: departments[0].id },
+            expiresAt: null,
+          },
+        ],
+      },
+      expired,
+      local,
+      mismatched,
+      'unassigned-role': { ...chief('unassigned-role'), roleScopes: [] },
+      'removed-role': { ...chief('removed-role'), roles: [] },
+      'designated-without-root': {
+        ...root,
+        uid: 'u_48370eb1aba453c7',
+        rootAdmin: false,
+      },
+      'designated-preview': {
+        ...root,
+        uid: 'u_48370eb1aba453c7',
+        previewing: true,
+      },
+      'designated-viewer': {
+        ...root,
+        uid: 'u_48370eb1aba453c7',
+        viewer: { uid: 'someone-else', displayName: 'viewer', canManageDevelopment: true },
+      },
+    };
+    const app = await appFixture(actors);
     await request(app).get('/finance/tracking/imports/template').expect(401);
-    for (const uid of ['admin', 'preview']) {
+    for (const uid of ['admin', 'preview', ...Object.keys(actors)]) {
       await request(app).get('/finance/tracking/imports/template').set('X-User', uid).expect(403);
       await request(app)
         .post('/finance/tracking/imports/preview')
@@ -323,7 +405,94 @@ describe('finance import HTTP boundary', () => {
         .send({ previewId: '00000000-0000-4000-8000-000000000001' })
         .expect(403);
     }
+    const workspace = await request(app).get('/finance/tracking').set('X-User', 'root').expect(200);
+    expect(workspace.body.data).toMatchObject({ canManageBudget: true, canImportBudget: false });
+    expect(workspace.body.data.projects).toEqual([]);
+    // Import-only restrictions must not remove an unrelated root's existing management authority.
+    await request(app)
+      .post('/finance/tracking/projects')
+      .set('X-User', 'root')
+      .send({
+        requestId: 'root-management-retained',
+        year: '2026-2027',
+        departmentId: departments[0].id,
+        code: 'root-project',
+        name: '其他最高管理员仍可管理预算',
+        reimbursementCents: 100,
+        directPaymentCents: 0,
+        notes: '',
+      })
+      .expect(201);
   });
+
+  it.each<[string, AuthorizationContext]>([
+    ['secretary', chief('secretary', 'counselor.youth_league_secretary')],
+    ['counselor', chief('counselor')],
+    [
+      'designated-root',
+      {
+        ...chief('u_48370eb1aba453c7'),
+        rootAdmin: true,
+        roles: [],
+        roleScopes: [],
+      },
+    ],
+    ['other-root-with-appointment', { ...chief('other-root'), rootAdmin: true }],
+  ])('permits %s to download, preview and confirm a budget import', async (uid, actor) => {
+    const app = await appFixture({ [uid]: actor });
+    const workspace = await request(app).get('/finance/tracking').set('X-User', uid).expect(200);
+    expect(workspace.body.data.canImportBudget).toBe(true);
+    await request(app).get('/finance/tracking/imports/template').set('X-User', uid).expect(200);
+    const preview = await request(app)
+      .post('/finance/tracking/imports/preview')
+      .set('X-User', uid)
+      .field('year', '2026-2027')
+      .attach('file', await workbook(), 'budget.xlsx')
+      .expect(200);
+    expect(preview.body.data.canCommit).toBe(true);
+    const committed = await request(app)
+      .post('/finance/tracking/imports/commit')
+      .set('X-User', uid)
+      .send({ previewId: preview.body.data.previewId })
+      .expect(200);
+    expect(committed.body.data.summary.created).toBe(1);
+    expect(committed.body.data.workspace.projects).toHaveLength(1);
+  });
+
+  it.each(['appointment', 'designated-root'] as const)(
+    'revalidates %s permission on confirmation without writing the preview after revocation',
+    async (kind) => {
+      const actor: AuthorizationContext =
+        kind === 'appointment'
+          ? chief('importer')
+          : { ...chief('u_48370eb1aba453c7'), rootAdmin: true, roles: [], roleScopes: [] };
+      const actors = { importer: actor };
+      const app = await appFixture(actors);
+      const preview = await request(app)
+        .post('/finance/tracking/imports/preview')
+        .set('X-User', 'importer')
+        .field('year', '2026-2027')
+        .attach('file', await workbook(), 'budget.xlsx')
+        .expect(200);
+      actors.importer = { ...actor, rootAdmin: false, roles: [], roleScopes: [] };
+      await request(app)
+        .post('/finance/tracking/imports/commit')
+        .set('X-User', 'importer')
+        .send({ previewId: preview.body.data.previewId })
+        .expect(403);
+      const unchanged = await request(app)
+        .get('/finance/tracking')
+        .set('X-User', 'chief')
+        .expect(200);
+      expect(unchanged.body.data.projects).toEqual([]);
+      actors.importer = actor;
+      await request(app)
+        .post('/finance/tracking/imports/commit')
+        .set('X-User', 'importer')
+        .send({ previewId: preview.body.data.previewId })
+        .expect(200);
+    },
+  );
   it('validates file type, size, year and mappings then returns a usable two-step flow', async () => {
     const app = await appFixture();
     const bytes = await workbook();

@@ -363,18 +363,18 @@ export function FinanceWorkspace({ page, client, user: suppliedUser }: FinanceWo
               </button>
             ) : null}
             {data?.canManageBudget && page === 'budget' ? (
-              <>
-                <button
-                  type="button"
-                  className="primary-button"
-                  onClick={() => open({ kind: 'project' })}
-                >
-                  录入项目预算
-                </button>
-                <button type="button" onClick={() => open({ kind: 'import' })}>
-                  导入 Excel
-                </button>
-              </>
+              <button
+                type="button"
+                className="primary-button"
+                onClick={() => open({ kind: 'project' })}
+              >
+                录入项目预算
+              </button>
+            ) : null}
+            {data?.canImportBudget === true && page === 'budget' ? (
+              <button type="button" onClick={() => open({ kind: 'import' })}>
+                导入 Excel
+              </button>
             ) : null}
             {page === 'claims' && data?.submittableDepartmentIds.length ? (
               <>
@@ -676,7 +676,7 @@ export function FinanceWorkspace({ page, client, user: suppliedUser }: FinanceWo
           )}
         </>
       )}
-      {data && modal?.kind === 'import' && data.canManageBudget ? (
+      {data?.canImportBudget === true && modal?.kind === 'import' ? (
         <BudgetImportDialog
           client={activeClient}
           departments={data.departments}

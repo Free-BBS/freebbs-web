@@ -3,6 +3,7 @@ import defaults from './platform-authority.json' with { type: 'json' };
 export const DEFAULT_ROOT_ADMIN_UIDS: readonly string[] = Object.freeze([
   ...defaults.rootAdminUids,
 ]);
+export const FINANCE_BUDGET_IMPORT_OWNER_UID = defaults.financeBudgetImportOwnerUid;
 
 /** Server configuration may add roots; it never removes the explicitly appointed default root. */
 export function platformRootAdminUids(additionalUids?: string): readonly string[] {
