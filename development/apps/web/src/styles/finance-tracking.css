@@ -68,7 +68,7 @@
   grid-column: 1 / -1;
 }
 .ft-filterbar--claims .ft-search {
-  grid-column: span 3;
+  grid-column: auto;
 }
 .ft-filterbar input,
 .ft-filterbar select,

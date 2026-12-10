@@ -119,4 +119,27 @@ describe('finance access from shared appointments', () => {
     captain.tags[0]!.expiresAt = 'invalid';
     expect(financeDepartmentAccess(captain, team).read).toBe(false);
   });
+
+  it('keeps TMS scoped appointments on their own budget while allowing reimbursement', () => {
+    const tms: FinanceDepartment = {
+      id: 'youth_league.tms',
+      name: 'TMS',
+      portId: 'youth_league',
+    };
+    for (const scope of [
+      { type: 'department', id: 'tms.position' },
+      { type: 'social_organization', id: 'tms' },
+    ] as const) {
+      const president = actor('affiliation.tms_director', scope);
+      expect(financeDepartmentAccess(president, tms, 'reimbursement').submit).toBe(true);
+      expect(financeDepartmentAccess(president, tms, 'direct_payment').submit).toBe(false);
+      expect(financeDepartmentAccess(president, software, 'reimbursement').submit).toBe(false);
+      expect(
+        financeDepartmentAccess(actor('affiliation.tms_member', scope), tms, 'reimbursement')
+          .submit,
+      ).toBe(false);
+      const unrelatedRole = actor('affiliation.tuanwei_lead', scope);
+      expect(financeDepartmentAccess(unrelatedRole, tms, 'reimbursement').submit).toBe(false);
+    }
+  });
 });

@@ -250,6 +250,7 @@ export function FinanceClaimEditor({
   data,
   claim,
   kind,
+  initialSelection,
   client,
   pending,
   error,
@@ -259,35 +260,63 @@ export function FinanceClaimEditor({
   data: FinanceTrackingPayload;
   claim?: FinanceClaimView;
   kind: FinancePaymentKind;
+  initialSelection?: { year: string; organization: string; department: string; projectId: string };
   client: ApiClient;
   pending: boolean;
   error: string | null;
   onClose: () => void;
   onSave: (input: FinanceClaimInput, prepareSubmit?: boolean) => Promise<void>;
 }) {
+  const allowedDepartmentIds =
+    (kind === 'reimbursement' ? data.reimbursementDepartmentIds : undefined) ??
+    data.submittableDepartmentIds;
   const options = useMemo(
     () =>
       data.projects.filter(
         (project) =>
-          data.submittableDepartmentIds.includes(project.departmentId) &&
+          allowedDepartmentIds.includes(project.departmentId) &&
           (kind === 'reimbursement'
             ? project.reimbursementCents > 0
             : project.directPaymentCents > 0),
       ),
-    [data, kind],
+    [allowedDepartmentIds, data.projects, kind],
+  );
+  const departments = data.departments.filter((department) =>
+    allowedDepartmentIds.includes(department.id),
+  );
+  const matchingProjects = options.filter(
+    (project) =>
+      (!initialSelection?.year || project.year === initialSelection.year) &&
+      (!initialSelection?.department || project.departmentId === initialSelection.department) &&
+      (!initialSelection?.projectId || project.id === initialSelection.projectId) &&
+      (!initialSelection?.organization ||
+        departments.find(({ id }) => id === project.departmentId)?.portId ===
+          initialSelection.organization),
   );
   const selectedProject = claim
     ? options.find(
-        (project) =>
-          project.id === claim.projectId || project.memberProjectIds?.includes(claim.projectId),
+        ({ id, memberProjectIds }) =>
+          id === claim.projectId || memberProjectIds?.includes(claim.projectId),
       )
-    : options[0];
-  const departments = data.departments.filter((department) =>
-    data.submittableDepartmentIds.includes(department.id),
+    : matchingProjects.length === 1
+      ? matchingProjects[0]
+      : undefined;
+  const matchingDepartments = departments.filter(
+    ({ id, portId }) =>
+      (!initialSelection?.department || id === initialSelection.department) &&
+      (!initialSelection?.organization || portId === initialSelection.organization),
   );
-  const [departmentId, setDepartmentId] = useState(selectedProject?.departmentId ?? '');
+  const [departmentId, setDepartmentId] = useState(
+    selectedProject?.departmentId ??
+      claim?.departmentId ??
+      (matchingDepartments.length === 1 ? matchingDepartments[0].id : ''),
+  );
   const [organization, setOrganization] = useState(
-    departments.find((item) => item.id === selectedProject?.departmentId)?.portId ?? '',
+    departments.find(({ id }) => id === departmentId)?.portId ??
+      (matchingDepartments.length &&
+      new Set(matchingDepartments.map(({ portId }) => portId)).size === 1
+        ? matchingDepartments[0].portId
+        : ''),
   );
   const [projectId, setProjectId] = useState(selectedProject?.id ?? '');
   const [payeeName, setPayeeName] = useState(claim?.payeeName ?? '');
@@ -313,6 +342,8 @@ export function FinanceClaimEditor({
   );
   const [localError, setLocalError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
   const guide = financeGuideFor(data, departmentId);
   const project = options.find((item) => item.id === projectId);
   const [externalReference, setExternalReference] = useState(claim?.externalReference ?? '');
@@ -391,6 +422,7 @@ export function FinanceClaimEditor({
       ? claim.amountCents
       : 0);
   const changeInvoices = (update: (current: InvoiceDraft[]) => InvoiceDraft[]) => {
+    setDirty(true);
     setInvoices(update);
     setChecklist([]);
   };
@@ -437,20 +469,43 @@ export function FinanceClaimEditor({
       submitLabel="保存草稿"
       pending={pending || uploading}
       error={localError ?? error}
-      onClose={onClose}
+      onClose={() => {
+        if (pending || uploading) return;
+        if (dirty) setConfirmClose(true);
+        else onClose();
+      }}
       onSubmit={() => save()}
       footerActions={
         <button
           type="button"
           className="primary-button"
-          disabled={pending || uploading}
+          disabled={pending || uploading || !project}
           onClick={() => void save(true)}
         >
           核对材料并提交
         </button>
       }
     >
-      <div className="ft-form ft-form-grid">
+      <div className="ft-form ft-form-grid" onChangeCapture={() => setDirty(true)}>
+        {confirmClose ? (
+          <div className="ft-wide ft-warning">
+            <p role="status">修改尚未保存。可保存草稿，或放弃这些修改后关闭。</p>
+            <div className="ft-actions">
+              <button type="button" onClick={() => setConfirmClose(false)}>
+                继续填写
+              </button>
+              <button type="button" onClick={onClose}>
+                放弃修改
+              </button>
+            </div>
+          </div>
+        ) : null}
+        {!options.length ? (
+          <p className="ft-wide ft-explanation">
+            当前可填报范围内还没有获批的{kind === 'reimbursement' ? '报销' : '代发'}
+            项目，请联系经费负责人核对预算。
+          </p>
+        ) : null}
         <label>
           所属组织
           <select

@@ -3,6 +3,7 @@ import {
   FINANCE_BUDGET_IMPORT_OWNER_UID,
   financeWorkPortRoleScope,
   type FinanceDepartment,
+  type FinancePaymentKind,
   type RoleKey,
   type ScopeRef,
 } from '@freebbs-development/contracts';
@@ -87,6 +88,7 @@ const organizationLeads: Partial<Record<RoleKey, string>> = {
 export function financeDepartmentAccess(
   actor: AuthorizationContext,
   department: FinanceDepartment,
+  kind: FinancePaymentKind = 'direct_payment',
 ): { read: boolean; submit: boolean; officer: boolean } {
   if (isFinanceFinalReviewer(actor)) return { read: true, submit: true, officer: true };
   const grants = appointments(actor).filter(({ roleKey, scope }) => {
@@ -95,12 +97,18 @@ export function financeDepartmentAccess(
   });
   const directoryId = department.id === 'youth_league.tms' ? 'tms.position' : department.id;
   const definition = DEPARTMENT_DIRECTORY.find(({ id }) => id === directoryId);
-  const ownDepartment = grants.some(
-    ({ roleKey, scope }) =>
-      definition?.roleKeys.includes(roleKey) &&
-      !/(?:[._]member|\.student)$/.test(roleKey) &&
-      coversDepartment(scope, department),
+  const departmentGrants = grants.filter(
+    ({ roleKey }) =>
+      definition?.roleKeys.includes(roleKey) && !/(?:[._]member|\.student)$/.test(roleKey),
   );
+  const ownDepartment = departmentGrants.some(({ scope }) => coversDepartment(scope, department));
+  const tmsDepartment =
+    directoryId !== department.id &&
+    departmentGrants.some(
+      ({ scope }) =>
+        (scope.type === 'department' && scope.id === directoryId) ||
+        (['social_organization', 'social_org'].includes(scope.type) && scope.id === 'tms'),
+    );
   const officer = grants.some(({ roleKey, scope }) =>
     financeWorkPortRoleScope(roleKey)
       ? financeOfficers[roleKey] === department.portId
@@ -143,9 +151,13 @@ export function financeDepartmentAccess(
         scope.id === department.teamId &&
         current(expiresAt),
     );
-  return {
-    read: ownDepartment || officer || orgLead || sportsLead || supervisingCounselor || captain,
-    submit: ownDepartment || captain,
-    officer,
-  };
+  const read =
+    ownDepartment ||
+    tmsDepartment ||
+    officer ||
+    orgLead ||
+    sportsLead ||
+    supervisingCounselor ||
+    captain;
+  return { read, submit: kind === 'reimbursement' ? read : ownDepartment || captain, officer };
 }
