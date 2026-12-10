@@ -6,6 +6,7 @@ export interface DirectoryUser {
   uid: string;
   username: string;
   displayName: string;
+  fullName?: string;
   studentId: string | null;
   avatarUrl: string | null;
 }
@@ -15,7 +16,11 @@ export interface DirectoryIdentityFilter {
   studentIds: readonly string[];
   usernames: readonly string[];
 }
-export interface DirectoryPageOptions {
+export interface DirectoryNameOptions {
+  /** Request the registered name for an already-authorized management operation. */
+  includeFullName?: boolean;
+}
+export interface DirectoryPageOptions extends DirectoryNameOptions {
   query?: string;
   page: number;
   pageSize: number;
@@ -30,9 +35,9 @@ export interface DirectoryPage {
   pageSize: number;
 }
 export interface UserDirectory {
-  list(query?: string): Promise<DirectoryUser[]>;
+  list(query?: string, options?: DirectoryNameOptions): Promise<DirectoryUser[]>;
   page?(options: DirectoryPageOptions): Promise<DirectoryPage>;
-  get(uid: string): Promise<DirectoryUser | null>;
+  get(uid: string, options?: DirectoryNameOptions): Promise<DirectoryUser | null>;
 }
 
 export function directoryUserContext(user: DirectoryUser): UserContext {
@@ -58,7 +63,7 @@ export async function directoryPage(
     filter.uids.includes(user.uid) ||
     Boolean(user.studentId && filter.studentIds.includes(user.studentId)) ||
     filter.usernames.includes(user.username.toLocaleLowerCase());
-  const users = (await directory.list(options.query)).filter(
+  const users = (await directory.list(options.query, options)).filter(
     (user) =>
       (!options.uids || options.uids.includes(user.uid)) &&
       (!options.include || matches(user, options.include)) &&

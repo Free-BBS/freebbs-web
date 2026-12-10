@@ -82,6 +82,19 @@ describe('SystemSettingsPage', () => {
     );
     expect(within(navigation).queryByRole('link', { name: '负责人任命' })).not.toBeInTheDocument();
   });
+  it('shows the registered name while keeping the nickname and student number in the directory', async () => {
+    const registered = { ...person, fullName: '林示例', displayName: '目标昵称' };
+    setup((path) =>
+      path === '/system-settings' ? { ...bootstrap, users: [registered] } : undefined,
+    );
+    const directory = await screen.findByRole('complementary', { name: '用户列表' });
+    const row = within(directory).getByRole('button', { name: /林示例/ });
+    expect(within(row).getByText('目标昵称 · 2023000002')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '林示例' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('textbox', { name: '搜索姓名、用户名、学号或 UID' }),
+    ).toBeInTheDocument();
+  });
   it('mounts only the active directory panel and follows server pages', async () => {
     const request = setup((path) => {
       if (path === '/system-settings')
@@ -388,7 +401,7 @@ describe('SystemSettingsPage', () => {
     expect(screen.getByRole('checkbox', { name: /^发展端管理员/ })).toBeChecked();
     expect(screen.getByRole('button', { name: '保存身份设置' })).toBeDisabled();
     await userEvent.type(
-      screen.getByRole('textbox', { name: '搜索用户名、学号或 UID' }),
+      screen.getByRole('textbox', { name: '搜索姓名、用户名、学号或 UID' }),
       'missing',
     );
     await userEvent.click(screen.getByRole('button', { name: '搜索' }));

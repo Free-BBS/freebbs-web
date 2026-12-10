@@ -28,6 +28,8 @@ const normalized = (user: SystemSettingsUser | null) =>
       })
     : '';
 
+const identityCardName = (user: SystemSettingsUser) => user.fullName?.trim() || user.username;
+
 export function IdentitySettings({
   client,
   initial,
@@ -169,11 +171,11 @@ export function IdentitySettings({
           }}
         >
           <label>
-            <span className="sr-only">搜索用户名、学号或 UID</span>
+            <span className="sr-only">搜索姓名、用户名、学号或 UID</span>
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="搜索用户名、学号或 UID"
+              placeholder="搜索姓名、用户名、学号或 UID"
             />
           </label>
           <button type="submit" disabled={loading || saving}>
@@ -229,13 +231,16 @@ export function IdentitySettings({
                 {user.avatarUrl ? (
                   <img src={user.avatarUrl} alt="" />
                 ) : (
-                  (user.displayName || user.username).slice(0, 1)
+                  identityCardName(user).slice(0, 1)
                 )}
               </span>
               <span className="development-user-row-copy">
-                <strong>{user.username}</strong>
+                <strong>{identityCardName(user)}</strong>
                 <small>
-                  {user.displayName} · {user.studentId ?? '无学号'}
+                  {user.displayName && user.displayName !== identityCardName(user)
+                    ? `${user.displayName} · `
+                    : null}
+                  {user.studentId ?? '无学号'}
                 </small>
                 <span className="development-user-summary">
                   {labelsForRoles(user.roles).slice(0, 3).join(' · ') || '暂无组织身份'}
@@ -252,7 +257,7 @@ export function IdentitySettings({
             <header className="identity-editor-header">
               <div>
                 <p className="section-kicker">SELECTED USER</p>
-                <h3>{draft.displayName || draft.username}</h3>
+                <h3>{draft.fullName?.trim() || draft.displayName || draft.username}</h3>
                 <p>
                   {draft.username} · {draft.studentId ?? '无学号'} · {draft.uid}
                 </p>
