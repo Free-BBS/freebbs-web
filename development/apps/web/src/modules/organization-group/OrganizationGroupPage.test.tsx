@@ -232,6 +232,19 @@ describe('organization group user flows', () => {
     expect(screen.getByRole('tab', { name: '团支书授权' })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: '管理设置' })).not.toBeInTheDocument();
   });
+  it('opens the filtered ledger directly for readers who only have ledger access', async () => {
+    setup({
+      canViewAll: true,
+      ledgerOnly: true,
+      canSubmit: false,
+      allowedSubmitClassIds: [],
+    });
+    expect(await screen.findByRole('table', { name: '全系活动记录' })).toBeInTheDocument();
+    expect(screen.getAllByRole('tab')).toHaveLength(1);
+    expect(screen.getByRole('tab', { name: '活动台账' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByLabelText('筛选班级')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /导出/ })).not.toBeInTheDocument();
+  });
   it('keeps ordinary table scope explicit and offers no cross-user filters', async () => {
     setup();
     fireEvent.click(await screen.findByRole('tab', { name: '活动台账' }));
