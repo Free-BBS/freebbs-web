@@ -89,6 +89,8 @@ export interface OrganizationGroupWorkspace extends OrganizationGroupSettings {
   versions: OrganizationGroupVersion[];
   canManage: boolean;
   canViewAll?: boolean;
+  /** Access to the activity ledger alone, without the submission or materials workspace. */
+  ledgerOnly?: boolean;
   canGrantSecretaries?: boolean;
   canGrantManagers: boolean;
   canExport: boolean;

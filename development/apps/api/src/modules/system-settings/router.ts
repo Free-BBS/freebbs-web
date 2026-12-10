@@ -225,6 +225,7 @@ export function createSystemSettingsRouters(options: SystemSettingsOptions) {
         (result.user.previewing && !['GET', 'HEAD'].includes(request.method))
       )
         throw new HttpError(403, 'forbidden', '此身份无操作权限');
+      if (admin) response.setHeader('Cache-Control', 'private, no-store');
       response.locals.user = result.user;
       next();
     });
@@ -332,6 +333,7 @@ export function createSystemSettingsRouters(options: SystemSettingsOptions) {
         { page: 1, pageSize: 20 },
         options.authMode === 'demo',
         options.allowedUids,
+        { includeFullName: !actor(response).previewing },
       ),
       metadata(state),
       options.store.sportsTeams.list(),
@@ -355,6 +357,7 @@ export function createSystemSettingsRouters(options: SystemSettingsOptions) {
   });
   settings.get('/users', async (request, response) => {
     const filters = parseDirectoryFilters(request.query);
+    const nameOptions = { includeFullName: !actor(response).previewing };
     const paged = ['page', 'pageSize', 'roleKey', 'organizationId', 'admission'].some(
       (key) => key in request.query,
     );
@@ -368,8 +371,14 @@ export function createSystemSettingsRouters(options: SystemSettingsOptions) {
             filters,
             options.authMode === 'demo',
             options.allowedUids,
+            nameOptions,
           )
-        : await listSettingsUsers(options.store, requireDirectory(), filters.query ?? ''),
+        : await listSettingsUsers(
+            options.store,
+            requireDirectory(),
+            filters.query ?? '',
+            nameOptions,
+          ),
     );
   });
   settings.put('/users/:uid', async (request, response) =>

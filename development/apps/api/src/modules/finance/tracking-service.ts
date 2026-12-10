@@ -32,7 +32,11 @@ import { featureStorage } from '../../core/database/feature-storage.js';
 import { normalizeFinancePilotUids } from '../../config/finance-pilot.js';
 import { HttpError } from '../../core/errors/http-error.js';
 import { parseFinanceBudgetWorkbook, type FinanceImportParseOptions } from './import-parser.js';
-import { financeDepartmentAccess, isFinanceFinalReviewer } from './shared-access.js';
+import {
+  canImportFinanceBudget,
+  financeDepartmentAccess,
+  isFinanceFinalReviewer,
+} from './shared-access.js';
 import {
   FinancePrivateFileStore,
   type FinanceFilePurpose,
@@ -533,6 +537,7 @@ export class FinanceTrackingService {
       return {
         configured: false,
         canManageBudget: false,
+        canImportBudget: false,
         canManageReviewPolicies: false,
         ownerUid: null,
         departments: [],
@@ -555,6 +560,7 @@ export class FinanceTrackingService {
     return snapshot({
       configured: true,
       canManageBudget: this.isChief(actor) && !actor.previewing,
+      canImportBudget: canImportFinanceBudget(actor),
       canManageReviewPolicies: actor.rootAdmin === true && !actor.previewing,
       ownerUid: null,
       departments,
@@ -603,7 +609,7 @@ export class FinanceTrackingService {
   assertCanImport(actor: UserContext): void {
     this.requireActualIdentity(actor);
     if (this.storage === null) fail(503, 'finance_not_configured', '尚未配置财务私有存储目录');
-    if (!this.isChief(actor)) forbidden();
+    if (!canImportFinanceBudget(actor)) forbidden();
   }
 
   async previewImport(
@@ -702,7 +708,7 @@ export class FinanceTrackingService {
     const stored = await this.importStorage!.get(actor.uid);
     let summary: FinanceImportCommitResult['summary'] = { created: 0, updated: 0, unchanged: 0 };
     const workspace = await this.change(actor, (state) => {
-      if (!this.isChief(actor)) forbidden();
+      if (!canImportFinanceBudget(actor)) forbidden();
       const committed = state.importReceipts?.find(
         (receipt) => receipt.actorUid === actor.uid && receipt.previewId === previewId,
       );

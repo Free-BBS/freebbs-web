@@ -23,6 +23,7 @@ import type {
 } from '@freebbs-development/contracts';
 import { HttpError } from '../../core/errors/http-error.js';
 import type { AuthorizationContext } from '../../core/authorization/policy.js';
+import { roleContextForScopes } from '../../core/authorization/role-scope-context.js';
 
 export const WORKSPACE_ID = 'youth_league.organization';
 export const now = () => new Date().toISOString();
@@ -182,6 +183,23 @@ export const departmentMember = (user: UserContext) =>
   ) && canGrantClassSecretaries({ ...user, previewing: false });
 export const viewsAll = (s: OrganizationState, user: UserContext) =>
   manages(s, user) || departmentMember(user) || globalCounselor(user);
+
+function hasLedgerViewerRole(user: AuthorizationContext): boolean {
+  if (user.previewing || !user.roleScopes) return false;
+  return user.roles.some((role) => {
+    const tmsLeader = role === 'affiliation.tms_lead' || role === 'affiliation.tms_director';
+    const department =
+      /^youth_league\.(organization|freshman|volunteer|practice|research|humanities)\.(deputy_secretary|leader)$/.exec(
+        role,
+      )?.[1];
+    if (!tmsLeader && !department) return false;
+    return roleContextForScopes(user, [
+      { type: 'social_organization', id: tmsLeader ? 'tms' : 'tuanwei' },
+      { type: 'department', id: tmsLeader ? 'tms.position' : `youth_league.${department}` },
+    ]).roles.includes(role);
+  });
+}
+
 export const submitClasses = (s: OrganizationState, user: UserContext) =>
   secretaryClassIds(user).filter((id) => s.classes.some((row) => row.id === id));
 export function member(s: OrganizationState, user: UserContext) {
@@ -194,6 +212,9 @@ export const moduleAccess = (s: OrganizationState, user: UserContext) =>
 export function requireAccess(s: OrganizationState, user: UserContext) {
   if (!moduleAccess(s, user))
     fail(403, 'module_forbidden', '尚未配置您的组织组访问范围，请联系管理者');
+}
+export function requireLedgerAccess(s: OrganizationState, user: UserContext) {
+  if (!hasLedgerViewerRole(user)) requireAccess(s, user);
 }
 export function requireManager(s: OrganizationState, user: UserContext) {
   if (user.previewing || !manages(s, user))
@@ -261,11 +282,14 @@ export function editReason(s: OrganizationState, user: UserContext, e: StoredEnt
   if (!submitClasses(s, user).includes(e.classId)) return '已不在允许填报的班级范围';
   return null;
 }
-export function visibleEntry(s: OrganizationState, user: UserContext, e: StoredEntry) {
+function visibleWorkspaceEntry(s: OrganizationState, user: UserContext, e: StoredEntry) {
   if (!moduleAccess(s, user)) return false;
   if (viewsAll(s, user)) return true;
   // Historical view settings must never turn a secretary's own ledger into a shared ledger.
   return e.authorUid === user.uid;
+}
+export function visibleEntry(s: OrganizationState, user: UserContext, e: StoredEntry) {
+  return hasLedgerViewerRole(user) || visibleWorkspaceEntry(s, user, e);
 }
 export function visibleScope(
   s: OrganizationState,
@@ -341,6 +365,7 @@ export function entryDto(
 }
 export function workspaceDto(s: OrganizationState, user: UserContext): OrganizationGroupWorkspace {
   const manager = manages(s, user);
+  const ledgerViewer = hasLedgerViewerRole(user);
   const own = member(s, user);
   const y = year(s, s.settings.activeYearId);
   const reason = submissionReason(s, user, y);
@@ -354,7 +379,8 @@ export function workspaceDto(s: OrganizationState, user: UserContext): Organizat
     years: s.years.map((row) => ({ ...row, draft: manager ? row.draft : null })),
     versions: s.versions,
     canManage: manager,
-    canViewAll: viewsAll(s, user),
+    canViewAll: viewsAll(s, user) || ledgerViewer,
+    ...(ledgerViewer && !moduleAccess(s, user) ? { ledgerOnly: true } : {}),
     canGrantSecretaries: canGrantClassSecretaries(user) && !user.previewing,
     canGrantManagers: grantAdministrator(user),
     canExport: viewsAll(s, user) || (moduleAccess(s, user) && s.settings.ordinaryExport),
@@ -529,12 +555,14 @@ export function filteredEntries(
   s: OrganizationState,
   user: UserContext,
   query: OrganizationGroupEntryQuery,
+  { forExport = false }: { forExport?: boolean } = {},
 ) {
   const q = query.query?.toLocaleLowerCase() ?? '';
   const seeDifficulties = !s.settings.hideDifficulties || viewsAll(s, user);
+  const sharedLedger = !forExport && hasLedgerViewerRole(user);
   const rows = s.entries.filter(
     (e) =>
-      visibleEntry(s, user, e) &&
+      (sharedLedger || visibleWorkspaceEntry(s, user, e)) &&
       e.yearId === (query.yearId ?? s.settings.activeYearId) &&
       (!query.classId || e.classId === query.classId) &&
       (!query.activityTypeId || entryTypeIds(e).includes(query.activityTypeId)) &&

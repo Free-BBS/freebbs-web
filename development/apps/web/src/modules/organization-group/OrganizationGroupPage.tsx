@@ -95,9 +95,9 @@ export function OrganizationGroupPage({
   const year = workspace.years.find((item) => item.id === yearId) ?? workspace.years[0];
   const version = workspace.versions.find((item) => item.id === year?.currentVersionId);
   const tabs = [
-    ['form', '活动填报'],
+    ...(workspace.ledgerOnly ? [] : [['form', '活动填报']]),
     ['ledger', '活动台账'],
-    ['materials', '截止事项与资料'],
+    ...(workspace.ledgerOnly ? [] : [['materials', '截止事项与资料']]),
     ...(workspace.canManage || workspace.canGrantSecretaries ? [['rosters', '班级名单']] : []),
     ...(workspace.canGrantSecretaries ? [['secretaries', '团支书授权']] : []),
     ...(workspace.canManage ? [['settings', '管理设置']] : []),
@@ -155,37 +155,39 @@ export function OrganizationGroupPage({
       ) : null}
       {year ? (
         <>
-          <div id="og-form" role="tabpanel" aria-labelledby="og-tab-form" hidden={tab !== 'form'}>
-            {version ? (
-              <EntryForm
-                key={year.id}
-                api={api}
-                workspace={workspace}
-                year={year}
-                version={version}
-                onSaved={() => setRefresh((value) => value + 1)}
-              />
-            ) : (
-              <section className="og-panel og-empty">
-                <h2>{workspace.canManage ? '开始配置正式台账' : '台账正在准备中'}</h2>
-                <p role="status">
-                  {workspace.submissionBlockedReason ??
-                    '请联系管理员配置班级、成员名册和填报问卷。'}
-                </p>
-                {workspace.canManage ? (
-                  <button className="og-primary" type="button" onClick={() => setTab('settings')}>
-                    前往管理设置
-                  </button>
-                ) : null}
-              </section>
-            )}
-          </div>
+          {!workspace.ledgerOnly ? (
+            <div id="og-form" role="tabpanel" aria-labelledby="og-tab-form" hidden={tab !== 'form'}>
+              {version ? (
+                <EntryForm
+                  key={year.id}
+                  api={api}
+                  workspace={workspace}
+                  year={year}
+                  version={version}
+                  onSaved={() => setRefresh((value) => value + 1)}
+                />
+              ) : (
+                <section className="og-panel og-empty">
+                  <h2>{workspace.canManage ? '开始配置正式台账' : '台账正在准备中'}</h2>
+                  <p role="status">
+                    {workspace.submissionBlockedReason ??
+                      '请联系管理员配置班级、成员名册和填报问卷。'}
+                  </p>
+                  {workspace.canManage ? (
+                    <button className="og-primary" type="button" onClick={() => setTab('settings')}>
+                      前往管理设置
+                    </button>
+                  ) : null}
+                </section>
+              )}
+            </div>
+          ) : null}
           {tab === 'ledger' ? (
             <div id="og-ledger" role="tabpanel" aria-labelledby="og-tab-ledger">
               <Ledger key={year.id} api={api} workspace={workspace} year={year} refresh={refresh} />
             </div>
           ) : null}
-          {tab === 'materials' ? (
+          {tab === 'materials' && !workspace.ledgerOnly ? (
             <div id="og-materials" role="tabpanel" aria-labelledby="og-tab-materials">
               <Materials key={year.id} api={api} workspace={workspace} year={year} />
             </div>

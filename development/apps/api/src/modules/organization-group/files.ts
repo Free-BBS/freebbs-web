@@ -142,9 +142,12 @@ export async function cleanPending(directory: string, s: OrganizationState) {
   s.assets = s.assets.filter((a) => !ids.has(a.id));
 }
 export function visibleAsset(s: OrganizationState, user: UserContext, a: StoredAsset) {
-  if (!moduleAccess(s, user)) return false;
   if (!a.binding)
-    return a.ownerUid === user.uid && Date.parse(a.createdAt) >= Date.now() - 7 * 86400000;
+    return (
+      moduleAccess(s, user) &&
+      a.ownerUid === user.uid &&
+      Date.parse(a.createdAt) >= Date.now() - 7 * 86400000
+    );
   if (a.binding.kind === 'entry') {
     const e = s.entries.find((e) => e.id === a.binding!.id);
     return Boolean(

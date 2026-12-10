@@ -1,5 +1,6 @@
 import {
   DEPARTMENT_DIRECTORY,
+  FINANCE_BUDGET_IMPORT_OWNER_UID,
   financeWorkPortRoleScope,
   type FinanceDepartment,
   type FinancePaymentKind,
@@ -24,15 +25,24 @@ function appointments(actor: AuthorizationContext) {
   );
 }
 
+function hasFinanceReviewerAppointment(actor: AuthorizationContext): boolean {
+  return appointments(actor).some(
+    ({ roleKey, scope }) =>
+      globalScope(scope) &&
+      (roleKey === 'counselor.youth_league_secretary' || roleKey === 'counselor.youth_league'),
+  );
+}
+
 export function isFinanceFinalReviewer(actor: AuthorizationContext): boolean {
   if (actor.previewing || (actor.viewer && actor.viewer.uid !== actor.uid)) return false;
+  return actor.rootAdmin === true || hasFinanceReviewerAppointment(actor);
+}
+
+export function canImportFinanceBudget(actor: AuthorizationContext): boolean {
+  if (actor.previewing || (actor.viewer && actor.viewer.uid !== actor.uid)) return false;
   return (
-    actor.rootAdmin === true ||
-    appointments(actor).some(
-      ({ roleKey, scope }) =>
-        globalScope(scope) &&
-        (roleKey === 'counselor.youth_league_secretary' || roleKey === 'counselor.youth_league'),
-    )
+    (actor.rootAdmin === true && actor.uid === FINANCE_BUDGET_IMPORT_OWNER_UID) ||
+    hasFinanceReviewerAppointment(actor)
   );
 }
 

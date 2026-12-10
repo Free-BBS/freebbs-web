@@ -89,6 +89,22 @@ function centsOf(value: string): number {
 const amountText = (cents: number) => (cents / 100).toFixed(2);
 const requestId = () => globalThis.crypto.randomUUID();
 
+function budgetWarning(claim: FinanceClaimView, project?: FinanceBudgetSummary) {
+  if (!project || claim.status === 'received' || claim.status === 'withdrawn') return '';
+  const balance = claim.kind === 'reimbursement' ? project.reimbursement : project.directPayment;
+  const isDraft = claim.status === 'draft' || claim.status === 'returned';
+  const shortfall = (isDraft ? claim.amountCents : 0) - balance.remainingCents;
+  if (shortfall <= 0) return '';
+  return isDraft
+    ? `按当前余额，提交后项目${kindLabel(claim.kind)}额度预计超出 ${money(shortfall)}。`
+    : `当前项目${kindLabel(claim.kind)}额度已超出 ${money(shortfall)}。`;
+}
+
+function returnedNote(claim: FinanceClaimView) {
+  if (claim.status !== 'returned') return '';
+  return [...claim.history].reverse().find(({ action }) => action === 'return')?.note ?? '';
+}
+
 interface ProjectDraft extends Omit<
   FinanceBudgetInput,
   'reimbursementCents' | 'directPaymentCents'
@@ -186,36 +202,43 @@ export function FinanceWorkspace({ page, client, user: suppliedUser }: FinanceWo
   const [department, setDepartment] = useState('');
   const [selectedProject, setSelectedProject] = useState('');
   const [status, setStatus] = useState('');
+  const [claimScope, setClaimScope] = useState('all');
+  const [paymentKind, setPaymentKind] = useState('');
   const [search, setSearch] = useState('');
   const generation = useRef(0);
   const submissionRequestId = useRef(requestId());
 
-  const reload = useCallback(async () => {
-    const current = ++generation.current;
-    setLoading(true);
-    setError(null);
-    try {
-      const result = await activeClient.request<FinanceTrackingPayload>(BASE);
-      if (current === generation.current) {
-        setData(result);
-        setYear((selected) =>
-          page === 'claims'
-            ? ''
-            : result.projects.some((project) => project.year === selected)
-              ? selected
-              : ([...new Set(result.projects.map((project) => project.year))].sort().reverse()[0] ??
-                ''),
-        );
+  const reload = useCallback(
+    async (keepFilters = false) => {
+      const current = ++generation.current;
+      setLoading(true);
+      setError(null);
+      try {
+        const result = await activeClient.request<FinanceTrackingPayload>(BASE);
+        if (current === generation.current) {
+          setData(result);
+          if (!keepFilters)
+            setYear((selected) =>
+              page === 'claims'
+                ? ''
+                : result.projects.some((project) => project.year === selected)
+                  ? selected
+                  : ([...new Set(result.projects.map((project) => project.year))]
+                      .sort()
+                      .reverse()[0] ?? ''),
+            );
+        }
+      } catch (cause) {
+        if (current === generation.current) {
+          setError(messageOf(cause));
+          setData(null);
+        }
+      } finally {
+        if (current === generation.current) setLoading(false);
       }
-    } catch (cause) {
-      if (current === generation.current) {
-        setError(messageOf(cause));
-        setData(null);
-      }
-    } finally {
-      if (current === generation.current) setLoading(false);
-    }
-  }, [activeClient, page]);
+    },
+    [activeClient, page],
+  );
 
   useEffect(() => {
     setData(null);
@@ -226,6 +249,8 @@ export function FinanceWorkspace({ page, client, user: suppliedUser }: FinanceWo
     setDepartment('');
     setSelectedProject('');
     setStatus('');
+    setClaimScope('all');
+    setPaymentKind('');
     setSearch('');
     void reload();
     return () => {
@@ -312,10 +337,15 @@ export function FinanceWorkspace({ page, client, user: suppliedUser }: FinanceWo
         (!department || claim.departmentId === department) &&
         (!selectedProject || projectById.get(claim.projectId)?.id === selectedProject) &&
         (!status || claim.status === status) &&
+        (!paymentKind || claim.kind === paymentKind) &&
+        (claimScope !== 'mine' || claim.submitterUid === user?.uid) &&
+        (claimScope !== 'actionable' ||
+          claim.canEdit ||
+          claim.allowedActions.some((action) => action !== 'withdraw')) &&
         (!search ||
-          `${financeClaimTitle(claim)} ${claim.submitterDisplayName} ${projectById.get(claim.projectId)?.name ?? ''}`
+          `${financeClaimTitle(claim)} ${claim.submitterDisplayName} ${projectById.get(claim.projectId)?.code ?? ''} ${projectById.get(claim.projectId)?.name ?? ''}`
             .toLowerCase()
-            .includes(search.toLowerCase())),
+            .includes(search.trim().toLowerCase())),
     )
     .sort(
       (left, right) =>
@@ -352,6 +382,11 @@ export function FinanceWorkspace({ page, client, user: suppliedUser }: FinanceWo
         }
         actions={
           <div className="ft-actions">
+            {data?.configured && hasAccess && page === 'claims' ? (
+              <button type="button" disabled={loading || pending} onClick={() => void reload(true)}>
+                刷新进度
+              </button>
+            ) : null}
             {data?.canManageBudget ? (
               <button type="button" onClick={() => open({ kind: 'settings' })}>
                 预算目录
@@ -363,18 +398,18 @@ export function FinanceWorkspace({ page, client, user: suppliedUser }: FinanceWo
               </button>
             ) : null}
             {data?.canManageBudget && page === 'budget' ? (
-              <>
-                <button
-                  type="button"
-                  className="primary-button"
-                  onClick={() => open({ kind: 'project' })}
-                >
-                  录入项目预算
-                </button>
-                <button type="button" onClick={() => open({ kind: 'import' })}>
-                  导入 Excel
-                </button>
-              </>
+              <button
+                type="button"
+                className="primary-button"
+                onClick={() => open({ kind: 'project' })}
+              >
+                录入项目预算
+              </button>
+            ) : null}
+            {data?.canImportBudget === true && page === 'budget' ? (
+              <button type="button" onClick={() => open({ kind: 'import' })}>
+                导入 Excel
+              </button>
             ) : null}
             {page === 'claims' &&
             (data?.reimbursementDepartmentIds ?? data?.submittableDepartmentIds)?.length ? (
@@ -513,24 +548,48 @@ export function FinanceWorkspace({ page, client, user: suppliedUser }: FinanceWo
               </select>
             </label>
             {page === 'claims' ? (
-              <label>
-                办理状态
-                <select value={status} onChange={(event) => setStatus(event.target.value)}>
-                  <option value="">全部状态</option>
-                  {Object.entries(statusLabels).map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {value === 'school_review' ? '校财务流程中 / 系学生组审核中' : label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <>
+                <label>
+                  记录范围
+                  <select
+                    value={claimScope}
+                    onChange={(event) => setClaimScope(event.target.value)}
+                  >
+                    <option value="all">全部可见记录</option>
+                    {user?.uid ? <option value="mine">我提交的</option> : null}
+                    <option value="actionable">待我处理</option>
+                  </select>
+                </label>
+                <label>
+                  款项类型
+                  <select
+                    value={paymentKind}
+                    onChange={(event) => setPaymentKind(event.target.value)}
+                  >
+                    <option value="">全部类型</option>
+                    <option value="reimbursement">报销</option>
+                    <option value="direct_payment">代发</option>
+                  </select>
+                </label>
+                <label>
+                  办理状态
+                  <select value={status} onChange={(event) => setStatus(event.target.value)}>
+                    <option value="">全部状态</option>
+                    {Object.entries(statusLabels).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {value === 'school_review' ? '校财务流程中 / 系学生组审核中' : label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
             ) : null}
             <label className="ft-search">
               {page === 'budget' ? '查找项目' : '查找款项'}
               <input
                 type="search"
                 value={search}
-                placeholder={page === 'budget' ? '项目编号或名称' : '购买内容、项目或提交人'}
+                placeholder={page === 'budget' ? '项目编号或名称' : '购买内容、项目编号或提交人'}
                 onChange={(event) => setSearch(event.target.value)}
               />
             </label>
@@ -594,7 +653,9 @@ export function FinanceWorkspace({ page, client, user: suppliedUser }: FinanceWo
                       </div>
                       {(project.memberProjectIds?.length ?? 1) > 1 && data.canManageBudget ? (
                         <p className="ft-project-note">
-                          此额度池合并核算多个预算条目，请通过 Excel 导入更新原始预算。
+                          {data.canImportBudget === true
+                            ? '此额度池合并核算多个预算条目，请通过 Excel 导入更新原始预算。'
+                            : '此额度池由多个预算条目合计。请联系有导入权限的负责人更新原始预算。'}
                         </p>
                       ) : null}
                       {project.notes ? <p className="ft-project-note">{project.notes}</p> : null}
@@ -622,6 +683,8 @@ export function FinanceWorkspace({ page, client, user: suppliedUser }: FinanceWo
                 <div className="ft-claims">
                   {claims.map((claim) => {
                     const project = projectById.get(claim.projectId);
+                    const warning = budgetWarning(claim, project);
+                    const note = returnedNote(claim);
                     return (
                       <article className="ft-claim" key={claim.id}>
                         <header>
@@ -651,6 +714,8 @@ export function FinanceWorkspace({ page, client, user: suppliedUser }: FinanceWo
                         </header>
                         <Progress claim={claim} />
                         <p className="ft-handler">{handlingHint(claim)}</p>
+                        {note ? <p className="ft-handler">需补充内容 {note}</p> : null}
+                        {warning ? <p className="ft-warning">{warning}</p> : null}
                         <footer>
                           <span>
                             {claim.submitterDisplayName} · {dateLabel(claim.updatedAt)} 更新
@@ -659,7 +724,9 @@ export function FinanceWorkspace({ page, client, user: suppliedUser }: FinanceWo
                             type="button"
                             onClick={() => open({ kind: 'detail', id: claim.id })}
                           >
-                            详情与办理
+                            {claim.canEdit || claim.allowedActions.length
+                              ? '详情与办理'
+                              : '查看详情'}
                           </button>
                         </footer>
                       </article>
@@ -670,14 +737,18 @@ export function FinanceWorkspace({ page, client, user: suppliedUser }: FinanceWo
                 <AsyncState
                   state="empty"
                   title="暂无相关报销或代发记录"
-                  description="保存的草稿和提交后的办理进度会显示在这里。"
+                  description={
+                    data.claims.length
+                      ? '当前筛选条件下没有记录，可以调整记录范围、款项类型或办理状态。'
+                      : '保存的草稿和提交后的办理进度会显示在这里。'
+                  }
                 />
               )}
             </>
           )}
         </>
       )}
-      {data && modal?.kind === 'import' && data.canManageBudget ? (
+      {data?.canImportBudget === true && modal?.kind === 'import' ? (
         <BudgetImportDialog
           client={activeClient}
           departments={data.departments}
@@ -770,6 +841,7 @@ export function FinanceWorkspace({ page, client, user: suppliedUser }: FinanceWo
           key={modal.claim?.id ?? 'new-claim'}
           data={data}
           kind={modal.paymentKind}
+          initialSelection={{ year, organization, department, projectId: selectedProject }}
           client={activeClient}
           claim={modal.claim}
           pending={pending}
@@ -818,6 +890,7 @@ export function FinanceWorkspace({ page, client, user: suppliedUser }: FinanceWo
       {data && modal?.kind === 'action' ? (
         <ActionDialog
           claim={modal.claim}
+          budgetNotice={budgetWarning(modal.claim, projectById.get(modal.claim.projectId))}
           data={data}
           client={activeClient}
           action={modal.action}
@@ -846,8 +919,13 @@ export function FinanceWorkspace({ page, client, user: suppliedUser }: FinanceWo
                     }),
                   },
                 );
-                claim = updated.claims.find((item) => item.id === claim.id) ?? claim;
-                if (current === generation.current) setData(updated);
+                const saved = updated.claims.find((item) => item.id === claim.id);
+                if (current !== generation.current) return;
+                setData(updated);
+                if (!saved?.allowedActions.includes('submit'))
+                  throw new Error('当前申请已无法提交，请重新加载记录查看最新状态。');
+                claim = saved;
+                setModal({ kind: 'action', claim, action: 'submit' });
               }
               const updated = await activeClient.request<FinanceTrackingPayload>(
                 `${BASE}/claims/${encodeURIComponent(claim.id)}/actions`,
@@ -889,6 +967,10 @@ export function FinanceWorkspace({ page, client, user: suppliedUser }: FinanceWo
             </p>
             <Progress claim={detail} />
             <p>{handlingHint(detail)}</p>
+            {returnedNote(detail) ? (
+              <p className="ft-handler">需补充内容 {returnedNote(detail)}</p>
+            ) : null}
+            <BudgetNotice text={budgetWarning(detail, projectById.get(detail.projectId))} />
             <dl className="ft-detail-list">
               <dt>提交人</dt>
               <dd>{detail.submitterDisplayName}</dd>
@@ -995,7 +1077,7 @@ export function FinanceWorkspace({ page, client, user: suppliedUser }: FinanceWo
                   type="button"
                   onClick={() => open({ kind: 'claim', paymentKind: detail.kind, claim: detail })}
                 >
-                  编辑草稿
+                  {detail.status === 'returned' ? '按意见修改' : '编辑草稿'}
                 </button>
               ) : null}
               {detail.allowedActions.map((action) => (
@@ -1206,8 +1288,13 @@ function ProjectEditor({
   );
 }
 
+function BudgetNotice({ text }: { text: string }) {
+  return text ? <p className="ft-warning">{text}</p> : null;
+}
+
 function ActionDialog({
   claim,
+  budgetNotice,
   data,
   client,
   action,
@@ -1217,6 +1304,7 @@ function ActionDialog({
   onSave,
 }: {
   claim: FinanceClaimView;
+  budgetNotice: string;
   data: FinanceTrackingPayload;
   client: ApiClient;
   action: FinanceClaimAction;
@@ -1242,7 +1330,9 @@ function ActionDialog({
             : '请在学校财务系统完成对应审核后，再确认进入财务办理阶段。'
           : action === 'submit'
             ? undefined
-            : '此操作同步本笔办理记录。';
+            : action === 'withdraw'
+              ? '撤回后会释放本笔已占用的预算额度。如需继续办理，请新建一笔申请。'
+              : '此操作同步本笔办理记录。';
   return (
     <DialogForm
       open
@@ -1266,7 +1356,11 @@ function ActionDialog({
                 claim.directPayment.hourlyRateCents <= 0 ||
                 !claim.directPayment.proofFileIds.length))
           ) {
-            setLocalError('请先编辑草稿，补全发票或代发信息、收款人及工作证明');
+            setLocalError(
+              claim.kind === 'reimbursement'
+                ? '请先编辑草稿，补全发票金额、收款人姓名及学号'
+                : '请先编辑草稿，补全代发金额、时薪、工作内容、收款人及工作证明',
+            );
             return;
           }
           if (requirements.some((item) => !checklist.includes(item.key))) {
@@ -1283,6 +1377,9 @@ function ActionDialog({
       }}
     >
       <div className="ft-form">
+        {['submit', 'approve', 'record_school_submission'].includes(action) ? (
+          <BudgetNotice text={budgetNotice} />
+        ) : null}
         {action === 'submit' ? (
           <>
             <FinanceGuide guide={guide} kind={claim.kind} client={client} embedded />
@@ -1472,6 +1569,9 @@ function SettingsEditor({
                     }}
                   />
                 </label>
+                <p className="ft-explanation">
+                  请填写已有最终审核资格的账号 UID。名单会将审核范围缩小到这些账号。
+                </p>
               </details>
             ) : department.reviewPolicy ? (
               <p className="ft-review-policy">仅指定审核人可处理审核，由最高管理员维护</p>

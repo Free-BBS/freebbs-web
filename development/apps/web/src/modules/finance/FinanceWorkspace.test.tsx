@@ -184,7 +184,11 @@ describe('FinanceWorkspace', () => {
     const department = within(dialog).getByLabelText('所属部门');
     const project = within(dialog).getByLabelText('预算项目');
     expect(within(organization).queryByRole('option', { name: '学生会' })).not.toBeInTheDocument();
+    expect(project).toHaveValue('');
+    await userEvent.selectOptions(organization, 'youth_league');
+    await userEvent.selectOptions(department, 'practice');
     expect(within(project).getByRole('option', { name: /2-1-1 暑期实践/ })).toBeInTheDocument();
+    await userEvent.selectOptions(project, 'project-1');
     await userEvent.selectOptions(organization, 'sports');
     expect(department).toHaveValue('');
     expect(project).toHaveValue('');
@@ -335,7 +339,7 @@ describe('FinanceWorkspace', () => {
       allowedActions: ['confirm_received' as const],
     };
     const { request } = setup(fixture({ claims: [payable] }), 'claims');
-    await userEvent.click(await screen.findByRole('button', { name: '详情与办理' }));
+    await userEvent.click(await screen.findByRole('button', { name: /详情/ }));
     expect(screen.queryByRole('button', { name: '同意初审' })).not.toBeInTheDocument();
     expect(screen.getByText(claim.payeeStudentId, { exact: false })).toBeInTheDocument();
     expect(screen.getByText('已授权工作口经费负责人')).toBeInTheDocument();
@@ -382,7 +386,7 @@ describe('FinanceWorkspace', () => {
           : {}),
       };
       const { request } = setup(fixture({ claims: [ready] }), 'claims');
-      await userEvent.click(await screen.findByRole('button', { name: '详情与办理' }));
+      await userEvent.click(await screen.findByRole('button', { name: /详情/ }));
       await userEvent.click(screen.getByRole('button', { name: action }));
       const dialog = screen.getByRole('dialog', { name: action });
       if (kind === 'direct_payment') {
@@ -458,8 +462,14 @@ describe('FinanceWorkspace', () => {
     });
   });
 
-  it('updates the final reviewer budget view only after the Excel preview is explicitly committed', async () => {
-    const { request } = setup(fixture({ canManageBudget: true }));
+  it('keeps manual budget management available without giving the account Excel import', async () => {
+    setup(fixture({ canManageBudget: true, canImportBudget: false }));
+    expect(await screen.findByRole('button', { name: '录入项目预算' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '导入 Excel' })).not.toBeInTheDocument();
+  });
+
+  it('updates the budget view only after an authorized Excel import is explicitly committed', async () => {
+    const { request } = setup(fixture({ canManageBudget: true, canImportBudget: true }));
     await userEvent.click(await screen.findByRole('button', { name: '导入 Excel' }));
     await userEvent.upload(
       screen.getByLabelText('预算 Excel 文件'),
@@ -495,7 +505,11 @@ describe('FinanceWorkspace', () => {
       screen.queryByRole('table', { name: '导入后的活动预算 分项余额' }),
     ).not.toBeInTheDocument();
     request.mockResolvedValueOnce({
-      workspace: fixture({ canManageBudget: true, projects: [importedProject] }),
+      workspace: fixture({
+        canManageBudget: true,
+        canImportBudget: true,
+        projects: [importedProject],
+      }),
       summary: { created: 1, updated: 0, unchanged: 0 },
     });
     fireEvent.submit(screen.getByRole('dialog').querySelector('form')!);
@@ -515,10 +529,10 @@ describe('FinanceWorkspace', () => {
       }),
       'claims',
     );
-    await screen.findByRole('button', { name: '详情与办理' });
+    await screen.findByRole('button', { name: /详情/ });
     expect(screen.queryByRole('button', { name: '新增报销' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '预算目录' })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: '详情与办理' }));
+    await userEvent.click(screen.getByRole('button', { name: /详情/ }));
     expect(screen.getByRole('dialog', { name: '款项详情与办理记录' })).toHaveTextContent(
       '实践手册',
     );
@@ -529,7 +543,7 @@ describe('FinanceWorkspace', () => {
 
   it('preserves a date-only external submission value without inventing a submission time', async () => {
     setup(fixture(), 'claims');
-    await userEvent.click(await screen.findByRole('button', { name: '详情与办理' }));
+    await userEvent.click(await screen.findByRole('button', { name: /详情/ }));
     const dialog = screen.getByRole('dialog', { name: '款项详情与办理记录' });
     const dateValue = within(dialog).getByText('外部提交时间').nextElementSibling;
     expect(dateValue).toHaveTextContent(/^2026-10-23$/);
@@ -667,7 +681,7 @@ describe('FinanceWorkspace', () => {
       checklist: [],
     };
     const { request } = setup(fixture({ claims: [draft] }), 'claims');
-    await userEvent.click(await screen.findByRole('button', { name: '详情与办理' }));
+    await userEvent.click(await screen.findByRole('button', { name: /详情/ }));
     await userEvent.click(screen.getByRole('button', { name: '提交辅导员审核' }));
     const dialog = screen.getByRole('dialog', { name: '提交辅导员审核' });
     await userEvent.click(within(dialog).getByRole('button', { name: '提交辅导员审核' }));
@@ -756,7 +770,7 @@ describe('FinanceWorkspace', () => {
       ],
     };
     setup(fixture({ claims: [legacy] }), 'claims');
-    await userEvent.click(await screen.findByRole('button', { name: '详情与办理' }));
+    await userEvent.click(await screen.findByRole('button', { name: /详情/ }));
     const dialog = screen.getByRole('dialog', { name: '款项详情与办理记录' });
     expect(within(dialog).getByText('辅导员确认财务办理').nextElementSibling).toHaveTextContent(
       '尚未确认',
@@ -769,7 +783,7 @@ describe('FinanceWorkspace', () => {
     expect(within(dialog).getByText('辅导员 · 系内初审已通过（旧版记录）')).toBeInTheDocument();
   });
 
-  it('saves a new application, opens its material review directly, and waits for explicit final submission', async () => {
+  it('opens material review and retries submission with the saved checklist revision', async () => {
     const { request } = setup(fixture(), 'claims');
     await userEvent.click(await screen.findByRole('button', { name: '新增报销' }));
     let dialog = screen.getByRole('dialog', { name: '新增报销' });
@@ -800,11 +814,15 @@ describe('FinanceWorkspace', () => {
     request.mockResolvedValueOnce(
       fixture({ claims: [claim, { ...draft, checklist: checked, revision: 2 }] }),
     );
+    request.mockRejectedValueOnce(new Error('提交暂时失败，请重试'));
     request.mockResolvedValueOnce(
       fixture({
         claims: [claim, { ...draft, checklist: checked, revision: 3, status: 'department_review' }],
       }),
     );
+    await userEvent.click(within(dialog).getByRole('button', { name: '提交辅导员审核' }));
+    await within(dialog).findByText('提交暂时失败，请重试');
+    expect(within(dialog).getByLabelText(financeClaimChecklist(draft)[0].label)).toBeChecked();
     await userEvent.click(within(dialog).getByRole('button', { name: '提交辅导员审核' }));
     await screen.findByText('办理进度已更新');
     expect(request.mock.calls[2][0]).toBe('/finance/tracking/claims/created-claim');
@@ -814,6 +832,88 @@ describe('FinanceWorkspace', () => {
       action: 'submit',
       note: '',
     });
+    expect(request.mock.calls[4][0]).toBe('/finance/tracking/claims/created-claim/actions');
+    expect(JSON.parse(request.mock.calls[4][1].body)).toMatchObject({
+      revision: 2,
+      action: 'submit',
+    });
+  });
+
+  it('separates my requests and real pending actions from other visible requests', async () => {
+    setup(
+      fixture({
+        claims: [
+          {
+            ...claim,
+            items: [{ description: '本人已提交', quantity: '1' }],
+            allowedActions: ['withdraw'],
+          },
+          {
+            ...claim,
+            id: 'restricted',
+            submitterUid: 'peer',
+            items: [{ description: '专属审核项目', quantity: '1' }],
+          },
+          {
+            ...claim,
+            id: 'reviewable',
+            submitterUid: 'peer',
+            allowedActions: ['approve'],
+            items: [{ description: '待本人审核', quantity: '1' }],
+          },
+        ],
+      }),
+      'claims',
+    );
+    const range = await screen.findByLabelText('记录范围');
+    await userEvent.selectOptions(range, 'mine');
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    expect(screen.getByRole('article')).toHaveTextContent('本人已提交');
+    await userEvent.selectOptions(range, 'actionable');
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    expect(screen.getByRole('article')).toHaveTextContent('待本人审核');
+    await userEvent.selectOptions(screen.getByLabelText('款项类型'), 'direct_payment');
+    expect(screen.queryAllByRole('article')).toHaveLength(0);
+  });
+
+  it('shows the already-incurred overage when reviewing a claim mapped to a pooled budget', async () => {
+    const pooled = {
+      ...project,
+      memberProjectIds: ['invoice-project'],
+      reimbursement: { ...project.reimbursement, remainingCents: -5000, overBudget: true },
+    };
+    setup(
+      fixture({
+        projects: [pooled],
+        claims: [{ ...claim, projectId: 'invoice-project', allowedActions: ['approve'] }],
+      }),
+      'claims',
+    );
+    expect(await screen.findByRole('article')).toHaveTextContent(/额度已超出.*50\.00/);
+    await userEvent.click(screen.getByRole('button', { name: /详情/ }));
+    const details = screen.getByRole('dialog', { name: '款项详情与办理记录' });
+    expect(details).toHaveTextContent(/额度已超出.*50\.00/);
+    await userEvent.click(within(details).getByRole('button', { name: '同意初审' }));
+    expect(screen.getByRole('dialog', { name: '同意初审' })).toHaveTextContent(
+      /额度已超出.*50\.00/,
+    );
+  });
+
+  it('refreshes without clearing the selected project and starts an authorized draft from that project', async () => {
+    const { request } = setup(cascadeFixture(), 'claims');
+    await screen.findAllByRole('article');
+    await userEvent.selectOptions(screen.getByLabelText('项目'), 'office-project');
+    await userEvent.click(screen.getByRole('button', { name: '刷新进度' }));
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+    expect(await screen.findByLabelText('项目')).toHaveValue('office-project');
+    await userEvent.click(screen.getByRole('button', { name: '新增报销' }));
+    const editor = within(screen.getByRole('dialog', { name: '新增报销' }));
+    expect(editor.getByLabelText('所属部门')).toHaveValue('office');
+    expect(editor.getByLabelText('预算项目')).toHaveValue('office-project');
+    await userEvent.type(editor.getByLabelText('收款人姓名'), '待保存同学');
+    await userEvent.click(editor.getByRole('button', { name: '取消' }));
+    expect(editor.getByRole('status')).toHaveTextContent('修改尚未保存');
+    expect(editor.getByLabelText('收款人姓名')).toHaveValue('待保存同学');
   });
 
   it.each(['ambiguous', 'another-owner'] as const)(
@@ -860,7 +960,7 @@ describe('FinanceWorkspace', () => {
       invoiceLines: [{ category: 'activity_materials', amountCents: 20000, repeatCount: 1 }],
     };
     const { request } = setup(fixture({ claims: [draft] }), 'claims');
-    await userEvent.click(await screen.findByRole('button', { name: '详情与办理' }));
+    await userEvent.click(await screen.findByRole('button', { name: /详情/ }));
     await userEvent.click(screen.getByRole('button', { name: '编辑草稿' }));
     const dialog = screen.getByRole('dialog', { name: '编辑报销草稿' });
     request.mockResolvedValueOnce(
