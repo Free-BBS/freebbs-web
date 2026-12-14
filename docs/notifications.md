@@ -6,7 +6,7 @@
 
 ## 邮件投递
 
-每位收件人的站内通知和邮件任务在同一数据库事务中写入。邮件配置沿用 `BOTMAIL_SMTP`、`BOTMAIL_SMTP_PORT`、`BOTMAIL_USER`、`BOTMAIL_PASS`、`BOTMAIL_FROM`；详情链接使用 `PUBLIC_WEB_URL`。站内通知发布成功代表邮件已经入队，实际邮件发送由每 15 秒运行的后台任务处理。
+每位收件人的站内通知和邮件任务在同一数据库事务中写入。发件邮箱由管理员在 `/system-settings/mail` 按用途和优先级配置，未调整时沿用 `BOTMAIL_SMTP`、`BOTMAIL_SMTP_PORT`、`BOTMAIL_USER`、`BOTMAIL_PASS`、`BOTMAIL_FROM`；详情链接使用 `PUBLIC_WEB_URL`。站内通知发布成功代表邮件已经入队，实际邮件发送由每 15 秒运行的后台任务处理。
 
 生产部署在后端服务使用的环境文件（默认 `/etc/free-bbs/free-bbs.env`）中明确配置站点地址，并重新启动后端以加载配置：
 

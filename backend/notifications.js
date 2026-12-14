@@ -2,7 +2,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const express = require('express');
-const nodemailer = require('nodemailer');
+const { sendWithPriority } = require('./mailer');
 const config = require('./config');
 const { moderationNotificationPreview } = require('./moderation-notifications');
 
@@ -238,37 +238,24 @@ function parseNotificationWebUrl(publicWebUrl, nodeEnvironment) {
 
 function createNotificationEmailSender({
   mail = config.mail,
+  mailSettings,
   publicWebUrl = config.publicWebUrl,
   nodeEnvironment = process.env.NODE_ENV,
 } = {}) {
-  let transporter;
   return async (item) => {
     // Validate at delivery so a configuration problem leaves notifications queued.
     const publicUrl = parseNotificationWebUrl(publicWebUrl, nodeEnvironment);
-    if (!mail.host || !mail.user || !mail.pass || !mail.from) {
-      const error = new Error('Notification SMTP is not configured');
-      error.code = 'smtp_unconfigured';
-      throw error;
-    }
     if (!item.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(item.email)) {
       const error = new Error('Notification recipient has no email');
       error.code = 'recipient_email_unavailable';
       throw error;
     }
-    if (!transporter) {
-      transporter = nodemailer.createTransport({
-        host: mail.host,
-        port: mail.port,
-        secure: mail.port === 465,
-        auth: { user: mail.user, pass: mail.pass },
-        connectionTimeout: 10000,
-        greetingTimeout: 10000,
-        socketTimeout: 30000,
-      });
-    }
+    const purpose = ['weekly_digest', 'announcement', 'ai_task'].includes(item.kind)
+      ? item.kind
+      : 'notification';
+    const accounts = mailSettings ? await mailSettings.forPurpose(purpose) : [mail];
     const rendered = renderNotificationEmail(item, publicUrl);
-    await transporter.sendMail({
-      from: mail.from,
+    await sendWithPriority(accounts, {
       to: item.email,
       subject: `FREE-BBS · ${item.title}`,
       text: rendered.text,

@@ -139,6 +139,7 @@ echo "[ci] authentication and typography preferences tests"
 npm run test:auth
 npm run test:privacy-policy
 npm run test:teacher-accounts
+node --test backend/mail-settings.test.js scripts/system-settings-mail.test.js
 npm run test:identity-usability
 
 echo "[ci] workbench and schedule planner tests"

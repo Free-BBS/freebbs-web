@@ -1098,6 +1098,7 @@ test(
         assert.equal(managed.status, 200);
         assert.deepEqual(managed.data.access, {
           admin: false,
+          lecturer: false,
           minister: false,
           staff: true,
           revoked: false,
