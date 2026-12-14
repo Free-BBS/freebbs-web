@@ -171,7 +171,11 @@
     const { access, batches } = await api('/');
     const open = openRegistrations(batches);
     const allApplied = open.length > 0 && open.every(({ hasApplied }) => Boolean(hasApplied));
-    const applyLabel = allApplied ? '修改填写内容' : '我要报名';
+    const applyLabel = !allApplied
+      ? '我要报名'
+      : open.some((batch) => batch.assignedCourseId)
+        ? '查看报名结果'
+        : '修改填写内容';
     const apply = open.length
       ? link(
           applyLabel,
@@ -205,7 +209,7 @@
         `<li class="training-row"><div><h2>${escape(batch.title)}</h2><p>截止时间：${date(
           batch.closesAt,
         )}（北京时间）</p></div>${link(
-          batch.hasApplied ? '修改填写内容' : '填写报名',
+          batch.assignedCourseId ? '查看录取结果' : batch.hasApplied ? '修改填写内容' : '填写报名',
           route('apply', batch.slug),
           'primary',
         )}</li>`,
@@ -226,7 +230,7 @@
     const actions =
       (access.minister ? button('新建报名批次', 'id="training-new"', 'primary') : '') +
       (access.admin ? link('用户管理', '/adminusers') : '');
-    const reviewLabels = { published: '录取名单', closed: '审核与排班' };
+    const reviewLabels = { open: '讲师分配', published: '录取名单', closed: '审核与排班' };
     const markup = batches
       .map((batch) => {
         const reviewLabel = reviewLabels[batch.phase] || '查看已提交人员';
@@ -561,6 +565,16 @@
     const batch = await api(endpoint);
     const { application } = batch;
     const intro = `${date(batch.opensAt)} 至 ${date(batch.closesAt)}（北京时间）`;
+    if (application?.assignedCourseId) {
+      setPage(
+        `${batch.title} · 讲师报名`,
+        empty(`你已被录取为「${application.assignedCourse}」的讲师。如需调整，请联系学培部。`),
+        intro,
+        link('管理本课程', coursePage(application.assignedCourseId, true), 'primary'),
+        back,
+      );
+      return;
+    }
     if (application && batch.phase !== 'open') {
       let status = '报名已提交。录取发布后可在这里查看结果。';
       if (batch.phase === 'published') {
@@ -584,6 +598,9 @@
     const markup =
       `<form class="training-form training-panel">` +
       `${submittedNote}` +
+      (application?.releasedPreferences?.length
+        ? `<p>以下志愿已公布讲师，不再参与排班：${escape(application.releasedPreferences.join('、'))}。你仍可调整其他志愿。</p>`
+        : '') +
       `<fieldset><legend>报名课堂</legend><p>添加科目后使用「上移」「下移」调整志愿顺位。</p>` +
       `<div class="training-inline"><label class="visually-hidden" for="training-pick">选择报名科目</label>` +
       `<select id="training-pick"><option value="">选择科目</option>${batch.courses
@@ -711,6 +728,116 @@
     });
   }
 
+  function earlyLecturers(courses, applications, batch, endpoint, placements, open) {
+    const byCourse = new Map(
+      courses.map((course) => [course.id, { course, candidates: [], names: [] }]),
+    );
+    for (const applicant of applications) {
+      const reservedId =
+        placements.get(applicant.id) ??
+        applicant.preferences.find((item) => item.decision === 'accept')?.courseId;
+      applicant.preferences.forEach(({ courseId, decision }, index) => {
+        const row = byCourse.get(courseId);
+        const selected = placements.get(applicant.id) === courseId;
+        const unavailable =
+          decision === 'deny'
+            ? '已否决'
+            : reservedId && reservedId !== courseId
+              ? `已分配至${byCourse.get(reservedId).course.title}`
+              : '';
+        row.candidates.push({ applicant, rank: index + 1, selected, unavailable });
+        if (selected) row.names.push(applicant.fullName);
+      });
+    }
+
+    const rows = [...byCourse.values()]
+      .filter((row) => open || row.names.length)
+      .sort((a, b) => Number(!a.candidates.length) - Number(!b.candidates.length));
+    const markup =
+      `<section class="training-panel"><h2>${open ? '提前分配讲师' : '已提前发布的课程'}</h2>` +
+      (open
+        ? '<p>签名后立即公开本课和讲师，并通知录取者。本课停止报名，其他课程继续开放。每位讲师限一门课。</p>'
+        : '<p>统一排班会保留以下安排。若要重新排班，请先撤回对应课程。</p>') +
+      '<ul class="training-stack training-placements">' +
+      rows
+        .map(
+          ({ course, candidates, names }) =>
+            `<li class="training-row"><div><h3>${escape(course.title)}${course.offered ? '' : '（自选）'}${course.teacher ? ` <small>${escape(course.teacher)}</small>` : ''}</h3>` +
+            `<p>${names.length ? '已发布' : `${candidates.length} 人报名`} · ${course.capacity ? `${course.capacity} 个讲师名额` : '待设名额'}</p></div>` +
+            (names.length ? `<strong>${escape(names.join('、'))}</strong>` : '') +
+            (candidates.length
+              ? button(
+                  names.length ? '调整分配' : '分配讲师',
+                  `data-lecturers="${course.id}" aria-label="${names.length ? '调整分配' : '分配讲师'} · ${escape(course.title)}"`,
+                )
+              : '<small>暂无报名</small>') +
+            '</li>',
+        )
+        .join('') +
+      '</ul></section>';
+
+    function edit({ course, candidates, names }) {
+      const modal = dialog(
+        `${course.title} · 分配讲师`,
+        '<form class="training-form">' +
+          (course.capacity
+            ? `<p>最多选 ${course.capacity} 人。签名后立即公布讲师名单，录取或被替换的讲师会收到站内通知。${names.length ? '取消全部勾选可撤回本课。' : ''}</p>`
+            : '<label>自选课讲师名额<input name="capacity" type="number" min="1" max="20" value="1" required></label>') +
+          '<div class="training-stack training-candidates">' +
+          candidates
+            .sort((a, b) => a.rank - b.rank)
+            .map(
+              ({ applicant, rank, selected, unavailable }) =>
+                `<label><input type="checkbox" name="lecturer" value="${applicant.id}" ${selected ? 'checked' : ''} ${unavailable ? 'disabled' : ''}>` +
+                `<span>${escape(applicant.fullName)}（${escape(applicant.studentId)}）· 第 ${rank} 志愿` +
+                `${unavailable ? ` · ${escape(unavailable)}` : ''}</span></label>`,
+            )
+            .join('') +
+          `</div>${errorField}<div class="training-actions">${button('取消', 'data-close')}${submit('签名并发布')}</div></form>`,
+      );
+      const form = modal.querySelector('form');
+      const action = form.querySelector('[type=submit]');
+      const selectedIds = () => new FormData(form).getAll('lecturer').map(Number);
+      function updateAction() {
+        showError(form, '');
+        const selected = selectedIds();
+        action.textContent = names.length && !selected.length ? '签名并撤回' : '签名并发布';
+        action.disabled =
+          selected.length === names.length &&
+          selected.every((id) => placements.get(id) === course.id);
+      }
+      form.addEventListener('change', updateAction);
+      updateAction();
+      form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        if (action.disabled) return;
+        const applicationIds = selectedIds();
+        const capacity = course.capacity || Number(new FormData(form).get('capacity'));
+        if (applicationIds.length > capacity) {
+          showError(form, `最多选择 ${capacity} 人，请先取消多余的勾选`);
+          return;
+        }
+        captureSignature(null, (signature) =>
+          run(form, action, async () => {
+            await api(`${endpoint}/courses/${course.id}/lecturers`, 'PUT', {
+              revision: batch.revision,
+              applicationIds,
+              signature,
+              ...(!course.capacity ? { capacity } : {}),
+            });
+            await renderReview();
+            modal.close();
+            content
+              .querySelector(`[data-lecturers="${course.id}"]`)
+              ?.focus({ preventScroll: true });
+            tell(`${course.title}的讲师安排已${applicationIds.length ? '发布' : '撤回'}`);
+          }),
+        );
+      });
+    }
+    return { markup, edit: (id) => edit(byCourse.get(id)) };
+  }
+
   async function renderReview() {
     const endpoint = batchEndpoint(reviewSlug);
     const {
@@ -719,9 +846,28 @@
       courses,
       applications,
       published,
+      earlyAssignments = [],
     } = await api(`${endpoint}/review`);
     const currentPhase = responsePhase || (published ? 'published' : 'closed');
     const canReview = currentPhase === 'closed';
+    const placements = new Map(earlyAssignments.map((item) => [item.applicationId, item.courseId]));
+    const released = new Set(placements.values());
+    const early =
+      currentPhase === 'open' || placements.size
+        ? earlyLecturers(
+            courses,
+            applications,
+            batch,
+            endpoint,
+            placements,
+            currentPhase === 'open',
+          )
+        : null;
+    function bindEarly() {
+      content.querySelectorAll('[data-lecturers]').forEach((control) => {
+        control.addEventListener('click', () => early.edit(Number(control.dataset.lecturers)));
+      });
+    }
     const courseById = new Map(courses.map((course) => [course.id, course]));
     const applicationById = new Map(
       applications.map((application) => [application.id, application]),
@@ -732,6 +878,7 @@
     const disabled = canReview ? '' : 'disabled';
     const selected = (value, actual) => (value === actual ? 'selected' : '');
     const courseList = courses
+      .filter((course) => !released.has(course.id))
       .map(
         (course) =>
           `<form class="training-inline training-review-row" data-course="${course.id}">` +
@@ -747,6 +894,12 @@
       )
       .join('');
     const decisions = { accept: '保送', deny: '否决' };
+    function preferenceStatus(applicantId, courseId, decision) {
+      if (placements.has(applicantId))
+        return placements.get(applicantId) === courseId ? '已提前录取' : '已录取至其他课程';
+      if (released.has(courseId)) return '本课已公布讲师';
+      return decisions[decision] || (published ? '常规排班' : '待报名截止后审核');
+    }
     const applicationList = applications
       .map(
         (application) =>
@@ -774,7 +927,7 @@
                 }" data-preference="${preference}"><strong>${index + 1}. ${escape(
                   courseById.get(preference).title,
                 )}</strong>${
-                  canReview
+                  canReview && !placements.has(application.id) && !released.has(preference)
                     ? `<label>审核决定<select name="decision">` +
                       `<option value="" ${selected(null, decision)}>按志愿排班</option>` +
                       `<option value="accept" ${selected('accept', decision)}>保送</option>` +
@@ -782,7 +935,7 @@
                         'deny',
                         decision,
                       )}>否决</option></select></label>${submit('保存')}`
-                    : `<span>${decisions[decision] || (published ? '常规排班' : '待报名截止后审核')}</span>`
+                    : `<span>${preferenceStatus(application.id, preference, decision)}</span>`
                 }${errorField}</form></li>`,
             )
             .join('')}</ol></div></details>`,
@@ -824,14 +977,13 @@
 
     if (!canReview && !published) {
       setPage(
-        `${batch.title} · 已提交报名人员`,
-        `${applicationsPanel}${coursesPanel}`,
-        `当前状态：${phases[currentPhase]}（报名时间：${date(batch.opensAt)} 至 ${date(
-          batch.closesAt,
-        )}，北京时间）。报名期间可随时查看已提交人员；点击「修改发布状态」切换为「报名已截止」后，即可审核、排班并发布录取。`,
+        `${batch.title} · ${early ? '讲师分配' : '已提交报名人员'}`,
+        early ? early.markup + applicationsPanel : applicationsPanel + coursesPanel,
+        `${phases[currentPhase]} · ${date(batch.opensAt)} 至 ${date(batch.closesAt)}（北京时间）`,
         headerActions,
         backTo('管理小班辅导', managementPage),
       );
+      bindEarly();
       content
         .querySelector('#training-edit-status')
         ?.addEventListener('click', () =>
@@ -864,7 +1016,7 @@
     }</section>`;
     setPage(
       `${batch.title} · ${published ? '录取名单' : '审核与排班'}`,
-      `${coursesPanel}${applicationsPanel}${schedule}`,
+      `${early?.markup || ''}${courseList ? coursesPanel : ''}${applicationsPanel}${schedule}`,
       '',
       headerActions,
       backTo('管理小班辅导', managementPage),
@@ -877,6 +1029,7 @@
     applications.forEach((application) => {
       showSignature(content.querySelector(`#application-${application.id}`), application.signature);
     });
+    bindEarly();
     const schedulePanel = content.querySelector('#training-schedule');
     if (published) {
       showSignature(schedulePanel, published.signature.strokes);
@@ -975,7 +1128,7 @@
             signature,
           });
           await renderReview();
-          tell('录取名单已发布，已向录取讲师发送站内通知');
+          tell('录取名单已发布，已向新录取讲师发送站内通知');
         }),
       ),
     );

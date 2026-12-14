@@ -1,8 +1,15 @@
-function makeSchedule(courses, applications, choices) {
+function makeSchedule(courses, applications, choices, early = []) {
   const available = new Map(courses.map(({ id, capacity }) => [id, capacity]));
-  const assignments = [];
-  const placed = new Set();
-  const remaining = applications.filter(({ preferences }) => preferences.length);
+  const assignments = [...early];
+  const placed = new Set(early.map((item) => item.applicationId));
+  // Publishing a course closes all its seats. Rank the remaining open choices only.
+  for (const { courseId } of early) available.delete(courseId);
+  const remaining = applications
+    .filter((item) => !placed.has(item.id))
+    .map((item) => ({
+      ...item,
+      preferences: item.preferences.filter((pref) => available.has(pref.courseId)),
+    }));
   const ranks = remaining.reduce(
     (maximum, { preferences }) => Math.max(maximum, preferences.length),
     0,

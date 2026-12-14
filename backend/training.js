@@ -11,10 +11,9 @@ const MAX_LECTURERS = 20;
 const DEFAULT_QUESTIONS = ['讲解清晰程度', '课程内容的实用性', '课堂节奏'];
 const BATCH_FIELDS = `id, slug, title, opens_at AS opensAt, closes_at AS closesAt,
   published_at AS publishedAt, revision`;
-const COURSE_VISIBILITY = `(c.offered = 1 OR (c.capacity > 0 AND b.published_at IS NOT NULL))
-  AND (? OR (b.published_at IS NOT NULL AND EXISTS (
-    SELECT 1 FROM training_assignments assigned WHERE assigned.course_id = c.id
-  )))`;
+// Assignments are written only on publication, including individual course releases.
+const COURSE_VISIBILITY = `((? AND (c.offered = 1 OR (c.capacity > 0 AND b.published_at IS NOT NULL)))
+  OR EXISTS (SELECT 1 FROM training_assignments assigned WHERE assigned.course_id = c.id))`;
 
 function fail(status, message) {
   throw Object.assign(new Error(message), { status });
@@ -113,6 +112,7 @@ async function resolvePreferredCourses(db, batchId, preferences) {
     'SELECT id, title_key AS titleKey, offered FROM training_courses WHERE batch_id = ?',
     [batchId],
   );
+  const released = new Set((await batchAssignments(db, batchId)).map((item) => item.courseId));
   const byId = new Map(
     courses.filter(({ offered }) => offered).map((course) => [course.id, course]),
   );
@@ -138,6 +138,7 @@ async function resolvePreferredCourses(db, batchId, preferences) {
         byTitle.set(key, course);
       }
     }
+    if (released.has(course.id)) fail(409, '该课程已提前公布讲师，请改选其他科目');
     if (chosen.has(course.id)) fail(400, '报名科目不能重复');
     chosen.add(course.id);
   }
@@ -295,13 +296,31 @@ async function getAccess(db, user) {
   };
 }
 
+async function batchAssignments(db, batchId) {
+  return rows(
+    db,
+    `SELECT a.application_id AS applicationId, a.course_id AS courseId
+    FROM training_assignments a JOIN training_applications p ON p.id = a.application_id
+    WHERE p.batch_id = ? ORDER BY a.application_id`,
+    [batchId],
+  );
+}
+
+async function readPublication(db, batchId) {
+  const record = await one(
+    db,
+    'SELECT publication_signature AS signature FROM training_batches WHERE id = ?',
+    [batchId],
+  );
+  return parseJsonColumn(record?.signature, {});
+}
+
 async function assignmentsByCourse(db, batchId = null) {
   const records = await rows(
     db,
     `SELECT a.course_id AS courseId, p.full_name AS fullName
     FROM training_assignments a JOIN training_applications p ON p.id = a.application_id
-    JOIN training_batches b ON b.id = p.batch_id
-    WHERE b.published_at IS NOT NULL ${batchId === null ? '' : 'AND b.id = ?'}
+    ${batchId === null ? '' : 'WHERE p.batch_id = ?'}
     ORDER BY a.application_id`,
     batchId === null ? [] : [batchId],
   );
@@ -369,7 +388,7 @@ async function reviewData(db, batch, includeDetails = true) {
   const applications = await rows(
     db,
     `SELECT id
-    ${includeDetails ? ', full_name AS fullName, student_id AS studentId, email, introduction, signature, submitted_at AS submittedAt' : ''}
+    ${includeDetails ? ', full_name AS fullName, student_id AS studentId, email, introduction, signature, submitted_at AS submittedAt' : ', user_id AS userId'}
     ${includeDetails && batch.publishedAt !== null ? ', is_lexue AS isLexue' : ''}
     FROM training_applications WHERE batch_id = ? ORDER BY id`,
     [batch.id],
@@ -443,11 +462,17 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
               [manage],
             ),
         access.revoked ? new Map() : assignmentsByCourse(pool),
-        rows(pool, 'SELECT batch_id AS batchId FROM training_applications WHERE user_id = ?', [
-          user.id,
-        ]),
+        rows(
+          pool,
+          `SELECT p.batch_id AS batchId, a.course_id AS assignedCourseId
+          FROM training_applications p LEFT JOIN training_assignments a ON a.application_id = p.id
+          WHERE p.user_id = ?`,
+          [user.id],
+        ),
       ]);
-      const appliedBatchIds = new Set(submittedBatches.map(({ batchId }) => batchId));
+      const submitted = new Map(
+        submittedBatches.map((item) => [item.batchId, item.assignedCourseId]),
+      );
       const cards = new Map();
       courses.forEach((course) => {
         if (!manage && !lecturers.has(course.id)) return;
@@ -462,7 +487,8 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
           opensAt,
           closesAt,
           phase: phase({ opensAt, closesAt, publishedAt }),
-          hasApplied: appliedBatchIds.has(batchId),
+          hasApplied: submitted.has(batchId),
+          assignedCourseId: submitted.get(batchId) ?? null,
           courses: cards.get(batchId) || [],
         })),
       });
@@ -628,7 +654,7 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
     route(async (request, response, { user }) => {
       const batch = await batchBySlug(pool, request.params.slug);
       const currentPhase = phase(batch);
-      const [courses, applicationRow] = await Promise.all([
+      const [courses, applicationRow, released] = await Promise.all([
         currentPhase === 'open'
           ? rows(
               pool,
@@ -639,12 +665,14 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
         one(
           pool,
           `SELECT a.id, a.submitted_at AS submittedAt, a.introduction, a.is_lexue AS isLexue,
-          a.signature, c.title AS assignedCourse
+          a.signature, c.title AS assignedCourse, c.id AS assignedCourseId
         FROM training_applications a LEFT JOIN training_assignments ta ON ta.application_id = a.id
         LEFT JOIN training_courses c ON c.id = ta.course_id WHERE a.batch_id = ? AND a.user_id = ?`,
           [batch.id, user.id],
         ),
+        currentPhase === 'open' ? batchAssignments(pool, batch.id) : [],
       ]);
+      const releasedCourses = new Set(released.map((item) => item.courseId));
       let application = null;
       if (applicationRow) {
         const preferences = await rows(
@@ -658,14 +686,20 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
           id: applicationRow.id,
           submittedAt: applicationRow.submittedAt,
           assignedCourse: applicationRow.assignedCourse ?? null,
+          assignedCourseId: applicationRow.assignedCourseId ?? null,
           introduction: applicationRow.introduction,
           isLexue: Boolean(applicationRow.isLexue),
           signature: parseJsonColumn(applicationRow.signature, []),
-          preferences: preferences.map(({ courseId, title, offered }) => ({
-            courseId,
-            title,
-            offered: Boolean(offered),
-          })),
+          releasedPreferences: preferences
+            .filter((item) => releasedCourses.has(item.courseId))
+            .map((item) => item.title),
+          preferences: preferences
+            .filter((item) => !releasedCourses.has(item.courseId))
+            .map(({ courseId, title, offered }) => ({
+              courseId,
+              title,
+              offered: Boolean(offered),
+            })),
         };
       }
       response.json({
@@ -673,7 +707,7 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
         opensAt: batch.opensAt,
         closesAt: batch.closesAt,
         phase: currentPhase,
-        courses,
+        courses: courses.filter((item) => !releasedCourses.has(item.id)),
         application,
         fullName: user.full_name,
       });
@@ -821,6 +855,9 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
           ],
         );
         await insertApplicationPreferences(db, batch.id, application.insertId, courseIds);
+        await rows(db, 'UPDATE training_batches SET revision = revision + 1 WHERE id = ?', [
+          batch.id,
+        ]);
         await notifications.notifyInApp(db, [user.id], {
           kind: 'training',
           title: '讲师报名问卷填写成功',
@@ -846,6 +883,13 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
           [batch.id, user.id],
         );
         if (!existing) fail(404, '尚未提交本期讲师报名问卷');
+        if (
+          await one(db, 'SELECT 1 FROM training_assignments WHERE application_id = ?', [
+            existing.id,
+          ])
+        ) {
+          fail(409, '你已被录取为讲师，如需调整请联系学培部');
+        }
         const courseIds = await resolvePreferredCourses(db, batch.id, preferences);
         await rows(
           db,
@@ -882,35 +926,135 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
         const batch = await batchBySlug(db, request.params.slug);
         const currentPhase = phase(batch);
         const review = await reviewData(db, batch);
+        const assignments = await batchAssignments(db, batch.id);
         let published = null;
         if (batch.publishedAt !== null) {
-          const rawPublication = await one(
-            db,
-            'SELECT publication_signature AS signature FROM training_batches WHERE id = ?',
-            [batch.id],
-          );
-          const parsedSignature = parseJsonColumn(rawPublication?.signature, null);
-          const normalizedSignature =
-            parsedSignature && typeof parsedSignature === 'object'
-              ? {
-                  ...parsedSignature,
-                  strokes: parseJsonColumn(parsedSignature.strokes, []),
-                }
-              : parsedSignature;
+          const record = await readPublication(db, batch.id);
           published = {
-            signature: normalizedSignature,
-            assignments: await rows(
-              db,
-              `SELECT a.application_id AS applicationId, a.course_id AS courseId
-          FROM training_assignments a JOIN training_applications p ON p.id = a.application_id
-          WHERE p.batch_id = ? ORDER BY a.application_id`,
-              [batch.id],
-            ),
+            signature: {
+              fullName: record?.fullName,
+              strokes: parseJsonColumn(record?.strokes, []),
+            },
+            assignments,
           };
         }
-        return { batch, phase: currentPhase, ...review, published };
+        return {
+          batch,
+          phase: currentPhase,
+          ...review,
+          published,
+          earlyAssignments: published ? [] : assignments,
+        };
       });
       response.json(data);
+    }),
+  );
+
+  async function admit(db, batch, application, course) {
+    await rows(db, 'INSERT INTO training_assignments (application_id, course_id) VALUES (?, ?)', [
+      application.id,
+      course.id,
+    ]);
+    await notifications.notifyInApp(db, [application.userId], {
+      kind: 'training',
+      title: '讲师报名录取成功',
+      body: `你已被录取为「${batch.title}」的「${course.title}」讲师。`,
+      link: `/training?course=${course.id}`,
+      eventKey: `training-admission:${batch.id}:${batch.revision + 1}`,
+    });
+  }
+
+  router.put(
+    '/batches/:slug/courses/:id/lecturers',
+    route(async (request, response, { access, user }) => {
+      requirePermission(access.minister);
+      const courseId = id(request.params.id);
+      const { applicationIds, revision } = request.body || {};
+      if (
+        !Array.isArray(applicationIds) ||
+        applicationIds.length > MAX_LECTURERS ||
+        !applicationIds.every((value) => Number.isSafeInteger(value) && value > 0) ||
+        new Set(applicationIds).size !== applicationIds.length
+      ) {
+        fail(400, '请选择有效且不重复的报名者');
+      }
+      const strokes = JSON.parse(signature(request.body.signature));
+      await transaction(pool, async (db) => {
+        const batch = await batchBySlug(db, request.params.slug, true);
+        checkRevision(batch, revision);
+        const assigned = await batchAssignments(db, batch.id);
+        const previous = assigned
+          .filter((item) => item.courseId === courseId)
+          .map((item) => item.applicationId);
+        const current = phase(batch);
+        if (current !== 'open' && !(current === 'closed' && previous.length)) {
+          fail(409, '当前状态不能提前发布该课程');
+        }
+        const { courses, applications } = await reviewData(db, batch, false);
+        const course = courses.find((item) => item.id === courseId);
+        if (!course) fail(404, '报名科目不存在');
+        if (!applicationIds.length && !previous.length) fail(400, '请至少选择一位讲师');
+        const capacity =
+          course.capacity ||
+          integer(request.body.capacity, 1, MAX_LECTURERS, '请先为自选课设置 1–20 个讲师名额');
+        if (applicationIds.length > capacity) fail(409, '所选人数超过本课程的讲师名额');
+        const byId = new Map(applications.map((item) => [item.id, item]));
+        for (const applicationId of applicationIds) {
+          const applicant = byId.get(applicationId);
+          const preference = applicant?.preferences.find((item) => item.courseId === courseId);
+          if (!preference) fail(400, '只能选择已填报本课程的报名者');
+          if (preference.decision === 'deny') fail(409, '该志愿已被否决');
+          if (
+            assigned.some(
+              (item) => item.applicationId === applicationId && item.courseId !== courseId,
+            ) ||
+            applicant.preferences.some(
+              (item) => item.courseId !== courseId && item.decision === 'accept',
+            )
+          ) {
+            fail(409, '该报名者已分配到其他课程，请先取消原分配');
+          }
+        }
+        const added = applicationIds.filter((value) => !previous.includes(value));
+        const removed = previous.filter((value) => !applicationIds.includes(value));
+        if (!added.length && !removed.length) return;
+        if (!course.capacity) {
+          await rows(db, 'UPDATE training_courses SET capacity = ? WHERE id = ?', [
+            capacity,
+            courseId,
+          ]);
+        }
+        for (const applicationId of removed) {
+          await rows(
+            db,
+            'DELETE FROM training_assignments WHERE application_id = ? AND course_id = ?',
+            [applicationId, courseId],
+          );
+          await notifications.notifyInApp(db, [byId.get(applicationId).userId], {
+            kind: 'training',
+            title: '小班辅导讲师安排调整',
+            body: `「${batch.title}」的「${course.title}」已取消你的讲师安排，请查看报名状态。`,
+            link: `/training?apply=${batch.slug}`,
+            eventKey: `training-withdrawal:${batch.id}:${batch.revision + 1}`,
+          });
+        }
+        for (const applicationId of added) await admit(db, batch, byId.get(applicationId), course);
+        // Preserve per-course confirmations when the remaining batch is signed later.
+        const { early = {} } = await readPublication(db, batch.id);
+        early[courseId] = {
+          userId: user.id,
+          fullName: user.full_name,
+          at: Date.now(),
+          applicationIds,
+          strokes,
+        };
+        await rows(
+          db,
+          'UPDATE training_batches SET publication_signature = ?, revision = revision + 1 WHERE id = ?',
+          [JSON.stringify({ early }), batch.id],
+        );
+      });
+      response.json({ message: '讲师安排已更新' });
     }),
   );
 
@@ -930,6 +1074,9 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
           [batch.id, id(request.params.id)],
         );
         if (!course) fail(404, '报名科目不存在');
+        if ((await batchAssignments(db, batch.id)).some((item) => item.courseId === course.id)) {
+          fail(409, '该课程已提前发布，请先撤回讲师安排');
+        }
         if (
           !capacity &&
           (course.offered ||
@@ -966,6 +1113,13 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
         checkRevision(batch, revision);
         const applicationId = id(request.params.applicationId);
         const courseId = id(request.params.courseId);
+        if (
+          (await batchAssignments(db, batch.id)).some(
+            (item) => item.courseId === courseId || item.applicationId === applicationId,
+          )
+        ) {
+          fail(409, '课程或讲师已提前发布，请先调整讲师安排');
+        }
         const preference = await one(
           db,
           `SELECT c.capacity FROM training_preferences p
@@ -1011,7 +1165,8 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
         ensureClosed(batch);
         checkRevision(batch, revision);
         const { courses, applications } = await reviewData(db, batch, false);
-        const schedule = makeSchedule(courses, applications, choices);
+        const early = await batchAssignments(db, batch.id);
+        const schedule = makeSchedule(courses, applications, choices, early);
         if (!publish || schedule.conflict) return schedule;
         await rows(
           db,
@@ -1020,33 +1175,21 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
           [
             Date.now(),
             user.id,
-            JSON.stringify({ fullName: user.full_name, strokes: signed }),
+            JSON.stringify({
+              ...(await readPublication(db, batch.id)),
+              fullName: user.full_name,
+              strokes: signed,
+            }),
             batch.id,
           ],
         );
-        const byId = new Map(courses.map((course) => [course.id, course]));
+        const courseById = new Map(courses.map((course) => [course.id, course]));
+        const applicantById = new Map(applications.map((applicant) => [applicant.id, applicant]));
+        const alreadyPlaced = new Set(early.map((item) => item.applicationId));
         for (const { applicationId, courseId } of schedule.assignments) {
-          await rows(
-            db,
-            'INSERT INTO training_assignments (application_id, course_id) VALUES (?, ?)',
-            [applicationId, courseId],
-          );
-        }
-        const accepted = await rows(
-          db,
-          `SELECT p.user_id AS userId, a.course_id AS courseId
-          FROM training_assignments a JOIN training_applications p ON p.id = a.application_id
-          WHERE p.batch_id = ?`,
-          [batch.id],
-        );
-        for (const { userId, courseId } of accepted) {
-          await notifications.notifyInApp(db, [userId], {
-            kind: 'training',
-            title: '讲师报名录取成功',
-            body: `你已被录取为「${batch.title}」的「${byId.get(courseId).title}」讲师。`,
-            link: `/training?course=${courseId}`,
-            eventKey: `training-admission:${batch.id}:${batch.revision + 1}`,
-          });
+          if (!alreadyPlaced.has(applicationId)) {
+            await admit(db, batch, applicantById.get(applicationId), courseById.get(courseId));
+          }
         }
         return schedule;
       });

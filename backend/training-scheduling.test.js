@@ -63,3 +63,28 @@ test('asks for an exact selection from tied applicants, then considers their low
     unassigned: [4],
   });
 });
+
+test('early publication locks the entire course and removes its lecturers from later conflicts', () => {
+  const courses = [course(11, 2), course(12, 1)];
+  const applicants = [
+    application(1, preference(12), preference(11)),
+    application(2, preference(11), preference(12)),
+    application(3, preference(12)),
+    application(4, preference(11)),
+  ];
+  const early = [{ applicationId: 1, courseId: 11 }];
+  assert.deepEqual(makeSchedule(courses, applicants, {}, early).conflict, {
+    key: '12:1',
+    courseId: 12,
+    rank: 1,
+    seats: 1,
+    candidateIds: [2, 3],
+  });
+  assert.deepEqual(makeSchedule(courses, applicants, { '12:1': [2] }, early), {
+    assignments: [
+      { applicationId: 1, courseId: 11 },
+      { applicationId: 2, courseId: 12 },
+    ],
+    unassigned: [3, 4],
+  });
+});

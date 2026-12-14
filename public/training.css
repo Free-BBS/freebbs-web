@@ -605,3 +605,30 @@ body.training-page .training-content .training-entry .training-button:disabled {
     max-height: 52dvh;
   }
 }
+
+.training-placements {
+  list-style: none;
+  padding: 0;
+}
+
+.training-placements .training-row {
+  padding: 12px 0 0;
+  border-radius: 0;
+  border-top: 1px solid var(--ui-line);
+}
+
+.training-placements .training-row > div {
+  flex: 1 1 10rem;
+}
+
+.training-placements strong {
+  color: var(--ui-action);
+}
+
+.training-placements .training-row > :last-child {
+  margin-left: auto;
+}
+
+.training-candidates label:has(input:disabled) {
+  color: var(--ui-muted);
+}
