@@ -331,6 +331,16 @@ test(
         }),
     );
     const base = `http://127.0.0.1:${server.address().port}/whitelist`;
+    for (const search of ['张同', identity.studentId, identity.email]) {
+      const response = await fetch(`${base}?search=${encodeURIComponent(search)}`);
+      assert.equal(response.status, 200, `search for ${search}`);
+      const result = await response.json();
+      assert.equal(result.total, 1);
+      assert.deepEqual(
+        result.entries.map((entry) => entry.fullName),
+        [identity.fullName],
+      );
+    }
     const template = await fetch(`${base}/template`);
     assert.equal(template.status, 200);
     assert.match(template.headers.get('content-disposition'), /attachment/);

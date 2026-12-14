@@ -380,7 +380,10 @@ function createRegistrationWhitelistRouter({ pool, requireAdmin }) {
         .trim()
         .slice(0, 255);
       const like = `%${search.replace(/[!%_]/g, '!$&')}%`;
-      const where = `active = 1 AND (? = '' OR student_id LIKE ? ESCAPE '!' OR full_name LIKE ? ESCAPE '!' OR email LIKE ? ESCAPE '!')`;
+      // student_id is ASCII. Keep the shared search pattern in UTF-8 even for Chinese names.
+      const where = `active = 1 AND (? = ''
+        OR CONVERT(student_id USING utf8mb4) COLLATE utf8mb4_bin LIKE ? ESCAPE '!'
+        OR full_name LIKE ? ESCAPE '!' OR email LIKE ? ESCAPE '!')`;
       const parameters = [search, like, like, like];
       const [[rows], [totals], [counts]] = await Promise.all([
         pool.execute(
