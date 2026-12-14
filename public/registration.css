@@ -571,3 +571,117 @@ body:has(.band-challenge[open]) {
     font-size: 0.8rem;
   }
 }
+
+.challenge-types,
+.knapsack-items {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.challenge-types {
+  margin-top: 10px;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--ui-surface-soft);
+}
+
+.challenge-types button,
+.knapsack-items button {
+  color: var(--ui-text);
+  border-radius: 8px;
+  background: transparent;
+  border: 1px solid transparent;
+  min-height: 42px;
+  font-size: 0.88rem;
+}
+
+.challenge-types button[aria-pressed='true'] {
+  color: var(--ui-action-contrast);
+  background: var(--ui-action);
+  font-weight: 650;
+}
+
+.knapsack-totals {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 0 12px;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.94rem;
+}
+
+.knapsack-totals strong {
+  color: var(--ui-action);
+}
+
+.is-overweight #band-challenge-weight,
+.band-challenge:has(.is-overweight:not([hidden])) .band-challenge-status {
+  color: var(--ui-danger);
+}
+
+.knapsack-items button {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  padding: 14px 12px;
+  text-align: left;
+  border-color: var(--ui-line-strong);
+}
+
+.knapsack-items button span {
+  color: var(--ui-muted);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.knapsack-items button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--ui-action) 10%, transparent);
+  border-color: var(--ui-action);
+}
+
+.knapsack-items button[aria-pressed='true']::after {
+  content: '✓';
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  color: var(--ui-action);
+  font-weight: 700;
+}
+
+@media (hover: hover) {
+  .knapsack-items button:enabled:hover,
+  .challenge-types button:enabled:hover {
+    border-color: var(--ui-action);
+  }
+}
+
+@media (max-width: 480px) {
+  .knapsack-items {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .knapsack-items button {
+    padding-block: 10px;
+  }
+}
+
+#band-challenge-confirm:disabled {
+  opacity: 0.45 !important;
+  cursor: not-allowed !important;
+}
+
+@media (max-width: 480px) {
+  .band-challenge:has(#band-challenge-knapsack:not([hidden])) h2 {
+    margin: 10px 0 4px;
+  }
+
+  .band-challenge:has(#band-challenge-knapsack:not([hidden])) #band-challenge-task {
+    margin-bottom: 10px;
+  }
+
+  .knapsack-items button {
+    gap: 2px;
+  }
+}

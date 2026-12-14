@@ -6,6 +6,7 @@ const {
   generateBandChallenge,
   generateWienChallenge,
   generateAuthChallenge,
+  issueRegistrationChallenge,
   consumeRegistrationChallenge,
   consumeLoginChallenge,
 } = require('./registration-guard');
@@ -378,4 +379,120 @@ test('captcha rejects client coercion, expires, binds email, and has one attempt
     null,
   );
   assert.equal(writes, 1);
+});
+
+test('registration supports explicit question types and bounded knapsack problems', () => {
+  for (const type of ['wien', 'band', 'knapsack']) {
+    assert.equal(generateAuthChallenge(type).publicChallenge.type, type);
+  }
+  assert.throws(() => generateAuthChallenge('unknown'), {
+    code: 'registration_captcha_invalid_type',
+  });
+  for (let sample = 0; sample < 40; sample += 1) {
+    const puzzle = generateAuthChallenge('knapsack').publicChallenge;
+    assert.deepEqual(Object.keys(puzzle).sort(), ['capacity', 'items', 'type']);
+    assert.ok(puzzle.items.length > 1 && puzzle.items.length <= 7);
+    assert.ok(
+      puzzle.items.every(
+        ({ weight, value }) => weight > 0 && weight <= puzzle.capacity && value > 0,
+      ),
+    );
+    assert.ok(puzzle.items.reduce((sum, item) => sum + item.weight, 0) > puzzle.capacity);
+  }
+});
+
+test('knapsack uses stored weights, accepts tied optima and consumes every attempt once', async () => {
+  const challengeId = 'a'.repeat(64);
+  const email = 'student@example.invalid';
+  const parameters = {
+    type: 'knapsack',
+    capacity: 5,
+    items: [
+      { weight: 2, value: 6 },
+      { weight: 3, value: 4 },
+      { weight: 5, value: 10 },
+    ],
+  };
+  for (const [selected, valid] of [
+    [[0, 1], true],
+    [[2], true],
+    [[1, 0], true],
+    [[0, 2], false],
+    [[1], false],
+    [[0, 0], false],
+    [[0, 3], false],
+    [['2'], false],
+    [[-1], false],
+    [[], false],
+    [null, false],
+  ]) {
+    const row = {
+      email,
+      purpose: 'register',
+      circuit_id: challengeId,
+      circuit_parameters: JSON.stringify(parameters),
+    };
+    const connection = {
+      async execute(sql) {
+        if (sql.startsWith('SELECT')) return [[row]];
+        assert.match(sql, /SET consumed_at/);
+        row.consumed_at = new Date();
+        return [{ affectedRows: 1 }];
+      },
+    };
+    const answer = { challengeId, selected, type: 'band', k: 0, capacity: 100, value: 999 };
+    const result = await consumeRegistrationChallenge(connection, email, answer);
+    assert.equal(result?.code ?? null, valid ? null : 'registration_captcha_incorrect');
+    assert.equal(
+      (await consumeRegistrationChallenge(connection, email, answer)).code,
+      'registration_captcha_used',
+    );
+  }
+});
+
+test('issued knapsacks persist the exact displayed items and accept a best subset', async () => {
+  const email = 'student@example.invalid';
+  const row = {};
+  const connection = {
+    async beginTransaction() {},
+    async commit() {},
+    async rollback() {},
+    release() {},
+    async execute(sql, params) {
+      if (sql.startsWith('SELECT UNIX_TIMESTAMP')) return [[{ now_seconds: 1800000000 }]];
+      if (sql.startsWith('INSERT INTO registration_challenges')) {
+        [row.id, row.email, row.purpose, row.answer_k, row.tolerance] = params;
+      } else if (sql.startsWith('INSERT INTO registration_challenge_circuits')) {
+        [row.circuit_id, row.circuit_parameters] = params;
+      } else if (sql.startsWith('SELECT')) return [[row]];
+      return [{ affectedRows: 1 }];
+    },
+  };
+  const pool = {
+    async getConnection() {
+      return connection;
+    },
+    async execute() {},
+  };
+  const { challengeId, items, capacity, type } = await issueRegistrationChallenge(pool, {
+    email,
+    type: 'knapsack',
+  });
+  assert.equal(row.circuit_id, challengeId);
+  assert.deepEqual(JSON.parse(row.circuit_parameters), { type, items, capacity });
+  let selected = [];
+  let best = 0;
+  for (let mask = 1; mask < 2 ** items.length; mask += 1) {
+    const indexes = items.map((_, i) => i).filter((i) => mask & (1 << i));
+    const weight = indexes.reduce((sum, i) => sum + items[i].weight, 0);
+    const value = indexes.reduce((sum, i) => sum + items[i].value, 0);
+    if (weight <= capacity && value > best) {
+      best = value;
+      selected = indexes;
+    }
+  }
+  assert.equal(
+    await consumeRegistrationChallenge(connection, email, { challengeId, selected }),
+    null,
+  );
 });

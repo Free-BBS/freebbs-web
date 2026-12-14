@@ -525,7 +525,12 @@ async function openChallenge(h, data = challenge()) {
   const submission = h.submit();
   await flush();
   assert.equal(h.element('band-challenge').open, true);
-  const plot = data.type === 'wien' ? 'wien-challenge-plot' : 'band-challenge-plot';
+  const plot =
+    data.type === 'knapsack'
+      ? 'band-challenge-knapsack'
+      : data.type === 'wien'
+        ? 'wien-challenge-plot'
+        : 'band-challenge-plot';
   assert.equal(h.element(plot).hidden, false);
   return { submission };
 }
@@ -548,7 +553,7 @@ test('registration requires a selected position and submits the captured fields 
   const { submission } = await openChallenge(h);
   assert.equal(h.requests.length, 1);
   assert.ok(h.requests[0].url.endsWith('/auth/registration-challenge'));
-  assert.deepEqual(h.requests[0].body, { email: 'reader@example.test' });
+  assert.deepEqual(h.requests[0].body, { email: 'reader@example.test', type: 'knapsack' });
   assert.equal(h.element('auth-submit').disabled, true);
   assert.equal(h.element('band-challenge-confirm').disabled, true);
   assert.match(h.element('band-challenge-title').textContent, /电子.*最大/);
@@ -1122,3 +1127,63 @@ for (const next of [
     assert.ok(h.authLinks.every((link) => !link.href.includes('next=')));
   });
 }
+
+function knapsackChallenge() {
+  return {
+    type: 'knapsack',
+    challengeId: 'pack-1',
+    communityAgreementVersion: agreementVersion,
+    expiresAt: new Date(now + 120000).toISOString(),
+    capacity: 5,
+    items: [
+      { weight: 2, value: 6 },
+      { weight: 3, value: 4 },
+      { weight: 5, value: 9 },
+    ],
+  };
+}
+
+test('knapsack toggles products, prevents overweight submission, and sends only indexes', async () => {
+  const h = harness();
+  const { submission } = await openChallenge(h, knapsackChallenge());
+  const [first, second, third] = h.element('band-challenge-items').children;
+  const confirm = h.element('band-challenge-confirm');
+  assert.equal(confirm.disabled, true);
+  await first.dispatch('click');
+  await third.dispatch('click');
+  assert.equal(confirm.disabled, true);
+  assert.match(h.element('band-challenge-status').textContent, /超重 2 kg/);
+  await third.dispatch('click');
+  await second.dispatch('click');
+  assert.equal(h.element('band-challenge-weight').textContent, '重量 5 / 5 kg');
+  assert.equal(h.element('band-challenge-value').textContent, '总价值 ¥10');
+  assert.equal(confirm.disabled, false);
+  h.responses.push({ body: { token: 'ok', user: {} } });
+  await confirm.dispatch('click');
+  await submission;
+  assert.deepEqual(h.requests.at(-1).body.captcha, { challengeId: 'pack-1', selected: [0, 1] });
+});
+
+test('switching types or refreshing replaces the challenge and clears selections', async () => {
+  const h = harness();
+  const { submission } = await openChallenge(h, knapsackChallenge());
+  const stale = h.element('band-challenge-items').children[0];
+  await stale.dispatch('click');
+  for (const data of [wienChallenge(), challenge({ type: 'band' }), knapsackChallenge()]) {
+    h.responses.push({ body: data });
+    await h.element(`band-challenge-type-${data.type}`).dispatch('click');
+    assert.equal(h.requests.at(-1).body.type, data.type);
+    assert.equal(h.element('band-challenge-confirm').disabled, true);
+    assert.equal(h.element('band-challenge-knapsack').hidden, data.type !== 'knapsack');
+  }
+  await stale.dispatch('click');
+  assert.equal(h.element('band-challenge-confirm').disabled, true);
+  await h.element('band-challenge-items').children[1].dispatch('click');
+  h.responses.push({ body: knapsackChallenge() });
+  await h.element('band-challenge-refresh').dispatch('click');
+  assert.equal(h.requests.at(-1).body.type, 'knapsack');
+  assert.equal(h.element('band-challenge-confirm').disabled, true);
+  assert.equal(h.element('band-challenge-value').textContent, '总价值 ¥0');
+  await h.element('band-challenge-close').dispatch('click');
+  await submission;
+});

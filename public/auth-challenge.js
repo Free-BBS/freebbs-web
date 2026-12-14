@@ -10,7 +10,7 @@
       aria-describedby="band-challenge-task"
     >
       <div class="band-challenge-heading">
-        <span class="band-challenge-eyebrow">身份验证 · 物理实验</span>
+        <span class="band-challenge-eyebrow">注册验证</span>
         <button
           class="band-challenge-close"
           id="band-challenge-close"
@@ -20,8 +20,19 @@
           <img class="ui-icon" src="/assets/icons/close.svg" alt="" aria-hidden="true" />
         </button>
       </div>
-      <h2 id="band-challenge-title">完成一次实验验证</h2>
-      <p id="band-challenge-task">正在准备验证实验…</p>
+      <div class="challenge-types" role="group" aria-label="选择验证题型">
+        <button type="button" id="band-challenge-type-knapsack">背包 DP</button>
+        <button type="button" id="band-challenge-type-wien">电路</button>
+        <button type="button" id="band-challenge-type-band">有效质量</button>
+      </div>
+      <h2 id="band-challenge-title">选择一道验证题</h2>
+      <p id="band-challenge-task">正在加载题目…</p>
+      <section id="band-challenge-knapsack" aria-label="背包商品" hidden>
+        <div class="knapsack-totals" aria-live="polite">
+          <span id="band-challenge-weight"></span><strong id="band-challenge-value"></strong>
+        </div>
+        <div class="knapsack-items" id="band-challenge-items"></div>
+      </section>
       <div class="band-challenge-plot" id="band-challenge-plot" hidden>
         <div class="band-challenge-legend">
           <span id="band-challenge-band-label"></span><span>示意能带 · 任意单位</span>
@@ -195,13 +206,34 @@
     return session?.challenge?.type === 'wien';
   }
 
+  const types = ['knapsack', 'wien', 'band'];
+  for (const type of types) {
+    element(`type-${type}`).addEventListener('click', () => {
+      if (!session || session.submitting || session.type === type) return;
+      session.type = type;
+      return loadChallenge();
+    });
+  }
+
+  function isKnapsack() {
+    return session?.challenge?.type === 'knapsack';
+  }
+
   function isExpired() {
     return !session?.challenge || Date.now() >= Date.parse(session.challenge.expiresAt);
   }
 
   function updateControls() {
     const busy = !session || session.loading || session.submitting;
-    slider.disabled = busy || isExpired() || isWien();
+    slider.disabled = busy || isExpired() || isWien() || isKnapsack();
+    for (const type of types) {
+      const button = element(`type-${type}`);
+      button.disabled = Boolean(session?.submitting);
+      button.setAttribute('aria-pressed', String(session?.type === type));
+    }
+    for (const button of element('items').children) {
+      button.disabled = busy || isExpired() || !isKnapsack();
+    }
     wienSlider.disabled = busy || isExpired() || !isWien();
     confirmButton.disabled = busy || !session?.moved || isExpired();
     refreshButton.disabled = busy;
@@ -209,7 +241,7 @@
     const action = session?.mode === 'login' ? '登录' : '注册';
     confirmButton.textContent = session?.submitting
       ? `正在${action}…`
-      : `确认${isWien() ? '阻值' : '位置'}并${action}`;
+      : `确认${isKnapsack() ? '选择' : isWien() ? '阻值' : '位置'}并${action}`;
   }
 
   function finish(value, error) {
@@ -245,7 +277,14 @@
   }
 
   function setPosition(value, moved = true) {
-    if (!session?.challenge || isWien() || session.loading || session.submitting || isExpired())
+    if (
+      !session?.challenge ||
+      isKnapsack() ||
+      isWien() ||
+      session.loading ||
+      session.submitting ||
+      isExpired()
+    )
       return;
     if (!Number.isFinite(Number(value))) return;
     const { kMin, kMax } = session.challenge.band;
@@ -351,7 +390,68 @@
     wienSlider.focus({ preventScroll: true });
   }
 
+  function renderKnapsackChallenge() {
+    const active = session;
+    const { items, capacity } = active.challenge;
+    const products = ['大米', '苹果', '牛奶', '面粉', '橙子', '土豆', '西瓜'];
+    const selected = new Set();
+    active.selected = selected;
+    element('title').textContent = '选出总价值最高的组合';
+    element('task').textContent = `点击商品放入背包，再点一次可取出。总重不能超过 ${capacity} kg。`;
+    const buttons = items.map(({ weight, value }, index) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      const name = document.createElement('strong');
+      name.textContent = products[index];
+      const details = document.createElement('span');
+      details.textContent = `${weight} kg · ¥${value}`;
+      button.append(name, details);
+      button.setAttribute('aria-pressed', 'false');
+      button.addEventListener('click', () => {
+        if (session !== active || active.selected !== selected || button.disabled || isExpired())
+          return;
+        if (selected.has(index)) selected.delete(index);
+        else selected.add(index);
+        button.setAttribute('aria-pressed', String(selected.has(index)));
+        updateTotals();
+      });
+      return button;
+    });
+
+    function updateTotals(initialMessage = '') {
+      let weight = 0;
+      let value = 0;
+      for (const index of selected) {
+        weight += items[index].weight;
+        value += items[index].value;
+      }
+      const excess = weight - capacity;
+      active.moved = selected.size > 0 && excess <= 0;
+      element('weight').textContent = `重量 ${weight} / ${capacity} kg`;
+      element('value').textContent = `总价值 ¥${value}`;
+      element('knapsack').classList.toggle('is-overweight', excess > 0);
+      if (selected.size) {
+        status.textContent =
+          excess > 0
+            ? `超重 ${excess} kg，请取出部分商品。`
+            : `已选 ${selected.size} 件，还能装 ${capacity - weight} kg。`;
+      } else {
+        status.textContent = initialMessage || '每件商品只能选一次。';
+      }
+      updateControls();
+    }
+
+    element('items').replaceChildren(...buttons);
+    element('knapsack').hidden = false;
+    updateTotals(status.textContent);
+    updateExpiry();
+  }
+
   function renderChallenge() {
+    if (isKnapsack()) {
+      renderKnapsackChallenge();
+      return;
+    }
     if (isWien()) {
       renderWienChallenge();
       return;
@@ -418,10 +518,14 @@
     const active = session;
     generation += 1;
     const currentGeneration = generation;
+    dialog.scrollTop = 0;
     active.loading = true;
     active.moved = false;
     active.challenge = null;
     active.k = null;
+    active.selected = null;
+    element('knapsack').hidden = true;
+    element('items').replaceChildren();
     active.resistanceOhms = null;
     dragging = false;
     draggingWiper = false;
@@ -429,11 +533,11 @@
     element('hint').hidden = true;
     wienElement('plot').hidden = true;
     wienElement('hint').hidden = true;
-    element('title').textContent = '完成一次实验验证';
-    element('task').textContent = '正在准备验证实验…';
-    dialog.querySelector('.band-challenge-eyebrow').textContent = '身份验证 · 物理实验';
+    element('title').textContent = '选择一道验证题';
+    element('task').textContent = '正在加载题目…';
+    dialog.querySelector('.band-challenge-eyebrow').textContent = '注册验证';
     element('expiry').textContent = '';
-    status.textContent = message || '正在准备验证实验…';
+    status.textContent = message;
     updateControls();
     try {
       const challenge = await active.request(
@@ -441,7 +545,9 @@
         {
           method: 'POST',
           body: JSON.stringify(
-            active.mode === 'login' ? { identifier: active.identity } : { email: active.identity },
+            active.mode === 'login'
+              ? { identifier: active.identity }
+              : { email: active.identity, type: active.type },
           ),
         },
       );
@@ -469,12 +575,35 @@
         challenge.band.candidates.every((point) => Number.isFinite(point.k));
       const validWien =
         wienChallenge && window.freeBbsWienModel?.validParameters(challenge.oscillator);
-      if ((!validBand && !validWien) || !Number.isFinite(Date.parse(challenge.expiresAt)))
+      const validKnapsack =
+        challenge.type === 'knapsack' &&
+        Number.isInteger(challenge.capacity) &&
+        challenge.capacity > 0 &&
+        Array.isArray(challenge.items) &&
+        challenge.items.length > 0 &&
+        challenge.items.length <= 7 &&
+        challenge.items.every(
+          (item) =>
+            Number.isInteger(item?.weight) &&
+            item.weight > 0 &&
+            Number.isInteger(item.value) &&
+            item.value > 0,
+        );
+      if (
+        (!validBand && !validWien && !validKnapsack) ||
+        !Number.isFinite(Date.parse(challenge.expiresAt))
+      )
         throw new Error('验证题目加载失败，请换一道题重试。');
       active.challenge = challenge;
+      active.type = challenge.type || 'band';
       active.loading = false;
       status.textContent =
-        message || (wienChallenge ? '拖动滑片，调节反馈电阻。' : '拖动粒子，选择你的位置。');
+        message ||
+        (validKnapsack
+          ? ''
+          : wienChallenge
+            ? '拖动滑片，调节反馈电阻。'
+            : '拖动粒子，选择你的位置。');
       renderChallenge();
     } catch (error) {
       if (session !== active || currentGeneration !== generation) return;
@@ -488,7 +617,7 @@
   }
 
   function setPointerPosition(event) {
-    if (!session?.challenge || isWien()) return;
+    if (!session?.challenge || isKnapsack() || isWien()) return;
     const matrix = graph.getScreenCTM();
     if (!matrix) return;
     const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
@@ -573,7 +702,11 @@
     status.textContent = active.mode === 'login' ? '正在验证并登录…' : '正在验证并创建账号…';
     updateControls();
     try {
-      const answer = isWien() ? { resistanceOhms: active.resistanceOhms } : { k: active.k };
+      const answer = isKnapsack()
+        ? { selected: [...active.selected] }
+        : isWien()
+          ? { resistanceOhms: active.resistanceOhms }
+          : { k: active.k };
       const payload = await active.submit({ challengeId: active.challenge.challengeId, ...answer });
       finish(payload);
     } catch (error) {
@@ -594,6 +727,7 @@
       return new Promise((resolve, reject) => {
         session = {
           mode,
+          type: 'knapsack',
           identity,
           agreementVersion,
           request,

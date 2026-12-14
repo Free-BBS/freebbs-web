@@ -5656,6 +5656,7 @@ app.post('/api/auth/registration-challenge', async (request, response) => {
   try {
     const challenge = await issueRegistrationChallenge(pool, {
       email: request.body?.email,
+      type: request.body?.type,
     });
     response.json(challenge);
   } catch (error) {

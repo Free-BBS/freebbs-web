@@ -145,7 +145,60 @@ function generateWienChallenge() {
   };
 }
 
-function generateAuthChallenge() {
+function generateKnapsackChallenge() {
+  // The two lightest items fit together, but even the four lightest cannot all fit.
+  const capacity = crypto.randomInt(8, 11);
+  const items = shuffle([2, 3, 3, 4, 5, 6]).map((weight) => ({
+    weight,
+    value: crypto.randomInt(4, 16),
+  }));
+  const publicChallenge = { type: 'knapsack', capacity, items };
+  return { publicChallenge, answerK: 2, tolerance: 0 };
+}
+
+function solvesKnapsack({ capacity, items }, selected) {
+  if (
+    !Number.isInteger(capacity) ||
+    capacity < 1 ||
+    capacity > 10 ||
+    !Array.isArray(items) ||
+    !items.length ||
+    items.length > 7 ||
+    !items.every(
+      (item) =>
+        Number.isInteger(item?.weight) &&
+        item.weight > 0 &&
+        Number.isInteger(item.value) &&
+        item.value > 0,
+    ) ||
+    !Array.isArray(selected) ||
+    !selected.length ||
+    selected.length > items.length ||
+    new Set(selected).size !== selected.length ||
+    !selected.every((index) => Number.isInteger(index) && index >= 0 && index < items.length)
+  )
+    return false;
+  const weight = selected.reduce((sum, index) => sum + items[index].weight, 0);
+  if (weight > capacity) return false;
+
+  // Descending capacity ensures each product is used at most once.
+  const best = Array(capacity + 1).fill(0);
+  for (const item of items) {
+    for (let limit = capacity; limit >= item.weight; limit -= 1) {
+      best[limit] = Math.max(best[limit], best[limit - item.weight] + item.value);
+    }
+  }
+  return selected.reduce((sum, index) => sum + items[index].value, 0) === best[capacity];
+}
+
+function generateAuthChallenge(type) {
+  if (type === 'knapsack') return generateKnapsackChallenge();
+  if (type === 'wien') return generateWienChallenge();
+  if (type === 'band') return generateBandChallenge();
+  if (type !== undefined) {
+    throw new RegistrationGuardError('请选择有效的验证题型', 'registration_captcha_invalid_type');
+  }
+  // Older clients and login only understand the two physics challenges.
   return crypto.randomInt(2) === 0 ? generateBandChallenge() : generateWienChallenge();
 }
 
@@ -175,7 +228,7 @@ async function ensureRegistrationGuardTables(pool) {
   await schemaPromises.get(pool);
 }
 
-async function issueAuthChallenge(pool, { identity, purpose }) {
+async function issueAuthChallenge(pool, { identity, purpose, type }) {
   const normalizedIdentity = typeof identity === 'string' ? identity.trim().toLowerCase() : '';
   const prefix = purpose === 'login' ? 'login_captcha' : 'registration_captcha';
   if (
@@ -195,7 +248,7 @@ async function issueAuthChallenge(pool, { identity, purpose }) {
     const [[clock]] = await connection.execute('SELECT UNIX_TIMESTAMP(NOW()) AS now_seconds');
     const nowSeconds = Number(clock.now_seconds);
     const challengeId = crypto.randomBytes(32).toString('hex');
-    const generated = generateAuthChallenge();
+    const generated = generateAuthChallenge(type);
     const expirySeconds = nowSeconds + CHALLENGE_TTL_SECONDS;
     await connection.execute(
       `INSERT INTO registration_challenges (id, email, purpose, answer_k, tolerance, expires_at)
@@ -209,10 +262,15 @@ async function issueAuthChallenge(pool, { identity, purpose }) {
         expirySeconds,
       ],
     );
-    if (generated.circuitParameters) {
+    // The existing JSON side table holds parameters for non-band challenges.
+    const parameters =
+      generated.publicChallenge.type === 'knapsack'
+        ? generated.publicChallenge
+        : generated.circuitParameters;
+    if (parameters) {
       await connection.execute(
         'INSERT INTO registration_challenge_circuits (challenge_id, parameters) VALUES (?, ?)',
-        [challengeId, JSON.stringify(generated.circuitParameters)],
+        [challengeId, JSON.stringify(parameters)],
       );
     }
     result = {
@@ -235,8 +293,8 @@ async function issueAuthChallenge(pool, { identity, purpose }) {
   return result;
 }
 
-async function issueRegistrationChallenge(pool, { email }) {
-  return issueAuthChallenge(pool, { identity: email, purpose: 'register' });
+async function issueRegistrationChallenge(pool, { email, type }) {
+  return issueAuthChallenge(pool, { identity: email, purpose: 'register', type });
 }
 
 async function issueLoginChallenge(pool, { identifier }) {
@@ -284,6 +342,13 @@ async function consumeAuthChallenge(connection, identity, captcha, purpose) {
           : challenge.circuit_parameters;
     } catch {
       parameters = null;
+    }
+    if (parameters?.type === 'knapsack') {
+      if (purpose === 'register' && solvesKnapsack(parameters, captcha.selected)) return null;
+      return new RegistrationGuardError(
+        '请在不超重的前提下选出总价值最高的组合。请换一道题再试',
+        `${prefix}_incorrect`,
+      );
     }
     if (
       !wienModel.validParameters(parameters) ||
