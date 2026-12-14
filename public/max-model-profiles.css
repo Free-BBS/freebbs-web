@@ -1,0 +1,72 @@
+#max-profiles {
+  min-width: 0;
+}
+#max-profiles [hidden],
+#system-model-message:empty {
+  display: none !important;
+}
+#max-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+#max-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-block: 14px;
+}
+#max-list li + li {
+  border-top: 1px solid var(--bbs-shell-line, #80808038);
+}
+#max-list li:first-child {
+  padding-top: 0;
+}
+#max-list li:last-child {
+  padding-bottom: 0;
+}
+#max-list .max-info {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  flex: 1 1 240px;
+  overflow-wrap: anywhere;
+  color: var(--bbs-shell-text);
+}
+#max-list small {
+  color: var(--bbs-shell-muted);
+  line-height: 1.5;
+}
+#max-list .max-active {
+  display: inline-block;
+  margin-left: 10px;
+  color: #08614f;
+  background: #d8f4eb;
+  font-size: 0.78rem;
+  padding: 3px 8px;
+  border-radius: 5px;
+}
+#max-profiles .system-settings-form-actions {
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0;
+}
+#system-model-form,
+#max-fields {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+#system-model-form {
+  border-top: 1px solid var(--bbs-shell-line, #80808038);
+  padding-top: 18px;
+}
+#max-edit-title {
+  margin: 0;
+  font-size: 1rem;
+}
+#max-reload {
+  justify-self: start;
+}

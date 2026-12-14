@@ -247,6 +247,7 @@ const {
   consumeRegistrationChallenge,
   recordCommunityAgreement,
 } = require('./registration-guard');
+const { mountModelProfiles } = require('./max-model-profiles');
 const { createMailSettingsStore, mountMailSettingsRoutes } = require('./mail-settings');
 const {
   createNotificationEmailSender,
@@ -6466,6 +6467,12 @@ mountModerationSettingsRoutes(app, {
   sendError: sendSystemSettingsError,
 });
 
+mountModelProfiles(app, {
+  requireAdmin,
+  store: systemSettingsStore,
+  sendError: sendSystemSettingsError,
+});
+
 app.get('/api/admin/system-settings/model', async (request, response) => {
   try {
     const adminUser = await requireAdmin(request, response);
@@ -6474,7 +6481,9 @@ app.get('/api/admin/system-settings/model', async (request, response) => {
       return;
     }
 
-    response.json(toPublicModelSettings(await systemSettingsStore.readSettings()));
+    response.json(
+      toPublicModelSettings(await systemSettingsStore.readSettings({ primaryOnly: true })),
+    );
   } catch (error) {
     sendSystemSettingsError(response, error, '获取模型设置失败');
   }
@@ -6501,6 +6510,7 @@ app.patch('/api/admin/system-settings/model', async (request, response) => {
 
     const update = {
       actorId: adminUser.id,
+      revision: body.revision,
       ...(Object.prototype.hasOwnProperty.call(body, 'apiKey') ? { apiKey: body.apiKey } : {}),
     };
     const settings = await systemSettingsStore.updateModelSettings(update);
@@ -6519,7 +6529,9 @@ app.delete('/api/admin/system-settings/model/api-key', async (request, response)
       return;
     }
 
-    response.json(toPublicModelSettings(await systemSettingsStore.deleteApiKey()));
+    response.json(
+      toPublicModelSettings(await systemSettingsStore.deleteApiKey(request.body?.revision)),
+    );
   } catch (error) {
     sendSystemSettingsError(response, error, '删除模型 API key 失败');
   }

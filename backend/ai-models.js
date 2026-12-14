@@ -3,9 +3,14 @@ const sharp = require('sharp');
 // Native capability contracts: docs.infini-ai.com/gen-studio/api/text-generation/tutorial-reasoning/
 const PROFILES = require('./ai-model-catalog.json');
 
+function usesBackup(settings) {
+  return Boolean(settings.activeId && settings.activeId !== 'primary');
+}
 function modelCatalog(settings) {
   const supported = new URL(settings.baseUrl).hostname === 'cloud.infini-ai.com' ? PROFILES : [];
-  const models = supported.map((profile) => ({ ...profile }));
+  const models = supported
+    .filter((p) => !usesBackup(settings) || p.id === settings.model)
+    .map((profile) => ({ ...profile }));
   if (!models.some((profile) => profile.id === settings.model))
     models.unshift({
       id: settings.model,
@@ -18,10 +23,13 @@ function modelCatalog(settings) {
 }
 function selectModel(body, settings) {
   const catalog = modelCatalog(settings);
-  const model = body.model === undefined || body.model === '' ? catalog.defaultModel : body.model;
+  // Tabs opened before the manual switch can still submit the old model and effort.
+  const stale = usesBackup(settings) && body.model && body.model !== catalog.defaultModel;
+  const model =
+    stale || body.model === undefined || body.model === '' ? catalog.defaultModel : body.model;
   const profile = catalog.models.find((item) => item.id === model);
   if (!profile) throw new Error('所选模型当前不可用，请重新选择。');
-  const effort = body.reasoning_effort ?? profile.defaultEffort;
+  const effort = stale ? profile.defaultEffort : (body.reasoning_effort ?? profile.defaultEffort);
   if (!profile.efforts.includes(effort)) throw new Error('所选模型不支持此思考强度。');
   return { model, reasoning_effort: effort, profile };
 }
