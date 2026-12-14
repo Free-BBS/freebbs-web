@@ -71,6 +71,13 @@ module.exports = {
       path.dirname(process.env.UPLOAD_DIR || path.join(__dirname, '..', 'database', 'uploads')),
       'moderation-private',
     ),
+  verificationFallback: {
+    host: process.env.VERIFICATION_FALLBACK_SMTP || '',
+    port: Number(process.env.VERIFICATION_FALLBACK_SMTP_PORT || 465),
+    user: process.env.VERIFICATION_FALLBACK_USER || '',
+    from: process.env.VERIFICATION_FALLBACK_USER || '',
+    pass: process.env.VERIFICATION_FALLBACK_PASS || '',
+  },
   mail: {
     host: process.env.BOTMAIL_SMTP || '',
     port: Number(process.env.BOTMAIL_SMTP_PORT || 465),

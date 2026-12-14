@@ -62,6 +62,10 @@ npm run start:backend
 - `BOTMAIL_USER`
 - `BOTMAIL_FROM`
 - `BOTMAIL_PASS`
+- 可选的验证码备用邮箱使用 `VERIFICATION_FALLBACK_SMTP`、`VERIFICATION_FALLBACK_SMTP_PORT`
+  （默认 465）、`VERIFICATION_FALLBACK_USER`（同时用作发件地址）和 `VERIFICATION_FALLBACK_PASS`。
+  仅当主邮箱返回 `501 external recipient exceeds quota` 时，备用邮箱才会发送一次相同的验证码。
+  周报和其他通知始终使用主邮箱。
 
 主要接口：
 

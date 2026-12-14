@@ -1,24 +1,24 @@
 const nodemailer = require('nodemailer');
 const config = require('./config');
 
-function getTransporter() {
-  if (!config.mail.host || !config.mail.pass || !config.mail.user || !config.mail.from) {
+function getTransporter(mail) {
+  if (!mail.host || !mail.pass || !mail.user || !mail.from) {
     return null;
   }
 
   return nodemailer.createTransport({
-    host: config.mail.host,
-    port: config.mail.port,
-    secure: config.mail.port === 465,
+    host: mail.host,
+    port: mail.port,
+    secure: mail.port === 465,
     auth: {
-      user: config.mail.user,
-      pass: config.mail.pass,
+      user: mail.user,
+      pass: mail.pass,
     },
   });
 }
 
 async function sendVerificationCode(email, code, purpose) {
-  const transporter = getTransporter();
+  const transporter = getTransporter(config.mail);
 
   if (!transporter) {
     const missing = [];
@@ -31,7 +31,7 @@ async function sendVerificationCode(email, code, purpose) {
     throw new Error(`邮件服务未配置完整，缺少：${missing.join(', ')}`);
   }
 
-  await transporter.sendMail({
+  const message = {
     from: config.mail.from,
     to: email,
     subject: `FREE-BBS ${purpose === 'bind_email' ? '邮箱绑定' : purpose === 'reset_password' ? '密码找回' : '注册'}验证码`,
@@ -41,7 +41,27 @@ async function sendVerificationCode(email, code, purpose) {
       '验证码 10 分钟内有效。',
     ].join('\n'),
     html: renderVerificationEmail(code, purpose),
-  });
+  };
+
+  try {
+    await transporter.sendMail(message);
+  } catch (error) {
+    // Retry only a definite quota rejection. A timeout may have followed acceptance.
+    if (
+      error.responseCode !== 501 ||
+      !/\bexternal recipient exceeds quota\b/i.test(error.response)
+    ) {
+      throw error;
+    }
+    const fallback = getTransporter(config.verificationFallback);
+    if (!fallback) throw error;
+    try {
+      await fallback.sendMail({ ...message, from: config.verificationFallback.from });
+    } catch {
+      // The API may surface error.message to the client. Keep SMTP details private.
+      throw new Error('验证码邮件发送失败，请稍后重试');
+    }
+  }
 }
 
 function renderVerificationEmail(code, purpose) {
