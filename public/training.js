@@ -7,6 +7,7 @@
   const reviewSlug = params.get('review');
   const courseId = params.get('course');
   const manage = params.get('manage') === '1';
+  const mine = params.get('mine') === '1';
   const register = params.get('register') === '1';
   if (applySlug) content.dataset.view = 'application';
   else if (courseId) content.dataset.view = 'course';
@@ -38,6 +39,7 @@
     `<a class="training-button${variant ? ` training-${variant}` : ''}" href="${escape(path)}">${escape(label)}</a>`;
   const route = (key, value) => `/training?${new URLSearchParams({ [key]: value })}`;
   const managementPage = route('manage', '1');
+  const myCoursesPage = route('mine', '1');
   const coursePage = (id, managing = false) => route('course', id) + (managing ? '&manage=1' : '');
   const batchEndpoint = (slug) => `/batches/${encodeURIComponent(slug)}`;
   const courseEndpoint = `/courses/${encodeURIComponent(courseId || '')}`;
@@ -152,15 +154,13 @@
     }
   }
 
-  function courseCards(courses, manage = false) {
-    return `<div class="training-grid">${courses
-      .map(
-        (course) =>
-          `<a class="training-card" href="${escape(coursePage(course.id, manage))}"><h3>${escape(
-            course.title,
-          )}</h3>${courseFacts(course)}</a>`,
-      )
-      .join('')}</div>`;
+  function courseCards(courses, managing = false) {
+    const cards = courses.map((course) => {
+      const path = coursePage(course.id, managing) + (mine && !managing ? '&mine=1' : '');
+      const batch = course.batchTitle ? `<small>${escape(course.batchTitle)}</small>` : '';
+      return `<a class="training-card" href="${escape(path)}">${batch}<h3>${escape(course.title)}</h3>${courseFacts(course)}</a>`;
+    });
+    return `<div class="training-grid">${cards.join('')}</div>`;
   }
 
   function openRegistrations(batches) {
@@ -196,9 +196,43 @@
       access.revoked ? empty('你的课程查看权限已暂停。') : courses || empty('暂无已发布课程。'),
       '',
       `<div class="training-entry">${apply}</div>${
-        access.staff ? link('管理小班辅导', managementPage) : ''
-      }`,
+        access.lecturer ? link('查看我的辅导', myCoursesPage) : ''
+      }${access.staff ? link('管理小班辅导', managementPage) : ''}`,
     );
+  }
+
+  async function renderMyCourses() {
+    const { batches } = await api('/?mine=1');
+    const now = Date.now();
+    const current = [];
+    const upcoming = [];
+    const unscheduled = [];
+    const finished = [];
+    for (const batch of batches) {
+      const course = batch.courses.find((item) => item.id === batch.assignedCourseId);
+      if (!course) continue;
+      const card = { ...course, batchTitle: batch.title };
+      if (course.startsAt == null || course.endsAt == null) unscheduled.push(card);
+      else if (course.endsAt <= now) finished.push(card);
+      else if (course.startsAt > now) upcoming.push(card);
+      else current.push(card);
+    }
+    upcoming.sort((a, b) => a.startsAt - b.startsAt);
+    finished.sort((a, b) => b.endsAt - a.endsAt);
+    const groups = [
+      ['正在上课', current],
+      ['即将上课', upcoming],
+      ['时间待定', unscheduled],
+      ['已结束', finished],
+    ];
+    const sections = groups
+      .filter(([, courses]) => courses.length)
+      .map(
+        ([title, courses]) =>
+          `<section class="training-course-group"><h2>${title}</h2>${courseCards(courses)}</section>`,
+      )
+      .join('');
+    setPage('我的辅导', sections || empty('暂无分配给你的课程。'), '', '', back);
   }
 
   async function renderRegistration() {
@@ -1447,7 +1481,9 @@
         ? course.canEditTeacher
           ? backTo('管理小班辅导', managementPage)
           : backTo('返回课程', coursePage(course.id))
-        : back,
+        : mine
+          ? backTo('我的辅导', myCoursesPage)
+          : back,
     );
     content
       .querySelector('#training-edit-session')
@@ -1484,6 +1520,7 @@
     else if (courseId) await renderCourse(params.get('feedback') === '1');
     else if (params.has('people')) window.location.replace('/adminusers');
     else if (manage) await renderManagement();
+    else if (mine) await renderMyCourses();
     else if (register) await renderRegistration();
     else await renderDirectory();
   }

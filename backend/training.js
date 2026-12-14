@@ -448,6 +448,7 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
     '/',
     route(async (request, response, { access, user }) => {
       const manage = request.query.manage === '1';
+      const mine = request.query.mine === '1';
       if (manage) requirePermission(access.staff);
       const [batches, courses, lecturers, submittedBatches] = await Promise.all([
         rows(pool, `SELECT ${BATCH_FIELDS} FROM training_batches ORDER BY opens_at DESC, id DESC`),
@@ -473,24 +474,41 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
       const submitted = new Map(
         submittedBatches.map((item) => [item.batchId, item.assignedCourseId]),
       );
+      let lecturer =
+        !access.revoked && submittedBatches.some((item) => item.assignedCourseId != null);
+      // Admission notices outlive withdrawn assignments. They unlock the list only,
+      // never editing rights or access to a course that was reassigned.
+      if (!access.revoked && !lecturer && submitted.size > 0) {
+        const admission = await one(
+          pool,
+          `SELECT 1 FROM community_notifications
+           WHERE recipient_id = ? AND kind = 'training' AND event_key LIKE 'training-admission:%' LIMIT 1`,
+          [user.id],
+        );
+        lecturer = Boolean(admission);
+      }
+      if (mine) requirePermission(lecturer);
       const cards = new Map();
       courses.forEach((course) => {
+        if (mine && course.id !== submitted.get(course.batchId)) return;
         if (!manage && !lecturers.has(course.id)) return;
         if (!cards.has(course.batchId)) cards.set(course.batchId, []);
         cards.get(course.batchId).push(courseCard(course, lecturers));
       });
       response.json({
-        access,
-        batches: batches.map(({ id: batchId, slug, title, opensAt, closesAt, publishedAt }) => ({
-          slug,
-          title,
-          opensAt,
-          closesAt,
-          phase: phase({ opensAt, closesAt, publishedAt }),
-          hasApplied: submitted.has(batchId),
-          assignedCourseId: submitted.get(batchId) ?? null,
-          courses: cards.get(batchId) || [],
-        })),
+        access: { ...access, lecturer },
+        batches: batches
+          .filter((batch) => !mine || cards.has(batch.id))
+          .map(({ id: batchId, slug, title, opensAt, closesAt, publishedAt }) => ({
+            slug,
+            title,
+            opensAt,
+            closesAt,
+            phase: phase({ opensAt, closesAt, publishedAt }),
+            hasApplied: submitted.has(batchId),
+            assignedCourseId: submitted.get(batchId) ?? null,
+            courses: cards.get(batchId) || [],
+          })),
       });
     }),
   );

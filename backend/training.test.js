@@ -23,6 +23,7 @@ function createMockPool({
     accessByUserId: { ...accessByUserId },
     materials: [],
     feedback: [],
+    notices: [],
     begun: 0,
     commits: 0,
     rollbacks: 0,
@@ -88,8 +89,28 @@ function createMockPool({
       state.feedback.push({ courseId: params[0], userId: params[1] });
       return [{ affectedRows: 1 }];
     }
+    if (sql.startsWith('SELECT 1 FROM community_notifications')) {
+      return [
+        state.notices.filter(
+          (notice) =>
+            notice.ids.includes(params[0]) && notice.eventKey.startsWith('training-admission:'),
+        ),
+      ];
+    }
     if (sql.includes('FROM training_courses c JOIN training_batches b ON b.id = c.batch_id')) {
-      return [[]];
+      return [
+        state.courses.filter(
+          (course) => params[0] || state.assignments.some((item) => item.courseId === course.id),
+        ),
+      ];
+    }
+    if (sql.startsWith('SELECT a.course_id AS courseId, p.full_name AS fullName')) {
+      return [
+        state.assignments.map((item) => ({
+          courseId: item.courseId,
+          fullName: state.applications.find((app) => app.id === item.applicationId)?.fullName,
+        })),
+      ];
     }
     if (
       sql.startsWith(
@@ -420,7 +441,7 @@ async function withServer(
     assignments,
     accessByUserId,
   });
-  const notices = [];
+  const { notices } = pool.state;
   const app = express();
   app.use(express.json());
   app.use(
@@ -1417,6 +1438,55 @@ test('course homepage protects replays per student and course while keeping edit
         assert.equal(editor.feedbackSubmitted, false);
         assert.equal(editor.materials[1].replayUrl, replayUrl);
       }
+    },
+  );
+});
+
+test('my tutoring is unlocked by assignments across batches and does not retain withdrawn courses', async () => {
+  const user = { id: 3 };
+  await withServer(
+    {
+      user,
+      batches: [1, 2, 3].map((id) => ({ id, slug: String(id), publishedAt: id === 1 ? null : 1 })),
+      courses: [
+        { id: 11, batchId: 1 },
+        { id: 12, batchId: 1 },
+        { id: 21, batchId: 2 },
+        { id: 31, batchId: 3 },
+      ],
+      applications: [
+        { id: 101, batchId: 1, userId: 3, fullName: '小林' },
+        { id: 102, batchId: 2, userId: 3, fullName: '小林' },
+        { id: 103, batchId: 1, userId: 4, fullName: '小林' },
+        { id: 104, batchId: 3, userId: 5, fullName: '小林' },
+        { id: 105, batchId: 2, userId: 6, fullName: '小林' },
+      ],
+      assignments: [
+        { applicationId: 101, courseId: 11 },
+        { applicationId: 102, courseId: 21 },
+        { applicationId: 103, courseId: 12 },
+        { applicationId: 104, courseId: 31 },
+      ],
+    },
+    async ({ request, setUser, pool, notices }) => {
+      const mine = () => request('/?mine=1');
+      assert.equal((await request('/')).data.access.lecturer, true);
+      assert.deepEqual(
+        (await mine()).data.batches.map((batch) => batch.courses.map((course) => course.id)),
+        [[11], [21]],
+      );
+      setUser({ id: 6 });
+      notices.push({ ids: [6], eventKey: 'training-application:105' });
+      assert.equal((await request('/')).data.access.lecturer, false);
+      assert.equal((await mine()).status, 403);
+      setUser(user);
+      const { state } = pool;
+      state.assignments = state.assignments.filter((item) => item.applicationId > 102);
+      notices.push({ ids: [3], eventKey: 'training-admission:1:1' });
+      assert.equal((await request('/')).data.access.lecturer, true);
+      assert.deepEqual((await mine()).data.batches, []);
+      state.accessByUserId[3] = { revoked: true };
+      assert.equal((await mine()).status, 403);
     },
   );
 });
