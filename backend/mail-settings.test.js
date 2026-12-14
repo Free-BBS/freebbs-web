@@ -81,6 +81,24 @@ test('mail settings preserve environment credentials and require a new secret wh
   assert.ok(!raw().includes(custom.pass));
 });
 
+test('admins can select and save a Yeah.net sender for announcements', async () => {
+  const { store, custom } = fixture();
+  const initial = await store.read();
+  const sender = {
+    ...custom,
+    email: 'admin@yeah.net',
+    host: 'smtp.yeah.net',
+    purposes: ['announcement'],
+  };
+  assert.ok(initial.hosts.includes(sender.host));
+  await store.save({ ...initial, accounts: [sender, ...initial.accounts] }, 1);
+  const [mail] = await store.forPurpose('announcement');
+  assert.equal(mail.host, sender.host);
+  assert.equal(mail.port, 465);
+  assert.equal(mail.user, sender.email);
+  assert.equal(mail.from, sender.email);
+});
+
 test('codes and queued notifications use live priorities, filtering unrelated purposes and retaining message identity', async (t) => {
   const { store, custom } = fixture();
   const requests = [];

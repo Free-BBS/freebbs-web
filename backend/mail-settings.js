@@ -21,6 +21,7 @@ const VERIFICATION = ['register', 'bind_email', 'reset_password'];
 const HOSTS = [
   'smtp.163.com',
   'smtp.126.com',
+  'smtp.yeah.net',
   'smtp.qq.com',
   'smtp.exmail.qq.com',
   'smtp.feishu.cn',
