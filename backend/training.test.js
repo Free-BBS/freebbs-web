@@ -21,6 +21,8 @@ function createMockPool({
     preferences: preferences.map((preference) => ({ ...preference })),
     assignments: assignments.map((assignment) => ({ ...assignment })),
     accessByUserId: { ...accessByUserId },
+    materials: [],
+    feedback: [],
     begun: 0,
     commits: 0,
     rollbacks: 0,
@@ -56,6 +58,35 @@ function createMockPool({
             ]
           : [],
       ];
+    }
+    if (
+      sql.startsWith('SELECT c.id, c.batch_id AS batchId, c.title, c.teacher, c.starts_at') &&
+      sql.includes('WHERE c.id = ?')
+    ) {
+      return [state.courses.filter((course) => course.id === params[0])];
+    }
+    if (sql.startsWith('SELECT 1 FROM training_assignments a JOIN training_applications')) {
+      return [
+        state.assignments.filter(
+          (item) =>
+            item.courseId === params[0] &&
+            state.applications.some(
+              (app) => app.id === item.applicationId && app.userId === params[1],
+            ),
+        ),
+      ];
+    }
+    if (sql.includes('FROM training_materials WHERE course_id = ?')) {
+      return [state.materials.filter((item) => item.courseId === params[0])];
+    }
+    if (sql.startsWith('SELECT 1 FROM training_feedback WHERE course_id = ? AND user_id = ?')) {
+      return [
+        state.feedback.filter((item) => item.courseId === params[0] && item.userId === params[1]),
+      ];
+    }
+    if (sql.startsWith('INSERT INTO training_feedback ')) {
+      state.feedback.push({ courseId: params[0], userId: params[1] });
+      return [{ affectedRows: 1 }];
     }
     if (sql.includes('FROM training_courses c JOIN training_batches b ON b.id = c.batch_id')) {
       return [[]];
@@ -1326,6 +1357,66 @@ test('signed early publication affects one course, supports withdrawal, and surv
       );
       assert.equal(pool.state.batches[0].publicationSignature.early[11].userId, 2);
       assert.equal((await publish([], revision + 1)).status, 409);
+    },
+  );
+});
+
+test('course homepage protects replays per student and course while keeping editor access', async () => {
+  const course = { batchId: 1, endsAt: Date.now() - 1000, questions: ['评分'], feedbackVersion: 1 };
+  const replayUrl = 'https://meeting.tencent.com/record/example';
+  await withServer(
+    {
+      courses: [
+        { ...course, id: 11 },
+        { ...course, id: 12 },
+      ],
+      applications: [
+        { id: 20, batchId: 1, userId: 3 },
+        { id: 21, batchId: 1, userId: 4 },
+      ],
+      assignments: [
+        { applicationId: 20, courseId: 11 },
+        { applicationId: 21, courseId: 12 },
+      ],
+      accessByUserId: { 1: { staffRole: 'minister' }, 2: { staffRole: 'member' } },
+      user: { id: 5 },
+    },
+    async ({ pool, request, setUser }) => {
+      pool.state.materials.push(
+        { id: 1, courseId: 11, title: '课件', kind: 'pdf' },
+        { id: 2, courseId: 11, title: '复习课', kind: 'replay', replayUrl },
+        { id: 3, courseId: 12, title: '第二节课', kind: 'replay', replayUrl },
+      );
+      const getCourse = async (id = 11) => {
+        const { status, data } = await request(`/courses/${id}`);
+        assert.equal(status, 200);
+        return data;
+      };
+      const locked = await getCourse();
+      assert.equal(locked.canEdit, false);
+      assert.deepEqual(
+        locked.materials.map((item) => item.kind),
+        ['pdf', 'replay'],
+      );
+      assert.ok(!JSON.stringify(locked).includes(replayUrl));
+      assert.equal((await request('/courses/11?manage=1')).status, 403);
+      const submit = (scores) =>
+        request('/courses/11/feedback', { method: 'POST', body: { feedbackVersion: 1, scores } });
+      assert.equal((await submit([])).status, 400);
+      assert.equal((await getCourse()).materials[1].replayUrl, undefined);
+      assert.equal((await submit([5])).status, 201);
+      assert.equal((await getCourse()).materials[1].replayUrl, replayUrl);
+      assert.equal((await getCourse(12)).materials[0].replayUrl, undefined);
+      setUser({ id: 4 });
+      assert.equal((await getCourse()).materials[1].replayUrl, undefined);
+      for (const id of [1, 2, 3]) {
+        setUser({ id });
+        const editor = await getCourse();
+        assert.equal(editor.canEdit, true);
+        assert.equal(editor.canEditFeedback, id === 1);
+        assert.equal(editor.feedbackSubmitted, false);
+        assert.equal(editor.materials[1].replayUrl, replayUrl);
+      }
     },
   );
 });

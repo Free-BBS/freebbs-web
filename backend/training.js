@@ -1226,7 +1226,10 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
         ...courseCard(course, lecturers),
         batchTitle: course.batchTitle,
         batchSlug: course.batchSlug,
-        materials,
+        materials:
+          course.canEdit || feedback
+            ? materials
+            : materials.map(({ id: materialId, title, kind }) => ({ id: materialId, title, kind })),
         canEdit: course.canEdit,
         canEditFeedback: course.canEditFeedback,
         canEditTeacher: context.access.staff,

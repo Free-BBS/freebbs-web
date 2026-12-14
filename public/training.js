@@ -1172,7 +1172,7 @@
 
   function openSessionForm(course) {
     const modal = dialog(
-      '编辑上课安排',
+      '编辑课程信息',
       `<form class="training-form">${
         course.canEditTeacher
           ? `<label>任课老师<input name="teacher" value="${escape(
@@ -1188,7 +1188,7 @@
       )}" required></label>${errorField}<div class="training-actions">${button(
         '取消',
         'data-close',
-      )}${submit('保存上课安排')}</div></form>`,
+      )}${submit('保存课程信息')}</div></form>`,
     );
     bindForm(modal.querySelector('form'), async (values) => {
       await api(`${courseEndpoint}/session`, 'PUT', {
@@ -1199,7 +1199,7 @@
       });
       modal.close();
       await renderCourse();
-      tell('上课安排已保存');
+      tell('课程信息已保存');
     });
   }
 
@@ -1363,18 +1363,50 @@
     );
   }
 
-  async function renderCourse() {
+  async function downloadFeedbackQr(course) {
+    // The static server exposes browser modules under /vendor/.
+    const qrModule = '/vendor/qr/index.js';
+    const { default: encodeQR } = await import(qrModule);
+    const url = new URL(coursePage(course.id), window.location.origin);
+    url.searchParams.set('feedback', '1');
+    const matrix = encodeQR(url.href, 'raw', { ecc: 'quartile', border: 4 });
+    const scale = 20;
+    const canvas = document.createElement('canvas');
+    canvas.width = matrix.length * scale;
+    canvas.height = canvas.width;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#000';
+    matrix.forEach((row, y) =>
+      row.forEach((dark, x) => {
+        if (dark) ctx.fillRect(x * scale, y * scale, scale, scale);
+      }),
+    );
+    const anchor = document.createElement('a');
+    anchor.href = canvas.toDataURL('image/png');
+    anchor.download = `${course.title}-反馈问卷二维码.png`;
+    anchor.click();
+  }
+
+  async function renderCourse(showFeedback = false) {
     const course = await api(courseEndpoint + (manage ? '?manage=1' : ''));
-    const canEdit = manage && course.canEdit;
-    const canEditFeedback = manage && course.canEditFeedback;
+    const { canEdit, canEditFeedback } = course;
+    const canRespond = !manage && course.feedbackOpen && !course.feedbackSubmitted;
     const materials = course.materials
       .map((material) => {
-        const action =
-          material.kind === 'pdf'
-            ? button('下载讲义', `data-download="${material.id}"`)
-            : `<a class="training-button" href="${escape(
-                material.replayUrl,
-              )}" target="_blank" rel="noopener noreferrer">观看回放</a>`;
+        let action;
+        if (material.kind === 'pdf') {
+          action = button('下载讲义', `data-download="${material.id}"`);
+        } else if (material.replayUrl && (canEdit || course.feedbackSubmitted)) {
+          action = `<a class="training-button" href="${escape(
+            material.replayUrl,
+          )}" target="_blank" rel="noopener noreferrer">观看回放</a>`;
+        } else {
+          action = canRespond
+            ? button('填写问卷后观看', 'data-write-feedback')
+            : '<small>下课后填写反馈问卷即可观看</small>';
+        }
         return (
           `<li class="training-material"><div><strong>${escape(material.title)}</strong>` +
           `<small>${material.kind === 'pdf' ? 'PDF 讲义' : '腾讯会议回放'}</small></div>` +
@@ -1390,7 +1422,7 @@
       `<section class="training-panel" aria-label="上课安排">${courseFacts(course)}${
         canEdit
           ? `<div class="training-actions">${button(
-              '编辑上课安排',
+              '编辑课程信息',
               'id="training-edit-session"',
             )}</div>`
           : ''
@@ -1401,18 +1433,16 @@
           ? `<ul class="training-stack training-materials">${materials}</ul>`
           : empty('暂无课程资料。')
       }</section><section class="training-panel" id="training-feedback"><h2>课程反馈</h2>${
-        manage || (course.feedbackOpen && !course.feedbackSubmitted) ? '' : `<p>${status}</p>`
+        manage || canRespond ? '' : `<p>${status}</p>`
       }<div class="training-actions">${
-        !manage && course.feedbackOpen && !course.feedbackSubmitted
-          ? button('填写反馈问卷', 'id="training-write-feedback"', 'primary')
+        canRespond
+          ? button('填写反馈问卷', 'id="training-write-feedback" data-write-feedback', 'primary')
           : ''
-      }${canEdit ? button('查看反馈统计', 'id="training-stats"') : ''}${
+      }${canEdit ? button('下载反馈问卷二维码', 'id="training-feedback-qr"') : ''}${canEdit ? button('查看反馈统计', 'id="training-stats"') : ''}${
         canEditFeedback ? button('设置反馈问卷', 'id="training-edit-feedback"') : ''
       }</div>${errorField}</section>`,
       course.batchTitle,
-      !manage && course.canEdit && !course.canEditTeacher
-        ? link('管理本课程', coursePage(course.id, true))
-        : '',
+      '',
       manage
         ? course.canEditTeacher
           ? backTo('管理小班辅导', managementPage)
@@ -1423,16 +1453,17 @@
       .querySelector('#training-edit-session')
       ?.addEventListener('click', () => openSessionForm(course));
     content.querySelector('#training-add-material')?.addEventListener('click', openMaterialForm);
-    content
-      .querySelector('#training-write-feedback')
-      ?.addEventListener('click', () => openFeedbackForm(course));
+    const feedback = content.querySelector('#training-feedback');
+    content.querySelectorAll('[data-write-feedback]').forEach((control) => {
+      control.addEventListener('click', () => openFeedbackForm(course));
+    });
+    const qr = content.querySelector('#training-feedback-qr');
+    qr?.addEventListener('click', () => run(feedback, qr, () => downloadFeedbackQr(course)));
     content
       .querySelector('#training-edit-feedback')
       ?.addEventListener('click', () => openFeedbackQuestions(course));
     const stats = content.querySelector('#training-stats');
-    stats?.addEventListener('click', () =>
-      run(content.querySelector('#training-feedback'), stats, openFeedbackStats),
-    );
+    stats?.addEventListener('click', () => run(feedback, stats, openFeedbackStats));
     course.materials.forEach((material) => {
       content
         .querySelector(`[data-download="${material.id}"]`)
@@ -1441,12 +1472,16 @@
         .querySelector(`[data-delete="${material.id}"]`)
         ?.addEventListener('click', () => removeMaterial(material));
     });
+    if (showFeedback) {
+      feedback.scrollIntoView({ block: 'center' });
+      if (canRespond) openFeedbackForm(course);
+    }
   }
 
   async function init() {
     if (applySlug) await renderApplication();
     else if (reviewSlug) await renderReview();
-    else if (courseId) await renderCourse();
+    else if (courseId) await renderCourse(params.get('feedback') === '1');
     else if (params.has('people')) window.location.replace('/adminusers');
     else if (manage) await renderManagement();
     else if (register) await renderRegistration();
