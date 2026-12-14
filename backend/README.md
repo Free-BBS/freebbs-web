@@ -64,8 +64,13 @@ npm run start:backend
 - `BOTMAIL_PASS`
 - 可选的验证码备用邮箱使用 `VERIFICATION_FALLBACK_SMTP`、`VERIFICATION_FALLBACK_SMTP_PORT`
   （默认 465）、`VERIFICATION_FALLBACK_USER`（同时用作发件地址）和 `VERIFICATION_FALLBACK_PASS`。
-  仅当主邮箱返回 `501 external recipient exceeds quota` 时，备用邮箱才会发送一次相同的验证码。
-  周报和其他通知始终使用主邮箱。
+  未自定义时，主邮箱负责全部邮件，备用邮箱只参与三类验证码发送。
+
+管理员可在「系统设置 → 发件邮箱」(`/system-settings/mail`) 添加 SMTP 邮箱，设置用途、启用状态和优先级。每种邮件按列表顺序选择已启用且勾选该用途的账号。已分配的用途需保留至少一个启用账号。可先停用新增账号，点击「测试连接」验证 SMTP 认证后再启用，该操作不会发送邮件。
+
+- 后台添加的账号使用邮箱地址登录，支持 163、126、QQ、腾讯企业邮箱、飞书、Gmail 的预设 SMTP 主机，端口为 465（TLS）或 587（STARTTLS）。请按邮箱服务商要求使用专用授权码。已有服务器账号的地址和凭据仍通过环境变量维护。
+- `GET /api/admin/system-settings/mail` 只返回脱敏配置。`PUT` 需要携带当前 `revision` 和按优先级排序的完整 `accounts`，并发修改返回 409。授权码留空时仅沿用同一账号、主机和端口的凭据。`POST /api/admin/system-settings/mail/:id/verify` 仅测试已保存的账号。
+- 配置保存在 `system_secret_settings` 的 `smtp_accounts_v1` 记录中，沿用 `SETTINGS_ENCRYPTION_KEY`。保存后对后续发信立即生效，无需重启。连接建立前失败、认证失败或收到明确的 `501 external recipient exceeds quota` 时依次尝试备用邮箱。发送结果不确定时不会立即换邮箱重发，通知队列保留原有重试策略。
 
 主要接口：
 

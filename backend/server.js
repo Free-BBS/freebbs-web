@@ -247,7 +247,9 @@ const {
   consumeRegistrationChallenge,
   recordCommunityAgreement,
 } = require('./registration-guard');
+const { createMailSettingsStore, mountMailSettingsRoutes } = require('./mail-settings');
 const {
+  createNotificationEmailSender,
   createNotificationService,
   createNotificationsRouter,
   ensureNotificationTables,
@@ -370,7 +372,12 @@ const moderationSettingsStore = createModerationSettingsStore({
   defaultImageModel: config.discussionModerationImageModel,
 });
 const surveyService = createSurveyService(pool);
-const notifications = createNotificationService({ pool, publicWebUrl: config.publicWebUrl });
+const mailSettings = createMailSettingsStore({ pool, config });
+const notifications = createNotificationService({
+  pool,
+  publicWebUrl: config.publicWebUrl,
+  sendEmail: createNotificationEmailSender({ mailSettings, publicWebUrl: config.publicWebUrl }),
+});
 const moderationPublisher = createModerationPublisher({
   resolvePlatformAuthority: (uid) => developmentRuntime?.resolvePlatformAuthority?.(uid),
   createPostPid: createUniqueDiscussionPostPid,
@@ -482,9 +489,13 @@ async function withDatabaseTransaction(callback) {
   }
 }
 
-async function sendVerificationCode(email, code) {
-  const mailer = require('./mailer');
-  return mailer.sendVerificationCode(email, code);
+async function sendVerificationCode(email, code, purpose) {
+  try {
+    const accounts = await mailSettings.forPurpose(purpose || 'register');
+    await require('./mailer').sendVerificationCode(email, code, purpose, accounts);
+  } catch {
+    throw new Error('验证码邮件发送失败，请稍后重试');
+  }
 }
 const MAX_MENTION_PATTERN = /(^|[^\p{L}\p{N}_])@max(?=$|[^\p{L}\p{N}_])/iu;
 const KNOWLEDGE_RAG_TEMPERATURE = 0.45;
@@ -3060,8 +3071,7 @@ app.use(
 const accountIdentityService = createAccountIdentityService({
   pool,
   resolvePlatformAuthority: (uid) => developmentRuntime?.resolvePlatformAuthority?.(uid),
-  sendCode: (email, code, purpose) =>
-    require('./mailer').sendVerificationCode(email, code, purpose),
+  sendCode: sendVerificationCode,
 });
 app.use(
   '/api',
@@ -5898,7 +5908,7 @@ app.post('/api/auth/send-reset-code', async (request, response) => {
       [email, hashCode(email, code), buildExpiryDate()],
     );
 
-    await sendVerificationCode(email, code);
+    await sendVerificationCode(email, code, 'reset_password');
 
     response.json({
       message: `验证码已发送，${CODE_TTL_MINUTES} 分钟内有效`,
@@ -6445,6 +6455,11 @@ app.get('/api/admin/users', async (request, response) => {
 
 mountAiDialogExportRoutes(app, { pool, requireAdmin, ensureAiDialogTables });
 mountDataRetentionRoutes(app, { pool, requireAdmin });
+mountMailSettingsRoutes(app, {
+  requireAdmin,
+  store: mailSettings,
+  sendError: sendSystemSettingsError,
+});
 mountModerationSettingsRoutes(app, {
   requireAdmin,
   store: moderationSettingsStore,

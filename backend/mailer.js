@@ -1,38 +1,57 @@
 const nodemailer = require('nodemailer');
 const config = require('./config');
 
-function getTransporter(mail) {
-  if (!mail.host || !mail.pass || !mail.user || !mail.from) {
-    return null;
-  }
-
+function createMailTransport(mail) {
   return nodemailer.createTransport({
     host: mail.host,
     port: mail.port,
     secure: mail.port === 465,
-    auth: {
-      user: mail.user,
-      pass: mail.pass,
-    },
+    requireTLS: mail.port === 587,
+    auth: { user: mail.user, pass: mail.pass },
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 30000,
   });
 }
 
-async function sendVerificationCode(email, code, purpose) {
-  const transporter = getTransporter(config.mail);
+function canTryNext(error) {
+  // Only switch before delivery or on explicit quota rejection. Never replay an ambiguous send.
+  return (
+    (error.responseCode === 501 && /\bexternal recipient exceeds quota\b/i.test(error.response)) ||
+    ['EAUTH', 'EDNS'].includes(error.code) ||
+    // Nodemailer also labels a lost connection after DATA as CONN.
+    error.syscall === 'connect' ||
+    (error.command === 'CONN' &&
+      error.code === 'ETIMEDOUT' &&
+      ['Connection timeout', 'Greeting never received'].includes(error.message))
+  );
+}
 
-  if (!transporter) {
-    const missing = [];
-
-    if (!config.mail.host) missing.push('BOTMAIL_SMTP');
-    if (!config.mail.pass) missing.push('BOTMAIL_PASS');
-    if (!config.mail.user) missing.push('BOTMAIL_USER');
-    if (!config.mail.from) missing.push('BOTMAIL_FROM');
-
-    throw new Error(`邮件服务未配置完整，缺少：${missing.join(', ')}`);
+async function sendWithPriority(accounts, message) {
+  const ready = accounts.filter((mail) => mail?.host && mail.pass && mail.user && mail.from);
+  if (!ready.length) {
+    throw Object.assign(new Error('此用途尚未配置发件邮箱'), { code: 'smtp_unconfigured' });
   }
+  for (const [index, mail] of ready.entries()) {
+    try {
+      await createMailTransport(mail).sendMail({ ...message, from: mail.from });
+      return;
+    } catch (error) {
+      if (index + 1 === ready.length || !canTryNext(error)) {
+        if (index === 0) throw error;
+        throw new Error('验证码邮件发送失败，请稍后重试');
+      }
+    }
+  }
+}
 
+async function sendVerificationCode(
+  email,
+  code,
+  purpose,
+  accounts = [config.mail, config.verificationFallback],
+) {
   const message = {
-    from: config.mail.from,
     to: email,
     subject: `FREE-BBS ${purpose === 'bind_email' ? '邮箱绑定' : purpose === 'reset_password' ? '密码找回' : '注册'}验证码`,
     text: [
@@ -43,25 +62,7 @@ async function sendVerificationCode(email, code, purpose) {
     html: renderVerificationEmail(code, purpose),
   };
 
-  try {
-    await transporter.sendMail(message);
-  } catch (error) {
-    // Retry only a definite quota rejection. A timeout may have followed acceptance.
-    if (
-      error.responseCode !== 501 ||
-      !/\bexternal recipient exceeds quota\b/i.test(error.response)
-    ) {
-      throw error;
-    }
-    const fallback = getTransporter(config.verificationFallback);
-    if (!fallback) throw error;
-    try {
-      await fallback.sendMail({ ...message, from: config.verificationFallback.from });
-    } catch {
-      // The API may surface error.message to the client. Keep SMTP details private.
-      throw new Error('验证码邮件发送失败，请稍后重试');
-    }
-  }
+  await sendWithPriority(accounts, message);
 }
 
 function renderVerificationEmail(code, purpose) {
@@ -76,6 +77,8 @@ function renderVerificationEmail(code, purpose) {
 }
 
 module.exports = {
+  createMailTransport,
+  sendWithPriority,
   sendVerificationCode,
   renderVerificationEmail,
 };

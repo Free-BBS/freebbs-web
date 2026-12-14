@@ -146,6 +146,8 @@ test(
         AGENT_SETTINGS_REQUIRED: 'false',
         TSINGHUA_CONNECTOR_REQUIRED: 'false',
         TSINGHUA_CONNECTOR_MODE: 'disabled',
+        SETTINGS_ENCRYPTION_KEY: crypto.randomBytes(32).toString('hex'),
+        VERIFICATION_FALLBACK_SMTP: '',
         BOTMAIL_SMTP: '',
         BOTMAIL_USER: '',
         BOTMAIL_PASS: '',
@@ -293,6 +295,56 @@ test(
     const admin = await login('admin');
     const legacy = await createUser('旧 用户名', '2026000101');
     const outsider = await createUser('outside_user', '2026000102');
+
+    await t.test('mail routing is admin-only, encrypted, and rejects stale changes', async () => {
+      const route = '/admin/system-settings/mail';
+      const { token } = admin;
+      await api(route, { expected: 401 });
+      await api(route, { token: outsider.token, expected: 403 });
+      await api(route, { method: 'PUT', body: {}, token: outsider.token, expected: 403 });
+      await api(`${route}/primary/verify`, {
+        method: 'POST',
+        token: outsider.token,
+        expected: 403,
+      });
+      const initial = await api(route, { token });
+      assert.deepEqual(initial.accounts, []);
+      const account = {
+        host: 'smtp.163.com',
+        port: 465,
+        email: 'demo@example.invalid',
+        pass: 'qa-only-secret',
+        enabled: false,
+        purposes: ['register', 'announcement'],
+      };
+      const body = { revision: initial.revision, accounts: [account] };
+      const saved = await api(route, { token, method: 'PUT', body });
+      assert.equal(saved.accounts[0].email, account.email);
+      assert.ok(!JSON.stringify(saved).includes(account.pass));
+      assert.deepEqual(await api(route, { token }), saved);
+      const [[row]] = await db.execute(
+        'SELECT ciphertext, updated_by FROM system_secret_settings WHERE setting_key=?',
+        ['smtp_accounts_v1'],
+      );
+      assert.equal(row.ciphertext.includes(account.pass), false);
+      assert.equal(Number(row.updated_by), Number(admin.user.id));
+      await api(route, { token, method: 'PUT', body, expected: 409 });
+      const changed = await api(route, {
+        token,
+        method: 'PUT',
+        body: {
+          revision: saved.revision,
+          accounts: [{ ...saved.accounts[0], purposes: ['weekly_digest'] }],
+        },
+      });
+      assert.deepEqual(changed.accounts[0].purposes, ['weekly_digest']);
+      await api(route, {
+        token,
+        method: 'PUT',
+        body: { revision: changed.revision, accounts: [] },
+      });
+      assert.deepEqual((await api(route, { token })).accounts, []);
+    });
 
     await t.test(
       'ranch designs persist safely, serialize concurrent saves and expose only adopted sheep',
