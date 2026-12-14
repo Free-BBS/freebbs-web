@@ -22,7 +22,7 @@ const pages = {
   'staff.html': 1,
   'surveys.html': 1,
   'system-settings-course-materials.html': 2,
-  'system-settings-model.html': 6,
+  'system-settings-model.html': 9,
   'system-settings-rewards.html': 10,
   'system-settings-surveys.html': 10,
   'tool-workshop.html': 8,

@@ -296,6 +296,30 @@ test(
     const legacy = await createUser('旧 用户名', '2026000101');
     const outsider = await createUser('outside_user', '2026000102');
 
+    await t.test('MAX profile management is admin-only and rejects private endpoints', async () => {
+      const route = '/admin/system-settings/model/profiles';
+      await api(route, { expected: 401 });
+      await api(route, { token: outsider.token, expected: 403 });
+      await api(route, { token: outsider.token, method: 'POST', body: {}, expected: 403 });
+      const initial = await api(route, { token: admin.token });
+      assert.equal(initial.activeId, 'primary');
+      assert.equal(initial.profiles.length, 1);
+      assert.equal(Object.hasOwn(initial.profiles[0], 'apiKey'), false);
+      await api(route, {
+        token: admin.token,
+        method: 'POST',
+        body: {
+          action: 'save',
+          revision: initial.revision,
+          name: '备用',
+          model: 'sample',
+          baseUrl: 'http://localhost',
+          apiKey: 'testing',
+        },
+        expected: 400,
+      });
+    });
+
     await t.test('mail routing is admin-only, encrypted, and rejects stale changes', async () => {
       const route = '/admin/system-settings/mail';
       const { token } = admin;

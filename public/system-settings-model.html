@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <script src="/typography-preferences.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="description" content="分别配置问问 MAX 的密钥和监管 Agent 的 API 渠道。" />
+    <meta name="description" content="切换问问 MAX 的主备模型，管理密钥与监管 Agent 配置。" />
     <title>FREE-BBS - 模型与密钥</title>
     <link rel="icon" type="image/png" sizes="64x64" href="/assets/favicon-v2-64.png" />
     <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-v2-32.png" />
@@ -22,6 +22,7 @@
     <link rel="stylesheet" href="/layout-fixes.css" />
     <link rel="stylesheet" href="/admin-navigation.css" />
   <link rel="stylesheet" href="/ui-system.css" />
+    <link rel="stylesheet" href="/max-model-profiles.css" />
   </head>
   <body class="system-settings-page system-settings-model-page admin-settings-detail-page">
     <div class="page-shell page-shell-settings">
@@ -117,70 +118,45 @@
             <p>问问 MAX 与监管 Agent 使用独立配置，修改其中一项不会更改另一项。</p>
           </header>
 
-          <form class="system-settings-form" id="system-model-form" aria-label="问问 MAX 密钥设置">
+          <section class="system-settings-form" id="max-profiles" aria-labelledby="max-title">
             <div class="system-settings-form-heading">
               <div>
-                <h2>问问 MAX</h2>
-                <p>仅在需要替换 MAX 的密钥时填写。</p>
+                <h2 id="max-title">问问 MAX</h2>
+                <p>额度用尽时，请手动切换。添加备用模型不会改变当前选择。</p>
               </div>
-              <strong id="system-model-config-state" role="status" aria-live="polite"
-                >等待读取</strong
-              >
+              <button class="bbs-action" data-action-tone="primary" type="button" id="max-add" disabled>添加备用模型</button>
             </div>
-
-            <label class="system-settings-field" for="system-model-api-key">
-              <span>新的 API key</span>
-            </label>
-            <div class="system-settings-secret-field">
-              <input
-                id="system-model-api-key"
-                type="password"
-                name="apiKey"
-                autocomplete="new-password"
-                autocapitalize="none"
-                spellcheck="false"
-                aria-describedby="system-model-api-key-help"
-              />
-              <button
-                class="system-settings-secret-toggle"
-                id="system-model-api-key-toggle"
-                type="button"
-                aria-label="显示 API key"
-                aria-pressed="false"
-              >
-                显示
-              </button>
-            </div>
-            <p class="system-settings-help" id="system-model-api-key-help">
-              已保存的值只显示配置状态与末四位，不会写入输入框。
-            </p>
-
-            <div class="system-settings-form-actions">
-              <button
-                class="system-settings-submit bbs-action"
-                data-action-tone="primary"
-                type="submit"
-              >
-                保存新密钥
-              </button>
-              <button
-                class="system-settings-clear bbs-action"
-                data-action-tone="danger"
-                id="system-model-api-key-clear"
-                type="button"
-                disabled
-              >
-                清除密钥
-              </button>
-            </div>
-
-            <p
-              class="system-settings-message"
-              id="system-model-message"
-              role="status"
-              aria-live="polite"
-            ></p>
-          </form>
+            <ul id="max-list" aria-label="MAX 模型列表"></ul>
+            <form id="system-model-form" hidden autocomplete="off" aria-labelledby="max-edit-title">
+              <h3 id="max-edit-title"></h3>
+              <div id="max-fields">
+                <label class="system-settings-field">配置名称
+                  <input name="label" required maxlength="48" placeholder="例如 备用账号" />
+                </label>
+                <label class="system-settings-field">模型 ID
+                  <input name="model" required maxlength="255" placeholder="填写服务商提供的模型 ID" spellcheck="false" autocapitalize="none" />
+                </label>
+                <label class="system-settings-field">API 地址（Base URL）
+                  <input name="baseUrl" required type="url" maxlength="2048" placeholder="https://api.example.com/v1" spellcheck="false" autocapitalize="none" />
+                </label>
+                <p class="system-settings-help">使用兼容 Chat Completions 的公网 HTTPS 地址，不含 /chat/completions。更换地址时需重新填写密钥。</p>
+              </div>
+              <label class="system-settings-field" for="system-model-api-key">API key</label>
+              <div class="system-settings-secret-field">
+                <input id="system-model-api-key" type="password" name="apiKey" autocomplete="new-password"
+                  maxlength="8192" autocapitalize="none" spellcheck="false" aria-describedby="max-key-help" />
+                <button class="system-settings-secret-toggle" id="system-model-api-key-toggle" type="button" aria-pressed="false">显示</button>
+              </div>
+              <p class="system-settings-help" id="max-key-help"></p>
+              <div class="system-settings-form-actions">
+                <button class="bbs-action" data-action-tone="primary" type="submit" id="max-save">保存备用模型</button>
+                <button class="bbs-action" data-action-tone="secondary" id="max-cancel" type="button">取消</button>
+                <button class="bbs-action" data-action-tone="danger" id="system-model-api-key-clear" type="button" hidden>清除主模型密钥</button>
+              </div>
+            </form>
+            <p class="system-settings-message" id="system-model-message" role="status" aria-live="polite">正在读取模型配置…</p>
+            <button class="bbs-action" data-action-tone="secondary" id="max-reload" type="button" hidden>重新读取</button>
+          </section>
 
           <form
             class="system-settings-form"
@@ -327,6 +303,7 @@
     <script src="/ui-state.js"></script>
     <script src="/app.js"></script>
     <script src="/system-settings.js"></script>
+    <script src="/max-model-profiles.js"></script>
     <script src="/moderation-settings.js"></script>
     <script src="/notifications.js"></script>
   </body>

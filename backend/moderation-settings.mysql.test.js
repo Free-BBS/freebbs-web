@@ -124,5 +124,75 @@ test(
         assert.equal(Number(row.total), 0);
       },
     );
+
+    await t.test(
+      'MAX switches complete profiles atomically and leaves moderation untouched',
+      async () => {
+        const { prepareChange } = require('./max-model-profiles');
+        const read = () => max.readSettings({ includeProfiles: true });
+        const secret = () => max.readSettings({ includeSecret: true });
+        const prepare = async (input) => {
+          const current = await read();
+          return prepareChange(
+            { ...input, revision: current.revision },
+            current,
+            async (url) => url,
+          );
+        };
+        const change = async (input) => max.changeModelProfile(await prepare(input), 1);
+        const original = await store.readSettings({ includeSecret: true });
+        const backup = {
+          action: 'save',
+          name: '备用',
+          baseUrl: 'https://backup.example.com/v1',
+          model: 'max-alt',
+          apiKey: 'backup-secret-4321',
+        };
+        const stale = await prepare(backup);
+        await change(backup);
+        await assert.rejects(max.changeModelProfile(stale, 1), { status: 409 });
+        const publicData = await read();
+        const [, saved] = publicData.profiles;
+        const { id } = saved;
+        assert.equal(saved.lastFour, '4321');
+        assert.ok(!JSON.stringify(publicData).includes(backup.apiKey));
+        const [[row]] = await pool.execute(
+          "SELECT setting_value FROM app_settings WHERE setting_key='llm_profiles_v1'",
+        );
+        assert.ok(!row.setting_value.includes(backup.apiKey));
+        assert.equal((await secret()).apiKey, beforeMax.apiKey);
+        await change({ ...backup, id, apiKey: '', name: '备用改名' });
+        await assert.rejects(
+          change({ ...backup, id, apiKey: '', baseUrl: 'https://different.example.com' }),
+          /填写对应/,
+        );
+        await change({ action: 'activate', id });
+        const restored = await createSystemSettingsStore({ pool, encryptionKey }).readSettings({
+          includeSecret: true,
+        });
+        assert.equal(restored.model, backup.model);
+        assert.equal(restored.apiKey, backup.apiKey);
+        assert.equal(restored.baseUrl, backup.baseUrl);
+        assert.equal((await max.readSettings({ primaryOnly: true })).model, beforeMax.model);
+        await assert.rejects(change({ action: 'remove', id }), /未使用/);
+        const edits = await Promise.all(
+          ['one', 'two'].map((name) => prepare({ ...backup, id, name })),
+        );
+        const results = await Promise.allSettled(
+          edits.map((edit) => max.changeModelProfile(edit, 1)),
+        );
+        assert.deepEqual(results.map((r) => r.reason?.status || 200).sort(), [200, 409]);
+        await change({ action: 'activate', id: 'primary' });
+        await change({ action: 'remove', id });
+        assert.equal((await read()).profiles.length, 1);
+        assert.equal((await secret()).apiKey, beforeMax.apiKey);
+        const [keys] = await pool.execute('SELECT setting_key FROM system_secret_settings');
+        assert.deepEqual(
+          keys.map((k) => k.setting_key),
+          ['llm_api_key'],
+        );
+        assert.deepEqual(await store.readSettings({ includeSecret: true }), original);
+      },
+    );
   },
 );

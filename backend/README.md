@@ -202,8 +202,8 @@ npm run test:tsinghua-connectors
 
 完整状态、证据口径和真实统一认证接入条件见 [清华校内连接器说明](../docs/tsinghua-connectors.md)。
 
-- `GET|PATCH /api/admin/system-settings/model`：管理员可查看状态并替换 API key；
-  Base URL 和模型名只由部署环境管理，避免把已保存密钥转发到任意地址
+- `GET|PATCH /api/admin/system-settings/model`：管理员查看主模型并替换密钥。主模型的地址与模型名仍由部署环境管理。
+- `GET|POST /api/admin/system-settings/model/profiles`：管理员可添加、编辑和移除备用配置，手动切换全站 MAX 的当前配置。修改时带上读取的 `revision`，版本冲突返回 409。每套备用配置必须独立填写密钥，地址变动时需要重新填写。
 - `DELETE /api/admin/system-settings/model/api-key`
 - `GET|PATCH /api/admin/system-settings/course-materials`
 

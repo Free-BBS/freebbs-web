@@ -70,7 +70,7 @@
     }
     window.dispatchEvent(new CustomEvent('freebbs:max-model-change', { detail: chosen }));
   }
-  async function ready() {
+  async function ready(refresh = false) {
     const token = user()?.token;
     if (!token) {
       catalog = undefined;
@@ -83,7 +83,7 @@
       owner = token;
       restore();
     }
-    if (catalog) return;
+    if (catalog && !refresh) return;
     if (!pending)
       pending = (async () => {
         const response = await fetch(`${API_BASE_URL}/ai/models`, {
@@ -92,6 +92,7 @@
         const data = await response.json();
         if (!response.ok) throw new Error(data.message || '模型列表加载失败。');
         if (owner !== token) return;
+        if (JSON.stringify(catalog) === JSON.stringify(data)) return;
         catalog = data;
         render();
       })().finally(() => {
@@ -110,7 +111,7 @@
     render();
   }
   async function selection() {
-    await ready();
+    await ready(true);
     return current();
   }
   function mount(host) {

@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const sharp = require('sharp');
 const { modelCatalog, selectModel, resolveModelOptions } = require('./ai-models');
+
 const settings = { model: 'glm-5.2', baseUrl: 'https://cloud.infini-ai.com/maas/v1' };
 test('users select only supported models and actual effort levels without changing defaults', () => {
   assert.equal(modelCatalog(settings).models.length, 14);
@@ -45,7 +46,7 @@ test('large raster data does not hit the text-only circuit context limit', () =>
     validateCircuitAssistantInput,
     buildCircuitAssistantPayload,
   } = require('./circuit-assistant');
-  const image = { label: '电路图', dataUrl: 'data:image/jpeg;base64,' + 'YWFh'.repeat(40000) };
+  const image = { label: '电路图', dataUrl: `data:image/jpeg;base64,${'YWFh'.repeat(40000)}` };
   const input = validateCircuitAssistantInput({
     question: '读取电路',
     model: 'kimi-k2.6',
@@ -59,4 +60,35 @@ test('large raster data does not hit the text-only circuit context limit', () =>
   assert.equal(payload.reasoning_effort, 'off');
   assert.deepEqual(payload.vision_images, [image]);
   assert.equal(payload.context.circuitEditor.agent.step, 100);
+});
+
+test('manual backup overrides cached choices until the administrator restores the primary', async () => {
+  const standby = { ...settings, activeId: 'backup', model: 'kimi-k2.6' };
+  assert.deepEqual(
+    modelCatalog(standby).models.map((p) => p.id),
+    ['kimi-k2.6'],
+  );
+  const old = { model: 'glm-5.2', reasoning_effort: 'max' };
+  assert.equal(selectModel(old, standby).model, standby.model);
+  assert.equal(
+    selectModel(old, standby).reasoning_effort,
+    selectModel({}, standby).reasoning_effort,
+  );
+  assert.equal(selectModel(old, { ...settings, activeId: 'primary' }).model, old.model);
+  const external = {
+    activeId: 'alternate',
+    model: 'provider/chat',
+    baseUrl: 'https://api.example.com/v1',
+  };
+  assert.deepEqual(await resolveModelOptions(old, external), {
+    model: 'provider/chat',
+    reasoning_effort: 'auto',
+  });
+  await assert.rejects(
+    resolveModelOptions(
+      { ...old, vision_images: [{ label: 'photo', dataUrl: 'data:image/png;base64,YWJj' }] },
+      external,
+    ),
+    /视觉/,
+  );
 });

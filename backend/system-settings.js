@@ -14,6 +14,7 @@ const SETTING_KEYS = Object.freeze({
   baseUrl: 'llm_base_url',
   courseMaterialsRoot: 'course_materials_root',
   model: 'llm_model',
+  profiles: 'llm_profiles_v1',
   revision: 'system_settings_revision',
 });
 
@@ -278,11 +279,12 @@ async function readAppSettings(executor) {
   const [rows] = await executor.execute(
     `SELECT setting_key, setting_value, updated_at
      FROM app_settings
-     WHERE setting_key IN (?, ?, ?, ?)`,
+     WHERE setting_key IN (?, ?, ?, ?, ?)`,
     [
       SETTING_KEYS.baseUrl,
       SETTING_KEYS.courseMaterialsRoot,
       SETTING_KEYS.model,
+      SETTING_KEYS.profiles,
       SETTING_KEYS.revision,
     ],
   );
@@ -290,13 +292,35 @@ async function readAppSettings(executor) {
   return new Map(rows.map((row) => [row.setting_key, row]));
 }
 
-async function readSecretSetting(executor) {
+function profileKey(id) {
+  return id === 'primary' ? SETTING_KEYS.apiKey : `llm_backup_${id}`;
+}
+
+function profileState(rows) {
+  const value = rows.get(SETTING_KEYS.profiles)?.setting_value;
+  return value ? JSON.parse(value) : { activeId: 'primary', backups: [] };
+}
+
+async function lockRevision(connection, expected) {
+  await connection.execute(
+    "INSERT INTO app_settings (setting_key, setting_value) VALUES (?, '0') ON DUPLICATE KEY UPDATE setting_key = VALUES(setting_key)",
+    [SETTING_KEYS.revision],
+  );
+  const [[row]] = await connection.execute(
+    'SELECT setting_value FROM app_settings WHERE setting_key = ? FOR UPDATE',
+    [SETTING_KEYS.revision],
+  );
+  if (expected !== undefined && Number(row.setting_value) !== expected)
+    throw new SystemSettingsError('配置已更新，请重新读取后再操作。', { status: 409 });
+}
+
+async function readSecretSetting(executor, key) {
   const [rows] = await executor.execute(
     `SELECT ciphertext, iv, auth_tag, last_four, updated_by, updated_at
      FROM system_secret_settings
      WHERE setting_key = ?
      LIMIT 1`,
-    [SETTING_KEYS.apiKey],
+    [key],
   );
 
   return rows[0] || null;
@@ -349,16 +373,52 @@ function createSystemSettingsStore({
   defaultModel = '',
   courseMaterialsAllowedRoot = '',
 }) {
-  async function readSettings({ includeSecret = false } = {}) {
+  async function readSettings({
+    includeSecret = false,
+    includeProfiles = false,
+    primaryOnly = false,
+  } = {}) {
     const connection = await pool.getConnection();
     let appSettings;
     let secretSetting;
+    let selected;
+    let profiles;
+    let activeId;
 
     try {
       await connection.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
       await connection.beginTransaction();
       appSettings = await readAppSettings(connection);
-      secretSetting = await readSecretSetting(connection);
+      const state = profileState(appSettings);
+      activeId = primaryOnly ? 'primary' : state.activeId;
+      selected = state.backups.find((p) => p.id === activeId);
+      if (activeId !== 'primary' && !selected)
+        throw new SystemSettingsError('当前 MAX 模型配置不存在。', { status: 503 });
+      secretSetting = await readSecretSetting(connection, profileKey(activeId));
+      if (includeProfiles) {
+        const primary = {
+          id: 'primary',
+          name: '主模型',
+          baseUrl: appSettings.get(SETTING_KEYS.baseUrl)?.setting_value ?? defaultBaseUrl,
+          model: appSettings.get(SETTING_KEYS.model)?.setting_value ?? defaultModel,
+        };
+        const items = [primary, ...state.backups];
+        const [keys] = await connection.query(
+          'SELECT setting_key,last_four FROM system_secret_settings WHERE setting_key IN (?)',
+          [items.map((p) => profileKey(p.id))],
+        );
+        profiles = items.map(({ id, name, model, baseUrl }) => {
+          const key = keys.find((row) => row.setting_key === profileKey(id));
+          return {
+            id,
+            name,
+            model,
+            baseUrl,
+            configured: Boolean(key),
+            lastFour: key?.last_four || '',
+          };
+        });
+      }
       await connection.commit();
     } catch (error) {
       await connection.rollback().catch(() => {});
@@ -372,8 +432,10 @@ function createSystemSettingsStore({
     const modelRow = appSettings.get(SETTING_KEYS.model);
     const revisionRow = appSettings.get(SETTING_KEYS.revision);
     const settings = {
-      baseUrl: baseUrlRow?.setting_value ?? defaultBaseUrl,
-      model: modelRow?.setting_value ?? defaultModel,
+      activeId,
+      ...(includeProfiles ? { profiles } : {}),
+      baseUrl: selected?.baseUrl ?? baseUrlRow?.setting_value ?? defaultBaseUrl,
+      model: selected?.model ?? modelRow?.setting_value ?? defaultModel,
       courseMaterialsRoot: courseRootRow?.setting_value ?? defaultCourseMaterialsRoot,
       configured: Boolean(secretSetting),
       lastFour: secretSetting?.last_four || '',
@@ -381,6 +443,7 @@ function createSystemSettingsStore({
       modelUpdatedAt: newestTimestamp([
         baseUrlRow?.updated_at,
         modelRow?.updated_at,
+        appSettings.get(SETTING_KEYS.profiles)?.updated_at,
         secretSetting?.updated_at,
       ]),
       courseMaterialsUpdatedAt: newestTimestamp([courseRootRow?.updated_at]),
@@ -388,20 +451,80 @@ function createSystemSettingsStore({
         baseUrlRow?.updated_at,
         courseRootRow?.updated_at,
         modelRow?.updated_at,
+        appSettings.get(SETTING_KEYS.profiles)?.updated_at,
         secretSetting?.updated_at,
       ]),
     };
 
     if (includeSecret) {
       settings.apiKey = secretSetting
-        ? decryptSecret(secretSetting, encryptionKey, SETTING_KEYS.apiKey)
+        ? decryptSecret(secretSetting, encryptionKey, profileKey(activeId))
         : '';
     }
 
     return settings;
   }
 
-  async function updateModelSettings({ actorId, apiKey, baseUrl, model }) {
+  async function writeKey(connection, key, apiKey, actorId) {
+    const encryptedApiKey = encryptSecret(apiKey, encryptionKey, key);
+    await connection.execute(
+      `INSERT INTO system_secret_settings (
+             setting_key, ciphertext, iv, auth_tag, last_four, updated_by
+           ) VALUES (?, ?, ?, ?, ?, ?)
+           ON DUPLICATE KEY UPDATE
+             ciphertext = VALUES(ciphertext),
+             iv = VALUES(iv),
+             auth_tag = VALUES(auth_tag),
+             last_four = VALUES(last_four),
+             updated_by = VALUES(updated_by)`,
+      [
+        key,
+        encryptedApiKey.ciphertext,
+        encryptedApiKey.iv,
+        encryptedApiKey.authTag,
+        maskSecret(apiKey),
+        actorId,
+      ],
+    );
+  }
+
+  async function changeModelProfile({ action, id, revision, profile, apiKey }, actorId) {
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      await lockRevision(connection, revision);
+      const state = profileState(await readAppSettings(connection));
+      if (action === 'activate') {
+        const key = profileKey(id);
+        const record = await readSecretSetting(connection, key);
+        if (!record || !decryptSecret(record, encryptionKey, key))
+          throw new SystemSettingsError('模型密钥不可用。');
+        state.activeId = id;
+      } else if (action === 'remove') {
+        if (id === state.activeId || id === 'primary')
+          throw new SystemSettingsError('无法删除该模型。');
+        state.backups = state.backups.filter((p) => p.id !== id);
+        await connection.execute('DELETE FROM system_secret_settings WHERE setting_key = ?', [
+          profileKey(id),
+        ]);
+      } else {
+        const index = state.backups.findIndex((p) => p.id === profile.id);
+        if (index === -1) state.backups.push(profile);
+        else state.backups[index] = profile;
+        if (apiKey) await writeKey(connection, profileKey(profile.id), apiKey, actorId);
+      }
+      await setAppSetting(connection, SETTING_KEYS.profiles, JSON.stringify(state));
+      await bumpRevision(connection);
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback().catch(() => {});
+      throw error;
+    } finally {
+      connection.release();
+    }
+  }
+
+  async function updateModelSettings({ actorId, apiKey, baseUrl, model, revision }) {
     const hasApiKey = apiKey !== undefined;
     const hasBaseUrl = baseUrl !== undefined;
     const hasModel = model !== undefined;
@@ -415,13 +538,11 @@ function createSystemSettingsStore({
     const normalizedApiKey = hasApiKey ? normalizeApiKey(apiKey) : '';
     const normalizedBaseUrl = hasBaseUrl ? normalizeBaseUrl(baseUrl) : '';
     const normalizedModel = hasModel ? normalizeModel(model) : '';
-    const encryptedApiKey = hasApiKey
-      ? finalizeEncryptedSecret(normalizedApiKey, encryptionKey, SETTING_KEYS.apiKey)
-      : null;
     const connection = await pool.getConnection();
 
     try {
       await connection.beginTransaction();
+      await lockRevision(connection, revision);
 
       if (hasBaseUrl) {
         await setAppSetting(connection, SETTING_KEYS.baseUrl, normalizedBaseUrl);
@@ -431,26 +552,8 @@ function createSystemSettingsStore({
         await setAppSetting(connection, SETTING_KEYS.model, normalizedModel);
       }
 
-      if (encryptedApiKey) {
-        await connection.execute(
-          `INSERT INTO system_secret_settings (
-             setting_key, ciphertext, iv, auth_tag, last_four, updated_by
-           ) VALUES (?, ?, ?, ?, ?, ?)
-           ON DUPLICATE KEY UPDATE
-             ciphertext = VALUES(ciphertext),
-             iv = VALUES(iv),
-             auth_tag = VALUES(auth_tag),
-             last_four = VALUES(last_four),
-             updated_by = VALUES(updated_by)`,
-          [
-            SETTING_KEYS.apiKey,
-            encryptedApiKey.ciphertext,
-            encryptedApiKey.iv,
-            encryptedApiKey.authTag,
-            maskSecret(normalizedApiKey),
-            actorId,
-          ],
-        );
+      if (hasApiKey) {
+        await writeKey(connection, SETTING_KEYS.apiKey, normalizedApiKey, actorId);
       }
 
       await bumpRevision(connection);
@@ -462,14 +565,15 @@ function createSystemSettingsStore({
       connection.release();
     }
 
-    return readSettings();
+    return readSettings({ primaryOnly: true });
   }
 
-  async function deleteApiKey() {
+  async function deleteApiKey(revision) {
     const connection = await pool.getConnection();
 
     try {
       await connection.beginTransaction();
+      await lockRevision(connection, revision);
       const [result] = await connection.execute(
         `DELETE FROM system_secret_settings
          WHERE setting_key = ?`,
@@ -488,7 +592,7 @@ function createSystemSettingsStore({
       connection.release();
     }
 
-    return readSettings();
+    return readSettings({ primaryOnly: true });
   }
 
   async function updateCourseMaterialsRoot({ courseMaterialsRoot }) {
@@ -514,6 +618,7 @@ function createSystemSettingsStore({
   }
 
   return {
+    changeModelProfile,
     deleteApiKey,
     readSettings,
     updateCourseMaterialsRoot,
