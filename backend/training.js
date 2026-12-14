@@ -1253,7 +1253,7 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
         canEditTeacher: context.access.staff,
         questions: course.questions,
         feedbackVersion: course.feedbackVersion,
-        feedbackOpen: course.endsAt !== null && Date.now() >= course.endsAt,
+        feedbackOpen: lecturers.has(courseId),
         feedbackSubmitted: Boolean(feedback),
       });
     }),
@@ -1398,8 +1398,10 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
       const suggestion = input(request.body.suggestion, 2000, '其他建议和意见', true);
       const { scores, feedbackVersion } = request.body;
       await transaction(pool, async (db) => {
-        const course = await getCourse(db, id(request.params.id), context, { lock: true });
-        if (course.endsAt === null || Date.now() < course.endsAt) fail(409, '下课后可填写反馈问卷');
+        const course = await getCourse(db, id(request.params.id), context, {
+          lock: true,
+          includeDraft: false,
+        });
         if (course.feedbackVersion !== feedbackVersion) fail(409, '问卷已更新，请刷新页面');
         if (!Array.isArray(scores) || scores.length !== course.questions.length)
           fail(400, '请为每道题打分');

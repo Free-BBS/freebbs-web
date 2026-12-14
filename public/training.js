@@ -1439,7 +1439,7 @@
         } else {
           action = canRespond
             ? button('填写问卷后观看', 'data-write-feedback')
-            : '<small>下课后填写反馈问卷即可观看</small>';
+            : '<small>回放暂不可用</small>';
         }
         return (
           `<li class="training-material"><div><strong>${escape(material.title)}</strong>` +
@@ -1450,7 +1450,6 @@
         );
       })
       .join('');
-    const status = course.feedbackSubmitted ? '反馈已提交' : '反馈问卷将在下课后开放。';
     setPage(
       course.title,
       `<section class="training-panel" aria-label="上课安排">${courseFacts(course)}${
@@ -1467,7 +1466,7 @@
           ? `<ul class="training-stack training-materials">${materials}</ul>`
           : empty('暂无课程资料。')
       }</section><section class="training-panel" id="training-feedback"><h2>课程反馈</h2>${
-        manage || canRespond ? '' : `<p>${status}</p>`
+        !manage && course.feedbackSubmitted ? '<p>反馈已提交</p>' : ''
       }<div class="training-actions">${
         canRespond
           ? button('填写反馈问卷', 'id="training-write-feedback" data-write-feedback', 'primary')

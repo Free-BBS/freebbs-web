@@ -64,7 +64,13 @@ function createMockPool({
       sql.startsWith('SELECT c.id, c.batch_id AS batchId, c.title, c.teacher, c.starts_at') &&
       sql.includes('WHERE c.id = ?')
     ) {
-      return [state.courses.filter((course) => course.id === params[0])];
+      return [
+        state.courses.filter(
+          (course) =>
+            course.id === params[0] &&
+            (params[1] || state.assignments.some((item) => item.courseId === course.id)),
+        ),
+      ];
     }
     if (sql.startsWith('SELECT 1 FROM training_assignments a JOIN training_applications')) {
       return [
@@ -1487,6 +1493,50 @@ test('my tutoring is unlocked by assignments across batches and does not retain 
       assert.deepEqual((await mine()).data.batches, []);
       state.accessByUserId[3] = { revoked: true };
       assert.equal((await mine()).status, 403);
+    },
+  );
+});
+
+test('feedback opens on publication, regardless of the course schedule', async () => {
+  const now = Date.now();
+  const sessions = [
+    [null, null],
+    [now + 3600000, now + 7200000],
+    [now - 3600000, now + 3600000],
+    [now - 7200000, now - 3600000],
+  ];
+  const courses = sessions.map(([startsAt, endsAt], index) => ({
+    id: index + 1,
+    batchId: 1,
+    startsAt,
+    endsAt,
+    questions: ['评分'],
+    feedbackVersion: 1,
+  }));
+  await withServer(
+    {
+      user: { id: 9 },
+      courses: [...courses, { ...courses[0], id: 5 }],
+      applications: courses.map(({ id }) => ({ id, userId: id, batchId: 1 })),
+      assignments: courses.map(({ id }) => ({ applicationId: id, courseId: id })),
+      accessByUserId: { 10: { staffRole: 'member' } },
+    },
+    async ({ request, setUser }) => {
+      const submit = (id) =>
+        request(`/courses/${id}/feedback`, {
+          method: 'POST',
+          body: { feedbackVersion: 1, scores: [5] },
+        });
+      for (const { id } of courses) {
+        const path = `/courses/${id}`;
+        assert.equal((await request(path)).data.feedbackOpen, true);
+        assert.equal((await submit(id)).status, 201);
+        assert.equal((await request(path)).data.feedbackSubmitted, true);
+      }
+      assert.equal((await submit(5)).status, 404);
+      setUser({ id: 10 });
+      assert.equal((await request('/courses/5?manage=1')).data.feedbackOpen, false);
+      assert.equal((await submit(5)).status, 404);
     },
   );
 });
