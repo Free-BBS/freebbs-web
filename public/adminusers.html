@@ -27,7 +27,7 @@
     <link rel="stylesheet" href="/registration-whitelist.css" />
     <link rel="stylesheet" href="/layout-fixes.css" />
     <link rel="stylesheet" href="/admin-navigation.css" />
-  <link rel="stylesheet" href="/ui-system.css" />
+    <link rel="stylesheet" href="/ui-system.css" />
   </head>
   <body class="adminusers-page admin-settings-detail-page">
     <div class="page-shell page-shell-settings">
@@ -38,7 +38,9 @@
         </a>
 
         <form class="searchbar" role="search">
-          <span class="search-symbol" aria-hidden="true"><img class="ui-icon" src="/assets/icons/search.svg" alt="" aria-hidden="true" /></span>
+          <span class="search-symbol" aria-hidden="true"
+            ><img class="ui-icon" src="/assets/icons/search.svg" alt="" aria-hidden="true"
+          /></span>
           <input type="search" placeholder="搜索课程、讨论、资料、地图坐标" aria-label="搜索" />
         </form>
 
@@ -161,7 +163,8 @@
             class="system-settings-back bbs-action"
             data-action-tone="secondary"
             href="/system-settings"
-            ><img class="ui-icon" src="/assets/icons/arrow-left.svg" alt="" aria-hidden="true" /> 返回系统设置</a
+            ><img class="ui-icon" src="/assets/icons/arrow-left.svg" alt="" aria-hidden="true" />
+            返回系统设置</a
           >
         </nav>
         <section class="settings-shell admin-directory-shell" aria-label="用户管理">
@@ -170,6 +173,12 @@
               <p>USER DIRECTORY</p>
             </div>
             <div class="admin-header-actions">
+              <a
+                class="admin-button admin-button-secondary bbs-action"
+                data-action-tone="secondary"
+                href="/teacher#manage"
+                >管理教师</a
+              >
               <a
                 class="admin-button admin-button-secondary bbs-action"
                 data-action-tone="secondary"

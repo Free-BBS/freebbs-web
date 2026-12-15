@@ -507,6 +507,12 @@ function initializeDashboardShell() {
     { href: '/aichat', icon: 'ai', label: '问问 Max' },
     { href: '/surveys', icon: 'calendar', label: '活动报名（试用）' },
     {
+      href: '/teacher',
+      icon: 'book',
+      label: '教师工作台',
+      className: 'teacher-workspace-link hidden',
+    },
+    {
       href: '/system-settings',
       icon: 'gear',
       label: '管理员端',
@@ -8378,7 +8384,9 @@ async function loadPublicProfile() {
       publicProfileAvatar.src = getAvatarUrl(profile.avatarPath);
     }
     if (publicProfileName) {
-      publicProfileName.textContent = profile.username || '未命名用户';
+      publicProfileName.textContent = profile.teacherDisplayName
+        ? `${profile.teacherDisplayName}（@${profile.username}）`
+        : profile.username || '未命名用户';
       syncGoldenNameElement(publicProfileName, profile.goldenName);
     }
     window.FreeBbsIdentityBadges?.mount(publicProfileName, profile);
@@ -8398,6 +8406,12 @@ async function loadPublicProfile() {
     }
     if (publicProfileBio) {
       publicProfileBio.textContent = profile.bio || '这个人很神秘，什么都没写。';
+      if (profile.teacherEducation) {
+        const education = document.createElement('p');
+        education.textContent = '学习经历（本人填写）：' + profile.teacherEducation;
+        education.style.whiteSpace = 'pre-wrap';
+        publicProfileBio.append(education);
+      }
     }
     if (publicProfileWebsite) {
       const websiteUrl = normalizeWebsiteUrl(profile.websiteUrl);
@@ -9307,6 +9321,9 @@ function renderAdminSection() {
 
   manageLinks.forEach((link) => {
     link.classList.toggle('hidden', !isAdmin);
+  });
+  document.querySelectorAll('.teacher-workspace-link').forEach((link) => {
+    link.classList.toggle('hidden', !userState.isLoggedIn || userState.role !== 'teacher');
   });
 
   document.querySelectorAll('.system-settings-link').forEach((link) => {

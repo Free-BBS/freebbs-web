@@ -37,6 +37,7 @@ test('regular navigation retains the agreed eight entries, followed by trial act
     '/pbl',
     '/aichat',
     '/surveys',
+    '/teacher',
     '/system-settings',
     '/development',
     '/settings',

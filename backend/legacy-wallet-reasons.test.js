@@ -139,6 +139,7 @@ function harness({ authorized = true, failAnnotation = false } = {}) {
     annotateWalletLedger,
     normalizeAdminAccount,
     syncEnterpriseCertification,
+    teacherObservers: require('./teacher-observers'),
     readApprovedCertifications: async () => new Map(),
     requireAuth: auth({ id: 8 }),
     requireAdmin: auth({ id: 7, username: 'NotingSr' }),

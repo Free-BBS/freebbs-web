@@ -97,6 +97,8 @@ test(
     await ensureTeacherAccountTables(pool);
     await ensureTeacherAccountTables(pool);
     await ensureUsernameChangeTables(pool);
+    const teacherObservers = require('./teacher-observers');
+    await teacherObservers.ensureTeacherObservers(pool);
     await ensurePrivacyPolicySchema(pool);
     const privacyPolicyService = createPrivacyPolicyService({ pool });
     await ensureUserCertificationTables(pool);
@@ -152,6 +154,30 @@ test(
     const app = express();
     app.use(express.json());
     app.use(
+      '/api/teacher-observer',
+      teacherObservers.createTeacherObserverRouter({
+        pool,
+        requireAuth,
+        requireAdmin,
+        createUniqueUserUid: async () => 'u_' + crypto.randomBytes(8).toString('hex'),
+        withDatabaseTransaction: async (work) => {
+          const db = await pool.getConnection();
+          try {
+            await db.beginTransaction();
+            const result = await work(db);
+            await db.commit();
+            return result;
+          } catch (error) {
+            await db.rollback();
+            throw error;
+          } finally {
+            db.release();
+          }
+        },
+        overview: async () => ({ courses: [] }),
+      }),
+    );
+    app.use(
       '/api',
       createTeacherAccountsRouter({
         service,
@@ -177,6 +203,7 @@ test(
       const finish = source.indexOf(end, start);
       assert.ok(start >= 0 && finish > start);
       vm.runInNewContext(source.slice(start, finish), {
+        teacherObservers,
         app,
         pool,
         crypto,
@@ -1178,6 +1205,57 @@ test(
           ).status,
           200,
         );
+      },
+    );
+    await t.test(
+      'observer provisioning, role checks, single use, private profile and revocation',
+      async () => {
+        const password = crypto.randomBytes(24).toString('base64url');
+        const identifier = 'ee_teacher_abcd12_01';
+        const accounts = [
+          {
+            username: identifier,
+            digest: crypto.createHash('sha256').update(password).digest('hex'),
+          },
+        ];
+        const manage = '/teacher-observer/manage';
+        const overview = '/teacher-observer/overview';
+        assert.equal((await call(manage, 1, { accounts })).status, 201);
+        assert.equal((await call(manage, 1, { accounts })).status, 409);
+        const login = { identifier, password, teacherLogin: true };
+        assert.equal((await call('/auth/login', null, login)).body.code, 'teacher_setup');
+        const login2 = { ...login, newPassword: 'different-personal-passphrase' };
+        assert.equal(
+          (await call('/auth/login', null, { ...login2, privacyAccepted: false })).status,
+          428,
+        );
+        const results = await Promise.all([
+          call('/auth/login', null, login2),
+          call('/auth/login', null, login2),
+        ]);
+        assert.deepEqual(results.map((r) => r.status).sort(), [200, 401]);
+        const user = results.find((r) => r.status === 200).body.user;
+        assert.equal(user.role, 'teacher');
+        assert.equal(user.isAdmin, false);
+        assert.equal((await call('/auth/login', null, login)).status, 401);
+        assert.equal(
+          (await call('/auth/login', null, { ...login, password: login2.newPassword })).status,
+          200,
+        );
+        assert.equal((await call(manage, user.id)).status, 403);
+        assert.equal((await call(manage, user.id, { accounts })).status, 403);
+        assert.equal((await call(overview, user.id)).status, 200);
+        const profile = { displayName: '教师甲', education: '测试大学', publishEducation: false };
+        assert.equal((await call('/teacher-observer/me', user.id, profile, 'PUT')).status, 200);
+        assert.equal(
+          (await teacherObservers.publicTeacherDetails(pool, user.id)).teacherEducation,
+          '',
+        );
+        assert.equal(
+          (await call(manage + '/' + user.uid, 1, { enabled: false }, 'PUT')).status,
+          200,
+        );
+        assert.equal((await call(overview, user.id)).status, 403);
       },
     );
   },

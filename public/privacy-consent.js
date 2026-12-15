@@ -168,7 +168,7 @@
   }
 
   async function restorePrivacy() {
-    if (/^\/(?:login|register|remake|privacy)(?:\.html)?$/.test(window.location.pathname)) return;
+    if (/^\/(?:login|teacher-login|register|remake|privacy)(?:\.html)?$/.test(window.location.pathname)) return;
     let token;
     try {
       token = window.localStorage.getItem(tokenKey);

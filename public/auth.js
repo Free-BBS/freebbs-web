@@ -9,6 +9,19 @@ const STORAGE_KEY = 'free_bbs_auth_token';
 const THEME_STORAGE_KEY = 'free_bbs_theme_mode';
 
 const authForm = document.getElementById('auth-page-form');
+const teacherLogin = window.location.pathname === '/teacher-login';
+if (teacherLogin) {
+  document.title = 'FREE BBS · 教师登录';
+  document.getElementById('auth-page-title').textContent = '教师登录';
+  document.getElementById('teacher-brand').hidden = false;
+  document.getElementById('student-register').hidden = true;
+  const switchLink = document.getElementById('teacher-switch');
+  switchLink.href = '/login';
+  switchLink.textContent = '返回普通登录';
+  document.getElementById('auth-identifier').placeholder = '教师账号或已绑定邮箱';
+  document.getElementById('auth-password').placeholder = '首次登录使用邮件中的初始密码';
+  document.body.classList.add('teacher-login');
+}
 const trainingInvite =
   authForm?.dataset.authMode === 'register'
     ? (new URLSearchParams(window.location.hash?.slice(1)).get('training-invite') ?? undefined)
@@ -387,6 +400,13 @@ async function handleAuthSubmit(event) {
         password: document.getElementById('auth-password').value,
         ...(await window.freeBbsPrivacy.loginAcknowledgement()),
       };
+      if (teacherLogin) credentials.teacherLogin = true;
+      const setup = document.getElementById('teacher-setup');
+      if (setup && !setup.hidden && setup.dataset?.active === 'yes') {
+        credentials.newPassword = document.getElementById('teacher-new').value;
+        if (credentials.newPassword !== document.getElementById('teacher-confirm').value)
+          throw new Error('两次输入的个人密码不一致');
+      }
       payload = await callApi('/auth/login', {
         method: 'POST',
         body: JSON.stringify(credentials),
@@ -455,9 +475,20 @@ async function handleAuthSubmit(event) {
       await window.freeBbsAccount.requireValidUsername(payload.user);
     }
     window.location.href =
+      (payload.teacherActivated ? '/teacher#profile' : '') ||
       activityReturnPath() ||
       (window.matchMedia?.('(max-width: 900px)').matches ? '/discussion' : '/');
   } catch (error) {
+    if (error.code === 'teacher_setup') {
+      const setup = document.getElementById('teacher-setup');
+      setup.hidden = false;
+      setup.dataset.active = 'yes';
+      setup.querySelectorAll('input').forEach((input) => {
+        input.required = true;
+      });
+      authSubmit.textContent = '设置密码并登录';
+      document.getElementById('teacher-new').focus();
+    }
     if (error.code === 'privacy_declined')
       window.freeBbsPrivacy?.clearDeclinedSession(error.sessionToken);
     if (!showRegistrationError(error, submittedFields)) setMessage(error.message);
