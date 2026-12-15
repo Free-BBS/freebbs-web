@@ -114,7 +114,11 @@ function renderNotificationEmail(item, publicUrl) {
         .map((line) => escapeEmailHtml(line) || '&nbsp;')
         .join('<br>')}</div>`;
   const label = isWeekly ? '每周热帖' : '站内通知';
-  const action = isWeekly ? '查看全部讨论' : '查看通知';
+  const action = isWeekly
+    ? '查看全部讨论'
+    : link.startsWith('/training?invitation=')
+      ? '查看讲师邀请'
+      : '查看通知';
   const html = `<!doctype html><html><body style="margin:0;background:#edf2f3;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei',sans-serif;color:#071317"><div style="display:none;max-height:0;overflow:hidden">${title}</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="padding:36px 16px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:620px;margin:auto"><tr><td style="padding:0 4px 20px"><div style="font-size:13px;font-weight:700;letter-spacing:.12em;color:#075d68">FREE-BBS · ${label}</div></td></tr><tr><td style="padding:32px;border-radius:20px;background:#f9fbfb;border:1px solid #dce5e7"><h1 style="margin:0 0 22px;font-size:26px;line-height:1.3;letter-spacing:-.02em">${title}</h1>${content}<a href="${escapeEmailHtml(url)}" style="display:inline-block;margin-top:22px;padding:12px 18px;border-radius:10px;background:#075d68;color:#fff;text-decoration:none;font-weight:700">${action} →</a></td></tr><tr><td style="padding:20px 4px;color:#7a8b90;font-size:12px;line-height:1.7">这封邮件由 FREE-BBS 自动发送。你也可以直接登录网站，在通知中心查看内容。</td></tr></table></td></tr></table></body></html>`;
   return {
     html,
@@ -734,6 +738,7 @@ function createNotificationService({
   return {
     publish,
     notifyInApp,
+    notifyWithEmail: insertNotifications,
     notifyReply,
     notifyCertification,
     notifyMentions,
