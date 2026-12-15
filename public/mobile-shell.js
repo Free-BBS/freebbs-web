@@ -232,9 +232,16 @@
     }
 
     menu.querySelector('[data-admin-tool]')?.remove();
-    if (window.freeBbsApp?.userState?.isAdmin) {
+    if (loggedIn && window.freeBbsApp?.userState?.isAdmin) {
       const node = link(['/system-settings', 'gear', '管理员端'], 'mobile-tool-link');
       node.dataset.adminTool = 'true';
+      node.setAttribute('role', 'menuitem');
+      menu.append(node);
+    }
+    menu.querySelector('[data-teacher-tool]')?.remove();
+    if (loggedIn && window.freeBbsApp?.userState?.role === 'teacher') {
+      const node = link(['/teacher', 'book', '教师工作台'], 'mobile-tool-link');
+      node.dataset.teacherTool = 'true';
       node.setAttribute('role', 'menuitem');
       menu.append(node);
     }

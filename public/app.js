@@ -507,16 +507,16 @@ function initializeDashboardShell() {
     { href: '/aichat', icon: 'ai', label: '问问 Max' },
     { href: '/surveys', icon: 'calendar', label: '活动报名（试用）' },
     {
-      href: '/teacher',
-      icon: 'book',
-      label: '教师工作台',
-      className: 'teacher-workspace-link hidden',
-    },
-    {
       href: '/system-settings',
       icon: 'gear',
       label: '管理员端',
       className: 'system-settings-link hidden',
+    },
+    {
+      href: '/teacher',
+      icon: 'book',
+      label: '教师工作台',
+      className: 'teacher-workspace-link hidden',
     },
     { href: '/development', icon: 'star', label: '发展端' },
     { href: '/settings', icon: 'gear', label: '设置' },
