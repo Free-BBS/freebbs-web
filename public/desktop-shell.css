@@ -220,6 +220,9 @@
   body.desktop-shell-active .nav-actions > [href='/system-settings'] {
     order: 10;
   }
+  body.desktop-shell-active .nav-actions > [href='/teacher'] {
+    order: 11;
+  }
   body.desktop-shell-active .desktop-sidebar-bottom {
     order: 50;
     display: grid;

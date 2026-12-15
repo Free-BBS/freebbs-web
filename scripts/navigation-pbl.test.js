@@ -37,19 +37,81 @@ test('regular navigation retains the agreed eight entries, followed by trial act
     '/pbl',
     '/aichat',
     '/surveys',
-    '/teacher',
     '/system-settings',
+    '/teacher',
     '/development',
     '/settings',
   ]);
   assert.match(items, /label: '活动报名（试用）'/);
   assert.match(items, /className: 'system-settings-link hidden'/);
+  assert.match(items, /className: 'teacher-workspace-link hidden'/);
   assert.doesNotMatch(items, /href: '\/circuits'/);
   const css = read('public/desktop-shell.css');
-  hrefs.slice(0, 9).forEach((href, index) => {
+  hrefs.slice(0, 11).forEach((href, index) => {
     const rule = css.split(`[href='${href}'] {`)[1]?.split('}')[0];
     assert.ok(rule?.includes(`order: ${index + 1};`), href);
   });
+});
+
+test('teacher and administrator shortcuts follow independent grants across session changes', () => {
+  const userState = {};
+  const desktop = new Map();
+  const mobile = new Map();
+  const context = vm.createContext({
+    userState,
+    window: { freeBbsApp: { userState } },
+    document: {
+      body: { classList: { toggle() {} } },
+      querySelectorAll: (selector) => [
+        { classList: { toggle: (_, hidden) => desktop.set(selector, !hidden) } },
+      ],
+    },
+    link: ([href]) => ({ href, dataset: {}, setAttribute() {} }),
+    menu: {
+      querySelector: (selector) => ({ remove: () => mobile.delete(selector) }),
+      append: (node) => {
+        const key = node.dataset.adminTool ? '[data-admin-tool]' : '[data-teacher-tool]';
+        mobile.set(key, node.href);
+      },
+      prepend() {},
+    },
+    isAdminUsersPage: () => false,
+    manageLinks: [],
+    fortuneLinks: [],
+    electromagneticLinks: [],
+    inventoryLinks: [],
+    centerActiveMobileNavigation() {},
+    adminSection: null,
+  });
+  const app = read('public/app.js');
+  const shell = read('public/mobile-shell.js');
+  vm.runInContext(
+    app.slice(
+      app.indexOf('function renderAdminSection()'),
+      app.indexOf('function renderSettingsForm()'),
+    ),
+    context,
+  );
+  vm.runInContext(
+    shell.slice(
+      shell.indexOf('const syncAdmin ='),
+      shell.indexOf("window.addEventListener('freebbs:session-change', syncAdmin)"),
+    ),
+    context,
+  );
+  for (const [role, isAdmin, isLoggedIn, expected] of [
+    ['student', false, true, []],
+    ['teacher', false, true, ['/teacher']],
+    ['admin', true, true, ['/system-settings']],
+    ['teacher', true, true, ['/system-settings', '/teacher']],
+    ['teacher', true, false, []],
+  ]) {
+    Object.assign(userState, { role, isAdmin, isLoggedIn });
+    vm.runInContext('renderAdminSection(); syncAdmin()', context);
+    assert.equal(desktop.get('.teacher-workspace-link'), expected.includes('/teacher'));
+    assert.equal(desktop.get('.system-settings-link'), expected.includes('/system-settings'));
+    assert.deepEqual([...mobile.values()], expected);
+  }
 });
 
 test('mobile keeps five primary slots, PBL in tools, and experimental runtimes in learning', () => {

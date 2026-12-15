@@ -6683,7 +6683,8 @@ h3,
 }
 
 /* Administrator system settings */
-html body:not(.auth-page-body) .system-settings-link.hidden {
+html body:not(.auth-page-body) .system-settings-link.hidden,
+html body:not(.auth-page-body) .teacher-workspace-link.hidden {
   display: none !important;
 }
 
