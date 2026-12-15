@@ -3195,6 +3195,7 @@ app.use(
 app.use(
   '/api/workbench',
   createWorkbenchRouter({
+    checkCalendarConsent: (id) => privacyPolicyService.requireAccepted(id),
     pool,
     requireAuth,
     learnConnectorCapabilities: {

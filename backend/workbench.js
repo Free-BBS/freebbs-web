@@ -1,3 +1,4 @@
+const { CALENDAR_SUBSCRIPTIONS, registerCalendar } = require('./calendar-subscription');
 const crypto = require('crypto');
 const express = require('express');
 const { listHomeworkDeadlines, setHomeworkCompletion } = require('./homework-schedule');
@@ -266,6 +267,7 @@ function parseRange(query) {
 }
 
 async function ensureWorkbenchTables(pool) {
+  await pool.query(CALENDAR_SUBSCRIPTIONS);
   await pool.query(SERIES_TABLE);
   await pool.execute(PREFERENCES_TABLE);
   await pool.execute(
@@ -443,6 +445,7 @@ function sendWorkbenchError(response, error, message) {
 }
 
 function createWorkbenchRouter({
+  checkCalendarConsent,
   pool,
   requireAuth,
   learnConnectorCapabilities = {},
@@ -450,6 +453,22 @@ function createWorkbenchRouter({
 }) {
   const router = express.Router();
 
+  registerCalendar(router, {
+    pool,
+    requireAuth,
+    checkCalendarConsent,
+    async readEvents(userId, range) {
+      const [rows] = await pool.execute(
+        `SELECT public_id, title, start_at, end_at, all_day, source_type, source_reference, updated_at
+       FROM schedule_items WHERE user_id = ? AND deleted_at IS NULL AND status='confirmed'
+       AND start_at < ? AND end_at > ? ORDER BY start_at`,
+        [userId, range.end, range.start],
+      );
+      const homework = await listHomeworkDeadlines(pool, userId, range, 'confirmed');
+      const courses = await listCourseSchedules(pool, userId, range, 'confirmed');
+      return [...rows.map(toScheduleItem), ...homework, ...courses];
+    },
+  });
   router.get('/connectors/public-notices/probe', async (request, response) => {
     const user = await requireAuth(request, response);
     if (!user) {
