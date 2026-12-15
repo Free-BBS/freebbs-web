@@ -91,6 +91,8 @@ async function renderPdf(source, identity) {
     const resolution = Math.min(1, Math.sqrt(FULL_RESOLUTION_PAGES / document.numPages));
     // Reserve space for the PDF objects in addition to each embedded JPEG.
     const pageBudget = Math.floor(MAX_OUTPUT_BYTES / document.numPages) - 1024;
+    const total = document.numPages;
+    if (output) parentPort.postMessage({ progress: { completed: 0, total } });
     let encodedSize = 0;
     for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
       const page = await document.getPage(pageNumber);
@@ -135,6 +137,7 @@ async function renderPdf(source, identity) {
       const image = await output.embedJpg(jpeg);
       const flattened = output.addPage([size.width, size.height]);
       flattened.drawImage(image, { x: 0, y: 0, width: size.width, height: size.height });
+      parentPort.postMessage({ progress: { completed: pageNumber, total } });
     }
     return output ? await output.save() : null;
   } finally {

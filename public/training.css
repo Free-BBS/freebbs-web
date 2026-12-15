@@ -479,6 +479,35 @@ body.training-page .training-content .training-entry .training-button:disabled {
   accent-color: var(--ui-action);
 }
 
+.training-download-progress {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: var(--training-control-radius);
+  background: var(--ui-surface-soft);
+}
+
+.training-download-progress > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.training-download-progress span {
+  font-size: 0.9rem;
+  color: var(--ui-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.training-download-progress progress {
+  display: block;
+  width: 100%;
+  height: 12px;
+  accent-color: var(--ui-action);
+}
+
 .training-dialog {
   display: none;
   width: min(650px, calc(100vw - 28px));

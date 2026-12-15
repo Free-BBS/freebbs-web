@@ -7,7 +7,8 @@ const MAX_CONCURRENT_RENDERS = 2;
 
 function createHandoutProcessor() {
   let active = 0;
-  return async (source, identity, format = 'pdf') => {
+  return async (source, identity, format = 'pdf', { onProgress, signal } = {}) => {
+    signal?.throwIfAborted();
     if (active >= MAX_CONCURRENT_RENDERS) {
       throw Object.assign(new Error('讲义正在处理，请稍后重试'), { status: 503 });
     }
@@ -17,6 +18,7 @@ function createHandoutProcessor() {
     });
     active += 1;
     let timer;
+    let cancel;
     try {
       return await new Promise((resolve, reject) => {
         const invalidDocument = () =>
@@ -27,14 +29,18 @@ function createHandoutProcessor() {
             { status: 422 },
           );
         timer = setTimeout(() => reject(invalidDocument()), 60000);
-        worker.once('message', ({ bytes, invalid }) => {
-          if (invalid) reject(invalidDocument());
+        cancel = () => reject(signal.reason);
+        signal?.addEventListener('abort', cancel, { once: true });
+        worker.on('message', ({ bytes, invalid, progress }) => {
+          if (progress) onProgress?.(progress);
+          else if (invalid) reject(invalidDocument());
           else resolve(bytes ? Buffer.from(bytes) : null);
         });
         worker.once('error', reject);
         worker.once('exit', () => reject(invalidDocument()));
       });
     } finally {
+      signal?.removeEventListener('abort', cancel);
       clearTimeout(timer);
       await worker.terminate();
       active -= 1;

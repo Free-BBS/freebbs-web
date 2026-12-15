@@ -1576,3 +1576,82 @@ test('handouts accept 500 pages and reject 501 for both upload and watermarked d
     });
   }
 });
+
+test('watermark processing can be cancelled during progress and retried', async () => {
+  const processHandout = createHandoutProcessor();
+  const pdf = await PDFDocument.create();
+  for (let i = 0; i < 5; i += 1) pdf.addPage([90, 120]);
+  const bytes = await pdf.save();
+  const reader = { fullName: '测试', studentId: '0000000000' };
+  const controller = new AbortController();
+  await assert.rejects(
+    processHandout(bytes, reader, 'pdf', {
+      signal: controller.signal,
+      onProgress: ({ completed }) => {
+        if (completed === 1) controller.abort();
+      },
+    }),
+    { name: 'AbortError' },
+  );
+  const events = [];
+  const result = await processHandout(bytes, reader, 'pdf', {
+    onProgress: (progress) => events.push(progress),
+  });
+  assert.deepEqual(
+    events,
+    [0, 1, 2, 3, 4, 5].map((completed) => ({ completed, total: 5 })),
+  );
+  assert.equal((await PDFDocument.load(result)).getPageCount(), 5);
+});
+
+test('handout progress is private to one user and cleared after delivery', async () => {
+  const user = { id: 5, full_name: '同学', student_id: '0000000000' };
+  await withServer(
+    {
+      user,
+      courses: [{ id: 11, batchId: 1 }],
+      assignments: [{ applicationId: 21, courseId: 11 }],
+    },
+    async ({ request, setUser, pool }) => {
+      const pdf = await PDFDocument.create();
+      pdf.addPage([90, 120]);
+      const bytes = await pdf.save();
+      const execute = pool.execute.bind(pool);
+      const ready = Promise.withResolvers();
+      const release = Promise.withResolvers();
+      pool.execute = async (sql, args) => {
+        if (sql.startsWith('SELECT title, pdf FROM training_materials'))
+          return [[{ title: '讲义', pdf: bytes }]];
+        if (sql.startsWith('SELECT 1 FROM training_materials WHERE id')) {
+          ready.resolve();
+          await release.promise;
+          return [[{ id: 1 }]];
+        }
+        return execute(sql, args);
+      };
+      const downloadId = 'a'.repeat(32);
+      const endpoint = `/downloads/${downloadId}/progress`;
+      const start = () =>
+        request('/courses/11/materials/1/download', {
+          method: 'POST',
+          body: { acknowledged: true, downloadId },
+        });
+      const download = start();
+      try {
+        await Promise.race([
+          ready.promise,
+          download.then(() => assert.fail('download ended prematurely')),
+        ]);
+        assert.deepEqual((await request(endpoint)).data.progress, { completed: 1, total: 1 });
+        assert.equal((await start()).status, 409);
+        setUser({ id: 6 });
+        assert.equal((await request(endpoint)).data.progress, null);
+        setUser(user);
+      } finally {
+        release.resolve();
+      }
+      assert.equal((await download).status, 200);
+      assert.equal((await request(endpoint)).data.progress, null);
+    },
+  );
+});
