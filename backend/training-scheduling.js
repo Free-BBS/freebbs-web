@@ -4,12 +4,10 @@ function makeSchedule(courses, applications, choices, early = []) {
   const placed = new Set(early.map((item) => item.applicationId));
   // Publishing a course closes all its seats. Rank the remaining open choices only.
   for (const { courseId } of early) available.delete(courseId);
-  const remaining = applications
-    .filter((item) => !placed.has(item.id))
-    .map((item) => ({
-      ...item,
-      preferences: item.preferences.filter((pref) => available.has(pref.courseId)),
-    }));
+  const remaining = applications.map((item) => ({
+    ...item,
+    preferences: item.preferences.filter((pref) => available.has(pref.courseId)),
+  }));
   const ranks = remaining.reduce(
     (maximum, { preferences }) => Math.max(maximum, preferences.length),
     0,
@@ -23,22 +21,16 @@ function makeSchedule(courses, applications, choices, early = []) {
 
   // Guarantees reserve seats before considering ranked preferences.
   remaining.forEach(({ id, preferences }) => {
-    const guaranteed = preferences.find(
-      ({ courseId, decision }) => decision === 'accept' && available.get(courseId) > 0,
-    );
-    if (guaranteed) assign(id, guaranteed.courseId);
+    for (const { courseId, decision } of preferences) {
+      if (decision === 'accept' && available.get(courseId) > 0) assign(id, courseId);
+    }
   });
 
   for (let index = 0; index < ranks; index += 1) {
     const contenders = new Map();
     remaining.forEach(({ id, preferences }) => {
-      if (placed.has(id)) return;
       const preference = preferences[index];
-      if (
-        !preference ||
-        preference.decision === 'deny' ||
-        !(available.get(preference.courseId) > 0)
-      ) {
+      if (!preference || preference.decision != null || !(available.get(preference.courseId) > 0)) {
         return;
       }
       const { courseId } = preference;

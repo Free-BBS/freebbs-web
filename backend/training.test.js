@@ -31,6 +31,8 @@ function createMockPool({
 
   async function execute(statement, params = []) {
     const sql = statement.replace(/\s+/g, ' ').trim();
+    if (sql.startsWith('SELECT i.id, i.course_id AS courseId')) return [[]];
+    if (sql.startsWith('DELETE FROM training_lecturer_invitations')) return [{ affectedRows: 0 }];
     if (
       sql.startsWith(
         'SELECT staff_role AS staffRole, viewing_revoked AS revoked FROM training_user_access',
@@ -175,10 +177,14 @@ function createMockPool({
       return [
         state.applications
           .filter((item) => item.userId === params[0])
-          .map((item) => ({
-            batchId: item.batchId,
-            assignedCourseId: state.assignments.find((a) => a.applicationId === item.id)?.courseId,
-          })),
+          .flatMap((item) => {
+            const matches = state.assignments.filter((a) => a.applicationId === item.id);
+            return (matches.length ? matches : [{}]).map((a) => ({
+              batchId: item.batchId,
+              applied: 1,
+              assignedCourseId: a.courseId,
+            }));
+          }),
       ];
     }
     if (sql.startsWith('SELECT id FROM training_applications WHERE batch_id = ? AND user_id = ?')) {
@@ -323,7 +329,11 @@ function createMockPool({
     }
     if (sql.startsWith('INSERT INTO training_assignments (application_id, course_id)')) {
       const [applicationId, courseId] = params;
-      assert.ok(!state.assignments.some((a) => a.applicationId === applicationId));
+      assert.ok(
+        !state.assignments.some(
+          (a) => a.applicationId === applicationId && a.courseId === courseId,
+        ),
+      );
       state.assignments.push({ applicationId, courseId });
       return [{ affectedRows: 1 }];
     }
@@ -1262,7 +1272,7 @@ test('public/training.js normalizes signature strokes and supports editing submi
   assert.match(source, /editing \? 'PUT' : 'POST'/);
 });
 
-test('signed early publication affects one course, supports withdrawal, and survives final scheduling', async () => {
+test('signature-free early publication affects one course, supports withdrawal, and survives final scheduling', async () => {
   const now = Date.now();
   const signature = [
     [
@@ -1312,21 +1322,19 @@ test('signed early publication affects one course, supports withdrawal, and surv
     },
     async ({ pool, notices, request, setUser }) => {
       const base = '/batches/winter';
-      const publish = (applicationIds, revision, id = 11, signed = signature) =>
+      const publish = (applicationIds, revision, id = 11) =>
         request(base + '/courses/' + id + '/lecturers', {
           method: 'PUT',
-          body: { revision, applicationIds, signature: signed },
+          body: { revision, applicationIds },
         });
       assert.equal((await publish([20], 0)).status, 403);
       setUser(minister);
-      assert.equal((await publish([20], 0, 11, [])).status, 400);
       assert.equal((await publish([20, 21], 0)).status, 409);
       assert.equal((await publish([20, 20], 0)).status, 400);
       assert.equal((await publish([999], 0)).status, 400);
       assert.equal((await publish([20], 0, 99)).status, 404);
       assert.equal((await publish([20], 0)).status, 200);
       assert.equal((await publish([21], 0)).status, 409);
-      assert.equal((await publish([20], 1, 12)).status, 409);
       assert.equal((await publish([20], 1)).status, 200);
       assert.deepEqual(
         notices.map((x) => x.ids),
@@ -1371,19 +1379,26 @@ test('signed early publication affects one course, supports withdrawal, and surv
       const before = notices.length;
       const final = await request(base + '/publish', {
         method: 'POST',
-        body: { revision, signature },
+        body: { revision, choices: { '12:1': [20] } },
       });
       assert.equal(final.status, 200);
       assert.deepEqual(final.data.assignments, [
         { applicationId: 20, courseId: 11 },
-        { applicationId: 21, courseId: 12 },
+        { applicationId: 20, courseId: 12 },
       ]);
       assert.deepEqual(
         notices.slice(before).map((n) => n.ids),
-        [[31]],
+        [[30]],
       );
       assert.equal(pool.state.batches[0].publicationSignature.early[11].userId, 2);
       assert.equal((await publish([], revision + 1)).status, 409);
+      setUser({ id: 30 });
+      const mine = (await request('/?mine=1')).data.batches[0];
+      assert.deepEqual(mine.assignedCourseIds, [11, 12]);
+      assert.deepEqual(
+        mine.courses.map((c) => c.id),
+        [11, 12],
+      );
     },
   );
 });

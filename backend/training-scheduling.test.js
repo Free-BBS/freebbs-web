@@ -53,7 +53,9 @@ test('asks for an exact selection from tied applicants, then considers their low
     makeSchedule(courses, applications, { '11:1': [2], '12:1': [3, 3] }).conflict.seats,
     2,
   );
-  assert.deepEqual(makeSchedule(courses, applications, { '11:1': [2], '12:1': [3, 5] }), {
+  const choices = { '11:1': [2], '12:1': [3, 5] };
+  assert.deepEqual(makeSchedule(courses, applications, choices).conflict.candidateIds, [1, 5]);
+  assert.deepEqual(makeSchedule(courses, applications, { ...choices, '13:2': [1] }), {
     assignments: [
       { applicationId: 2, courseId: 11 },
       { applicationId: 3, courseId: 12 },
@@ -64,7 +66,7 @@ test('asks for an exact selection from tied applicants, then considers their low
   });
 });
 
-test('early publication locks the entire course and removes its lecturers from later conflicts', () => {
+test('early publication locks the entire course but its lecturers can still teach other courses', () => {
   const courses = [course(11, 2), course(12, 1)];
   const applicants = [
     application(1, preference(12), preference(11)),
@@ -78,7 +80,7 @@ test('early publication locks the entire course and removes its lecturers from l
     courseId: 12,
     rank: 1,
     seats: 1,
-    candidateIds: [2, 3],
+    candidateIds: [1, 2, 3],
   });
   assert.deepEqual(makeSchedule(courses, applicants, { '12:1': [2] }, early), {
     assignments: [
@@ -87,4 +89,26 @@ test('early publication locks the entire course and removes its lecturers from l
     ],
     unassigned: [3, 4],
   });
+});
+
+test('one lecturer can receive multiple guarantees and ranked offers without duplicate seats', () => {
+  assert.deepEqual(
+    makeSchedule(
+      [course(11, 2), course(12, 1), course(13, 1)],
+      [
+        application(1, preference(11, 'accept'), preference(12, 'accept'), preference(13)),
+        application(2, preference(11)),
+      ],
+      {},
+    ),
+    {
+      assignments: [
+        { applicationId: 1, courseId: 11 },
+        { applicationId: 1, courseId: 12 },
+        { applicationId: 2, courseId: 11 },
+        { applicationId: 1, courseId: 13 },
+      ],
+      unassigned: [],
+    },
+  );
 });
