@@ -266,10 +266,172 @@
     );
   }
 
+  const toHex = (bytes) => Array.from(bytes, (n) => n.toString(16).padStart(2, '0')).join('');
+
+  function readTrace(data) {
+    // Try the non-printing page prefix, then the gray and blue pixel channels.
+    for (const stride of [0, 1, 3]) {
+      if (!stride && (data[0] !== 113 || data[1] !== 10)) continue;
+      const available = stride
+        ? Math.floor(data.length / (stride * 8))
+        : Math.floor((data.length - 2) / 9);
+      const header = [70, 66, 84, 49]; // FBT1
+      const bytes = [];
+      let limit = 6;
+      for (let i = 0; i < limit && i < available; i += 1) {
+        let value = 0;
+        for (let j = 0; j < 8; j += 1) {
+          const at = stride ? (i * 8 + j + 1) * stride - 1 : 2 + i * 9 + j;
+          value = value * 2 + (data[at] % 2);
+        }
+        if (i < 4 && value !== header[i]) break;
+        bytes.push(value);
+        if (i === 5) {
+          const size = bytes[4] * 256 + value;
+          if (size < 29 || size > 2048) break;
+          limit += size;
+        }
+      }
+      if (limit > 6 && bytes.length === limit) return toHex(bytes.slice(6));
+    }
+    return null;
+  }
+
+  async function streamTrace(chunk) {
+    if (chunk[0] !== 120) return readTrace(chunk);
+    if (!window.DecompressionStream) return null;
+    // Inspect just the beginning of each compressed stream, never render a PDF.
+    const reader = new Blob([chunk])
+      .stream()
+      .pipeThrough(new DecompressionStream('deflate'))
+      .getReader();
+    const data = new Uint8Array(50000);
+    let used = 0;
+    try {
+      while (used < data.length) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const part = value.subarray(0, data.length - used);
+        data.set(part, used);
+        used += part.length;
+        const mark = readTrace(data.subarray(0, used));
+        if (mark) return mark;
+      }
+    } finally {
+      await reader.cancel().catch(() => {});
+    }
+    return null;
+  }
+
+  async function hiddenTrace(bytes) {
+    const marker = new TextEncoder().encode('stream');
+    let remaining = 64;
+    for (let i = bytes.indexOf(115); i >= 0 && remaining > 0; i = bytes.indexOf(115, i + 1)) {
+      if (bytes[i - 1] === 100 || !marker.every((n, j) => bytes[i + j] === n)) continue;
+      let start = i + marker.length;
+      if (bytes[start] === 13) start += 1;
+      if (bytes[start] !== 10) continue;
+      start += 1;
+      remaining -= 1;
+      // Bound work on malformed or unrelated files. A short stream ends at
+      // endstream; for a large illustration only its leading pixels are needed.
+      let end = Math.min(bytes.length, start + 65536);
+      for (let j = start; j < end; j += 1) {
+        if (
+          bytes[j] === 101 &&
+          bytes[j + 1] === 110 &&
+          bytes[j + 2] === 100 &&
+          marker.every((n, k) => bytes[j + 3 + k] === n)
+        ) {
+          end = j;
+          if (bytes[end - 1] === 10) end -= 1;
+          if (bytes[end - 1] === 13 && bytes[start - 2] === 13) end -= 1;
+          break;
+        }
+      }
+      const mark = await streamTrace(bytes.subarray(start, end)).catch(() => null);
+      if (mark) return mark;
+    }
+    return null;
+  }
+
+  async function handoutProof(file) {
+    if (!file.size || file.size > 64 * 1024 * 1024)
+      throw new Error('请选择不超过 64 MB 的讲义 PDF');
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const marker = new TextEncoder().encode('<fb:ReceiptV1>');
+    const suffix = '</fb:ReceiptV1>';
+    const proof = {};
+    for (let i = bytes.indexOf(marker[0]); i >= 0; i = bytes.indexOf(marker[0], i + 1)) {
+      if (!marker.every((value, offset) => bytes[i + offset] === value)) continue;
+      const start = i + marker.length;
+      const end = start + 4096;
+      const decoder = new TextDecoder();
+      const receipt = decoder.decode(bytes.subarray(start, end));
+      if (
+        /^[a-f0-9]{4096}$/.test(receipt) &&
+        decoder.decode(bytes.subarray(end, end + suffix.length)) === suffix
+      ) {
+        proof.receipt = receipt;
+        // Restore the placeholder used when the server sealed the PDF.
+        bytes.fill(48, start, end);
+        proof.digest = toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)));
+      }
+      break;
+    }
+    proof.trace = await hiddenTrace(bytes);
+    if (!proof.trace && !proof.receipt)
+      throw new Error('未找到下载记录或隐藏标记。旧版讲义或经过处理的文件可能无法核验。');
+    return proof;
+  }
+
+  function openHandoutVerification() {
+    const modal = dialog(
+      '核验讲义下载账号',
+      `<form class="training-form">` +
+        `<p>请选择本站下载的原始 PDF。仅发送加密记录和文件摘要，不上传讲义。</p>` +
+        `<label>讲义文件<input required type="file" name="pdf" accept=".pdf,application/pdf"></label>` +
+        `<div role="status"></div>${
+          errorField
+        }<div class="training-actions">${button('关闭', 'data-close')}${submit('核验')}</div></form>`,
+    );
+    const form = modal.querySelector('form');
+    const input = form.elements.pdf;
+    const result = form.querySelector('[role=status]');
+    input.addEventListener('change', () => {
+      result.replaceChildren();
+      showError(form, '');
+    });
+    bindForm(form, async (data) => {
+      result.replaceChildren();
+      input.disabled = true;
+      try {
+        const proof = await handoutProof(data.get('pdf'));
+        const { record, intact } = await api('/downloads/verify', 'POST', proof);
+        result.innerHTML = `${
+          intact
+            ? '<p><strong>原始文件核验通过</strong></p>'
+            : '<p><strong>仅找到隐藏标记，文件完整性未通过核验。</strong> 标记可能被复制，以下信息仅供排查。</p>'
+        }<dl class="training-facts">${[
+          ['下载人', record.fullName],
+          ['学号', record.studentId],
+          ['用户 ID', record.userId],
+          ['讲义', record.title],
+          ['下载时间', `${date(record.issuedAt)}（北京时间）`],
+        ]
+          .map(([key, value]) => `<div><dt>${key}</dt><dd>${escape(value)}</dd></div>`)
+          .join('')}</dl><p>核验结果仅表明下载时使用的账号，无法判断是谁转发了文件。</p>`;
+      } finally {
+        input.disabled = false;
+      }
+    });
+  }
+
   async function renderManagement() {
     const { access, batches } = await api('/?manage=1');
     const actions =
       (access.minister ? button('新建报名批次', 'id="training-new"', 'primary') : '') +
+      (access.minister && !access.revoked ? button('核验讲义', 'id="training-verify"') : '') +
       (access.admin ? link('用户管理', '/adminusers') : '');
     const reviewLabels = { open: '讲师分配', published: '录取名单', closed: '审核与排班' };
     const markup = batches
@@ -306,6 +468,7 @@
       actions,
       backTo('小班辅导', '/training'),
     );
+    content.querySelector('#training-verify')?.addEventListener('click', openHandoutVerification);
     content.querySelector('#training-new')?.addEventListener('click', openBatchForm);
     content.querySelectorAll('[data-copy]').forEach((control) => {
       control.addEventListener('click', () => copyLink(control.dataset.copy, control));
@@ -1390,7 +1553,7 @@
     const modal = dialog(
       '讲义下载须知',
       `<form class="training-form">` +
-        `<p>讲义含有你的姓名和学号。禁止随意传播讲义，否则将取消你的查看权限。</p>` +
+        `<p>讲义含有你的姓名和学号水印，文件元数据和内容中会嵌入加密的下载账号、讲义信息和下载时间。禁止随意传播讲义，否则将取消你的查看权限。</p>` +
         `<div class="training-download-progress" hidden>` +
         `<div><strong role="status"></strong><span data-detail></span></div>` +
         `<progress aria-label="讲义下载进度"></progress></div>${errorField}` +

@@ -3,6 +3,9 @@ const { workerData, parentPort } = require('node:worker_threads');
 const { createCanvas, GlobalFonts } = require('@napi-rs/canvas');
 const { PDFDocument } = require('pdf-lib');
 const sharp = require('sharp');
+const { pageMark, markIllustrations } = require('./training-hidden-marks');
+const { vectorWriter } = require('./training-vector-watermark');
+const { addReceiptSlot } = require('./training-receipts');
 const { MAX_PDF_PAGES } = require('./training-handouts');
 
 const FULL_RESOLUTION_PAGES = 100;
@@ -93,6 +96,9 @@ async function renderPdf(source, identity) {
     const pageBudget = Math.floor(MAX_OUTPUT_BYTES / document.numPages) - 1024;
     const total = document.numPages;
     if (output) parentPort.postMessage({ progress: { completed: 0, total } });
+    const writePage = output
+      ? await vectorWriter(source, output, identity, total).catch(() => null)
+      : null;
     let encodedSize = 0;
     for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
       const page = await document.getPage(pageNumber);
@@ -102,6 +108,18 @@ async function renderPdf(source, identity) {
       }
       if (!output) {
         page.cleanup();
+        continue;
+      }
+      // Keep the existing flattened rendering for unsupported page contents.
+      let written = false;
+      try {
+        written = writePage?.(pageNumber - 1, size);
+      } catch {
+        // Some PDFs can only be parsed by PDF.js.
+      }
+      if (written) {
+        page.cleanup();
+        parentPort.postMessage({ progress: { completed: pageNumber, total } });
         continue;
       }
       const viewport = page.getViewport({
@@ -136,10 +154,19 @@ async function renderPdf(source, identity) {
       if (encodedSize > MAX_OUTPUT_BYTES) throw new Error('Output too large');
       const image = await output.embedJpg(jpeg);
       const flattened = output.addPage([size.width, size.height]);
+      if (identity.trace) {
+        const mark = output.context.flateStream(pageMark(identity.trace));
+        flattened.node.addContentStream(output.context.register(mark));
+      }
       flattened.drawImage(image, { x: 0, y: 0, width: size.width, height: size.height });
       parentPort.postMessage({ progress: { completed: pageNumber, total } });
     }
-    return output ? await output.save() : null;
+    if (!output) return null;
+    await markIllustrations(output, identity.trace);
+    addReceiptSlot(output);
+    const bytes = await output.save();
+    if (bytes.length > MAX_OUTPUT_BYTES) throw new Error('Output too large');
+    return bytes;
   } finally {
     await loading.destroy();
   }

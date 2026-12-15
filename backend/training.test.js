@@ -4,7 +4,8 @@ const http = require('node:http');
 const path = require('node:path');
 const test = require('node:test');
 const express = require('express');
-const { PDFDocument } = require('pdf-lib');
+const { createHash } = require('node:crypto');
+const { PDFDocument, PDFName, decodePDFRawStream } = require('pdf-lib');
 const { createTrainingRouter } = require('./training');
 const { createHandoutProcessor } = require('./training-handouts');
 
@@ -488,7 +489,9 @@ async function withServer(
       headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
-    const data = await response.json().catch(() => null);
+    const data = response.headers.get('content-type')?.startsWith('application/pdf')
+      ? Buffer.from(await response.arrayBuffer())
+      : await response.json().catch(() => null);
     return { status: response.status, data };
   }
 
@@ -1654,4 +1657,155 @@ test('handout progress is private to one user and cleared after delivery', async
       assert.equal((await request(endpoint)).data.progress, null);
     },
   );
+});
+
+test('download preserves text with inline curves, and only managers can verify an intact receipt', async () => {
+  const pdf = await PDFDocument.create();
+  const page = pdf.addPage([595, 842]);
+  page.drawText('Handout');
+  const original = await pdf.save();
+  const student = { id: 5, full_name: '测试同学', student_id: '2026000000' };
+  await withServer(
+    {
+      user: student,
+      courses: [{ id: 11, batchId: 1 }],
+      assignments: [{ applicationId: 21, courseId: 11 }],
+      accessByUserId: {
+        6: { staffRole: 'minister' },
+        7: { staffRole: 'minister', revoked: 1 },
+        8: { staffRole: 'member' },
+      },
+    },
+    async ({ request, setUser, pool }) => {
+      const execute = pool.execute.bind(pool);
+      pool.execute = async (sql, args) => {
+        if (sql.startsWith('SELECT title, pdf FROM training_materials'))
+          return [[{ title: '讲义', pdf: original }]];
+        if (sql.startsWith('SELECT 1 FROM training_materials WHERE id')) return [[{ id: 1 }]];
+        return execute(sql, args);
+      };
+      const { status, data } = await request('/courses/11/materials/1/download', {
+        method: 'POST',
+        body: { acknowledged: true },
+      });
+      assert.equal(status, 200);
+      const result = await PDFDocument.load(data);
+      const node = result.getPage(0).node;
+      const commands = Buffer.from(decodePDFRawStream(node.Contents()).decode()).toString();
+      assert.match(commands, /<48616E646F7574> Tj/);
+      assert.equal(commands.match(/ gs /g).length, 3);
+      assert.match(commands, / c\n/);
+      assert.doesNotMatch(commands, /2026000000/);
+      const metadata = Buffer.from(
+        result.catalog.lookup(PDFName.of('Metadata')).getContents(),
+      ).toString();
+      assert.doesNotMatch(metadata, /2026000000|测试同学/);
+      const [, receipt] = metadata.match(/<fb:ReceiptV1>([a-f0-9]{4096})<\/fb:ReceiptV1>/);
+      const offset = data.indexOf(receipt);
+      data.fill(48, offset, offset + receipt.length);
+      const hash = () => createHash('sha256').update(data).digest('hex');
+      const proof = { receipt, digest: hash() };
+      const verify = (body = proof) => request('/downloads/verify', { method: 'POST', body });
+      for (const id of [5, 7, 8]) {
+        setUser({ id });
+        assert.equal((await verify()).status, 403);
+      }
+      for (const user of [{ id: 6 }, { id: 9, is_admin: 1 }]) {
+        setUser(user);
+        const verified = await verify();
+        assert.equal(verified.status, 200);
+        const { issuedAt, ...record } = verified.data.record;
+        assert.ok(Number.isSafeInteger(issuedAt));
+        assert.deepEqual(record, {
+          userId: 5,
+          fullName: '测试同学',
+          studentId: '2026000000',
+          courseId: 11,
+          materialId: 1,
+          title: '讲义',
+        });
+      }
+      data[5] = 0;
+      assert.equal((await verify({ receipt, digest: hash() })).status, 422);
+      const changed = (receipt.startsWith('0') ? '1' : '0') + receipt.slice(1);
+      assert.equal((await verify({ ...proof, receipt: changed })).status, 422);
+      assert.equal((await verify({})).status, 422);
+    },
+  );
+});
+
+test('page and illustration traces survive independently, but cannot prove file integrity', async () => {
+  const { makeTrace, verifyReceipt, addReceiptSlot, sealReceipt } = require('./training-receipts');
+  const { markIllustrations } = require('./training-hidden-marks');
+  const { runInNewContext } = require('node:vm');
+  const sharp = require('sharp');
+  const ui = fs.readFileSync(path.join(__dirname, '../public/training.js'), 'utf8');
+  const read = runInNewContext(
+    `${ui.slice(ui.indexOf('  const toHex ='), ui.indexOf('  function openHandoutVerification'))} handoutProof`,
+    {
+      window: { DecompressionStream },
+      DecompressionStream,
+      Blob,
+      TextDecoder,
+      TextEncoder,
+      crypto: globalThis.crypto,
+    },
+  );
+  const record = {
+    userId: 15,
+    fullName: '同学',
+    studentId: '1234567890',
+    title: '讲义',
+    issuedAt: Date.now(),
+  };
+  const trace = makeTrace(record);
+  const pdf = await PDFDocument.create();
+  pdf.addPage([595, 842]).drawText('Example');
+  const bytes = await createHandoutProcessor()(await pdf.save(), { ...record, trace });
+  sealReceipt(bytes, record);
+  const proof = await read(new Blob([bytes]));
+  assert.deepEqual(verifyReceipt(proof), { intact: true, record });
+  assert.equal(proof.trace, trace.subarray(6).toString('hex'));
+  const edited = await PDFDocument.load(bytes);
+  edited.context.delete(edited.catalog.get(PDFName.of('Metadata')));
+  edited.catalog.delete(PDFName.of('Metadata'));
+  const stripped = await read(new Blob([await edited.save()]));
+  assert.equal(stripped.receipt, undefined);
+  assert.deepEqual(verifyReceipt(stripped), { intact: false, record });
+  assert.equal(verifyReceipt({ trace: '00'.repeat(60) }), null);
+  for (const format of ['png', 'jpeg']) {
+    const figure = await PDFDocument.create();
+    const image = sharp({
+      create: { width: 128, height: 128, channels: 3, background: '#778899' },
+    });
+    const embed =
+      format === 'png'
+        ? await figure.embedPng(await image.png().toBuffer())
+        : await figure.embedJpg(await image.jpeg().toBuffer());
+    figure.addPage().drawImage(embed);
+    await figure.flush();
+    await markIllustrations(figure, trace);
+    const rgb = decodePDFRawStream(figure.context.lookup(embed.ref)).decode();
+    if (format === 'png') {
+      for (let i = 0; i < rgb.length; i += 3) {
+        assert.equal(rgb[i], 119);
+        assert.equal(rgb[i + 1], 136);
+        assert.ok([152, 153].includes(rgb[i + 2]));
+      }
+    }
+    const imageOnly = await read(new Blob([await figure.save()]));
+    assert.deepEqual(verifyReceipt(imageOnly), { intact: false, record });
+  }
+  // A page requiring rasterization also carries the non-printing mark.
+  const fallback = await PDFDocument.create();
+  fallback.addPage([90, 120]);
+  fallback.catalog.set(PDFName.of('OCProperties'), fallback.context.obj({ OCGs: [], D: {} }));
+  const flattened = await createHandoutProcessor()(await fallback.save(), { ...record, trace });
+  const flattenedProof = await read(new Blob([flattened]));
+  assert.deepEqual(verifyReceipt(flattenedProof), { intact: false, record });
+  addReceiptSlot(pdf);
+  const other = Buffer.from(await pdf.save());
+  sealReceipt(other, record);
+  const otherProof = await read(new Blob([other]));
+  assert.equal(verifyReceipt({ ...otherProof, receipt: proof.receipt }), null);
 });

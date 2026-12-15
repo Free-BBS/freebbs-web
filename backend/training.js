@@ -3,6 +3,7 @@ const { readFileSync } = require('node:fs');
 const path = require('node:path');
 const express = require('express');
 const { makeSchedule } = require('./training-scheduling');
+const { makeTrace, sealReceipt, verifyReceipt } = require('./training-receipts');
 const { createHandoutProcessor, MAX_PDF_BYTES } = require('./training-handouts');
 
 const MAX_COURSES = 40;
@@ -1558,6 +1559,16 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
     }),
   );
 
+  router.post(
+    '/downloads/verify',
+    route(async (request, response, { access }) => {
+      requirePermission(access.minister && !access.revoked);
+      const result = verifyReceipt(request.body || {});
+      if (!result) fail(422, '未找到有效的下载记录或隐藏标记，无法核验下载账号');
+      response.json(result);
+    }),
+  );
+
   router.get(
     '/downloads/:downloadId/progress',
     route(async (request, response, { user, access }) => {
@@ -1593,12 +1604,18 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
       response.once('close', cancel);
       if (key) downloadProgress.set(key, null);
       try {
+        const record = {
+          userId: context.user.id,
+          fullName: context.user.full_name,
+          studentId: context.user.student_id,
+          courseId: course.id,
+          materialId,
+          title: material.title,
+          issuedAt: Date.now(),
+        };
         const document = await processHandout(
           material.pdf,
-          {
-            fullName: context.user.full_name,
-            studentId: context.user.student_id,
-          },
+          { fullName: record.fullName, studentId: record.studentId, trace: makeTrace(record) },
           'pdf',
           {
             signal: controller.signal,
@@ -1610,6 +1627,7 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
         requirePermission(!(await getAccess(pool, context.user)).revoked);
         if (!(await one(pool, 'SELECT 1 FROM training_materials WHERE id = ?', [materialId])))
           fail(404, '讲义不存在');
+        sealReceipt(document, record);
         const filename = material.title.replace(/[\r\n/\\]/g, ' ').replace(/\.pdf$/i, '');
         response.attachment(`${filename}.pdf`).send(document);
       } catch (error) {
