@@ -26,7 +26,7 @@ const pages = {
   'system-settings-rewards.html': 10,
   'system-settings-surveys.html': 10,
   'tool-workshop.html': 8,
-  'workbench.html': 27,
+  'workbench.html': 29,
 };
 
 for (const [file, count] of Object.entries(pages)) {
@@ -63,6 +63,8 @@ test('destructive operations and normal submits retain explicit distinct roles',
     ['system-settings-model', '#moderation-settings-reload', 'secondary'],
     ['system-settings-rewards', '#reward-confirm-send', 'primary'],
     ['workbench', '#workbench-campus-disconnect', 'danger'],
+    ['workbench', '#learn-unlock', 'secondary'],
+    ['workbench', '#learn-forget', 'danger'],
     ['workbench', '#workbench-schedule-delete', 'danger'],
     ['workbench', '#workbench-course-import-confirm', 'primary'],
   ];
