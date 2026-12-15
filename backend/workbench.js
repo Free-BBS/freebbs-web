@@ -1,3 +1,4 @@
+const { ICLOUD_TABLE, registerCloud } = require('./icloud-calendar');
 const { CALENDAR_SUBSCRIPTIONS, registerCalendar } = require('./calendar-subscription');
 const crypto = require('crypto');
 const express = require('express');
@@ -268,6 +269,7 @@ function parseRange(query) {
 
 async function ensureWorkbenchTables(pool) {
   await pool.query(CALENDAR_SUBSCRIPTIONS);
+  await pool.query(ICLOUD_TABLE);
   await pool.query(SERIES_TABLE);
   await pool.execute(PREFERENCES_TABLE);
   await pool.execute(
@@ -445,6 +447,7 @@ function sendWorkbenchError(response, error, message) {
 }
 
 function createWorkbenchRouter({
+  encryptionKey,
   checkCalendarConsent,
   pool,
   requireAuth,
@@ -453,6 +456,7 @@ function createWorkbenchRouter({
 }) {
   const router = express.Router();
 
+  registerCloud(router, { pool, requireAuth, encryptionKey });
   registerCalendar(router, {
     pool,
     requireAuth,

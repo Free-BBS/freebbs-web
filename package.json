@@ -184,6 +184,7 @@
     "cheerio": "1.0.0",
     "exceljs": "^4.4.0",
     "express": "^4.21.2",
+    "ical.js": "^2.2.1",
     "jsonwebtoken": "^9.0.2",
     "jszip": "^3.10.1",
     "katex": "^0.16.11",

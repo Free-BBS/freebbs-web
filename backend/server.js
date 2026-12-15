@@ -3195,6 +3195,7 @@ app.use(
 app.use(
   '/api/workbench',
   createWorkbenchRouter({
+    encryptionKey: config.settingsEncryptionKey,
     checkCalendarConsent: (id) => privacyPolicyService.requireAccepted(id),
     pool,
     requireAuth,
