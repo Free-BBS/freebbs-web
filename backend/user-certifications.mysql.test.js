@@ -161,7 +161,9 @@ test(
     const end = source.indexOf("app.patch('/api/admin/users/:id',", start);
     assert.ok(start >= 0 && end > start);
     const failures = { ledger: false, responsibilities: false };
+    await require('./teacher-observers').ensureTeacherObservers(pool);
     const routeContext = vm.createContext({
+      teacherObservers: require('./teacher-observers'),
       configuredPlatformRootAdminUids,
       isMainSiteRootAdminUid,
       projectMainSiteAuthority,
@@ -236,6 +238,7 @@ test(
     const loginEnd = source.indexOf("app.post('/api/auth/reset-password',", loginStart);
     assert.ok(loginStart >= 0 && loginEnd > loginStart);
     vm.runInNewContext(source.slice(loginStart, loginEnd), {
+      teacherObservers: require('./teacher-observers'),
       projectMainSiteAuthority,
       developmentRuntime: null,
       app,

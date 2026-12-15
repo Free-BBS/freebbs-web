@@ -418,6 +418,11 @@ function createAccountIdentityService({
       const targetAuthority = await projectMainSiteAuthority(user, resolvePlatformAuthority);
       if (!['teacher', 'enterprise'].includes(user.role) || targetAuthority.is_admin)
         throw accountError(403, 'teacher_required', '仅可重置非管理员教师或企业账号');
+      if (user.password_hash === require('./teacher-observers').PENDING)
+        await connection.execute(
+          'UPDATE teacher_observers SET pending_digest=NULL,expires_at=NULL,activated_at=UTC_TIMESTAMP() WHERE user_id=?',
+          [userId],
+        );
       await connection.execute('UPDATE users SET password_hash = ? WHERE id = ?', [
         hashPassword(password),
         userId,

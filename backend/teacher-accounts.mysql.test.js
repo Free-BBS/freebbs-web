@@ -97,6 +97,8 @@ test(
     await ensureTeacherAccountTables(pool);
     await ensureTeacherAccountTables(pool);
     await ensureUsernameChangeTables(pool);
+    const teacherObservers = require('./teacher-observers');
+    await teacherObservers.ensureTeacherObservers(pool);
     await ensurePrivacyPolicySchema(pool);
     const privacyPolicyService = createPrivacyPolicyService({ pool });
     await ensureUserCertificationTables(pool);
@@ -152,6 +154,29 @@ test(
     const app = express();
     app.use(express.json());
     app.use(
+      '/api/teacher-observer',
+      teacherObservers.createTeacherObserverRouter({
+        pool,
+        requireAuth,
+        requireAdmin,
+        createUniqueUserUid: async () => 'u_' + crypto.randomBytes(8).toString('hex'),
+        withDatabaseTransaction: async (work) => {
+          const db = await pool.getConnection();
+          try {
+            await db.beginTransaction();
+            const result = await work(db);
+            await db.commit();
+            return result;
+          } catch (error) {
+            await db.rollback();
+            throw error;
+          } finally {
+            db.release();
+          }
+        },
+      }),
+    );
+    app.use(
       '/api',
       createTeacherAccountsRouter({
         service,
@@ -177,6 +202,7 @@ test(
       const finish = source.indexOf(end, start);
       assert.ok(start >= 0 && finish > start);
       vm.runInNewContext(source.slice(start, finish), {
+        teacherObservers,
         app,
         pool,
         crypto,
@@ -1178,6 +1204,79 @@ test(
           ).status,
           200,
         );
+      },
+    );
+    await t.test(
+      'observer provisioning, role checks, single use, private profile and revocation',
+      async () => {
+        const password = crypto.randomBytes(24).toString('base64url');
+        const identifier = 'ee_teacher_abcd12_01';
+        const accounts = [
+          {
+            username: identifier,
+            digest: crypto.createHash('sha256').update(password).digest('hex'),
+          },
+        ];
+        const manage = '/teacher-observer/manage';
+        const overview = '/teacher-observer/overview';
+        assert.equal((await call(manage, 1, { accounts })).status, 201);
+        assert.equal((await call(manage, 1, { accounts })).status, 409);
+        const login = { identifier, password, teacherLogin: true };
+        assert.equal((await call('/auth/login', null, login)).body.code, 'teacher_setup');
+        const login2 = { ...login, newPassword: 'different-personal-passphrase' };
+        assert.equal(
+          (await call('/auth/login', null, { ...login2, privacyAccepted: false })).status,
+          428,
+        );
+        const results = await Promise.all([
+          call('/auth/login', null, login2),
+          call('/auth/login', null, login2),
+        ]);
+        assert.deepEqual(results.map((r) => r.status).sort(), [200, 401]);
+        const user = results.find((r) => r.status === 200).body.user;
+        assert.equal(user.role, 'teacher');
+        assert.equal(user.isAdmin, false);
+        assert.equal((await call('/auth/login', null, login)).status, 401);
+        assert.equal(
+          (await call('/auth/login', null, { ...login, password: login2.newPassword })).status,
+          200,
+        );
+        assert.equal((await call(manage, user.id)).status, 403);
+        assert.equal((await call(manage, user.id, { accounts })).status, 403);
+        // Run the production aggregation queries against real MySQL. No personal
+        // fields are needed on the activity or course tables for this projection.
+        for (const sql of [
+          'ALTER TABLE discussion_posts ADD board_id BIGINT, ADD created_at DATETIME',
+          'CREATE TABLE discussion_boards (id BIGINT PRIMARY KEY, name VARCHAR(64), is_active TINYINT)',
+          'CREATE TABLE discussion_comments (user_id BIGINT,post_id BIGINT,is_deleted TINYINT,created_at DATETIME)',
+          'CREATE TABLE courses (id BIGINT PRIMARY KEY,name VARCHAR(96),is_active TINYINT,sort_order INT)',
+          'CREATE TABLE course_map_nodes (course_id BIGINT,document_markdown TEXT)',
+          'CREATE TABLE learning_analytics_events (course_id BIGINT,user_id BIGINT,created_at DATETIME)',
+          'CREATE TABLE learning_assessment_attempts (course_id BIGINT,user_id BIGINT,created_at DATETIME)',
+          'CREATE TABLE surveys (id BIGINT PRIMARY KEY,title VARCHAR(160),status VARCHAR(12),opens_at DATETIME,closes_at DATETIME)',
+          'CREATE TABLE survey_entries (id BIGINT PRIMARY KEY,survey_id BIGINT,user_id BIGINT,created_at DATETIME)',
+          "INSERT INTO courses VALUES (1,'测试课程',1,1),(2,'未开放',0,2)",
+          "INSERT INTO course_map_nodes VALUES (1,'章节正文'),(1,NULL)",
+          "INSERT INTO surveys VALUES (1,'未发布','draft',NOW(),NOW())",
+        ])
+          await pool.query(sql);
+        const report = await call(overview, user.id);
+        assert.equal(report.status, 200);
+        assert.deepEqual(report.body.courses, [
+          { name: '测试课程', points: 2, documents: 1, learners: null },
+        ]);
+        assert.deepEqual(report.body.events, []);
+        const profile = { displayName: '教师甲', education: '测试大学', publishEducation: false };
+        assert.equal((await call('/teacher-observer/me', user.id, profile, 'PUT')).status, 200);
+        assert.equal(
+          (await teacherObservers.publicTeacherDetails(pool, user.id)).teacherEducation,
+          '',
+        );
+        assert.equal(
+          (await call(manage + '/' + user.uid, 1, { enabled: false }, 'PUT')).status,
+          200,
+        );
+        assert.equal((await call(overview, user.id)).status, 403);
       },
     );
   },

@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>教师工作台 · FREE BBS</title>
+    <link rel="icon" href="/assets/favicon-v2-64.png" />
+    <link rel="stylesheet" href="/teacher.css" />
+  </head>
+  <body class="teacher-page">
+    <header>
+      <div class="wrap">
+        <a class="brand" href="/"
+          ><img src="/assets/favicon-v2-64.png" width="40" height="40" alt="" />FREE BBS</a
+        >
+        <nav>
+          <a href="/">首页</a><a href="/world">学习世界</a><a href="/discussion">讨论区</a
+          ><a href="/settings">设置</a>
+        </nav>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="heading">
+        <h1 id="heading">教师工作台</h1>
+        <span id="identity"></span>
+      </div>
+      <nav id="tabs" hidden>
+        <a id="overview-link" href="#overview" hidden>学情概览</a><a href="#profile">教师资料</a>
+      </nav>
+      <p id="notice" role="status">正在核对账号权限…</p>
+      <section id="overview" hidden>
+        <div class="section-title">
+          <h2>平台使用情况</h2>
+          <div class="periods">
+            <button type="button" data-days="7">近 7 天</button
+            ><button type="button" data-days="30">近 30 天</button>
+          </div>
+        </div>
+        <dl class="stats">
+          <div>
+            <dt>在册学生账号</dt>
+            <dd id="total"></dd>
+          </div>
+          <div>
+            <dt>活跃学生</dt>
+            <dd id="active"></dd>
+          </div>
+          <div>
+            <dt>开放课程</dt>
+            <dd id="course-count"></dd>
+          </div>
+          <div>
+            <dt>知识点</dt>
+            <dd id="points"></dd>
+          </div>
+        </dl>
+        <p class="note">活跃学生按学习记录、自测提交或公开发帖及回复去重统计，不代表学习成效</p>
+        <h2>课程建设与学习</h2>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>课程</th>
+                <th>已编写正文 / 知识点</th>
+                <th>学习人数</th>
+              </tr>
+            </thead>
+            <tbody id="courses"></tbody>
+          </table>
+        </div>
+        <div class="split">
+          <div>
+            <h2>讨论热点</h2>
+            <div class="scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>公开板块</th>
+                    <th>发帖</th>
+                    <th>回复</th>
+                    <th>参与人数</th>
+                  </tr>
+                </thead>
+                <tbody id="boards"></tbody>
+              </table>
+            </div>
+          </div>
+          <div>
+            <h2>活动报名</h2>
+            <div class="scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>学习端活动</th>
+                    <th>期间报名人次</th>
+                  </tr>
+                </thead>
+                <tbody id="events"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+        <p class="note">不足 5 人的参与数据不展示；讨论板块按发帖与回复总量排序，最多展示 10 个</p>
+      </section>
+      <section id="profile" hidden>
+        <form id="teacher-info">
+          <label
+            >主页称呼<input
+              type="text"
+              id="alias"
+              maxlength="32"
+              placeholder="可使用中文，留空则显示登录昵称"
+          /></label>
+          <label
+            >学习经历<textarea
+              id="education"
+              rows="5"
+              maxlength="600"
+              placeholder="学习阶段、学校、专业或研究方向（选填）"
+            ></textarea>
+          </label>
+          <label class="consent"
+            ><input type="checkbox" id="publish" />
+            在个人主页公开学习经历（本人填写，非认证信息）</label
+          >
+          <div class="actions">
+            <button type="submit">保存资料</button
+            ><a href="/settings#settings-username-form">修改登录昵称</a
+            ><a href="/settings#settings-identity">绑定邮箱</a
+            ><a href="/settings#certifications">学历认证</a>
+          </div>
+          <p role="status" id="saved"></p>
+        </form>
+      </section>
+      <section id="manage" hidden>
+        <a href="/adminusers">返回用户管理</a>
+        <h2>批量开通</h2>
+        <form id="batch">
+          <label
+            >教师开户清单<input
+              id="file"
+              type="file"
+              accept="application/json,.json"
+              required /></label
+          ><button type="submit" disabled>确认创建</button>
+        </form>
+        <p id="result" role="status"></p>
+        <h2>学情概览查看权限</h2>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>账号</th>
+                <th>状态</th>
+                <th>权限</th>
+              </tr>
+            </thead>
+            <tbody id="accounts"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+    <script src="/teacher.js"></script>
+  </body>
+</html>

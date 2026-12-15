@@ -168,6 +168,7 @@ const {
   createAccountIdentityService,
   createTeacherAccountsRouter,
 } = require('./teacher-accounts');
+const teacherObservers = require('./teacher-observers');
 const {
   normalizeCertification,
   approveEnterpriseCertification,
@@ -3065,6 +3066,16 @@ async function requireAdmin(request, response) {
   return user;
 }
 
+app.use(
+  '/api/teacher-observer',
+  teacherObservers.createTeacherObserverRouter({
+    pool,
+    requireAuth,
+    requireAdmin,
+    withDatabaseTransaction,
+    createUniqueUserUid,
+  }),
+);
 app.use(
   '/api/profile/username',
   createUsernameRouter({ pool, requireAuth, getUserById, toUserProfile, issueToken }),
@@ -5973,12 +5984,21 @@ app.post('/api/auth/login', async (request, response) => {
       });
       return;
     }
-    if (!row || !(await verifyPasswordAsync(password, row.password_hash))) {
+    const initial = row?.role === 'teacher' && row.password_hash === teacherObservers.PENDING;
+    if (
+      !row ||
+      (request.body.teacherLogin === true && row.role !== 'teacher') ||
+      (!initial && !(await verifyPasswordAsync(password, row.password_hash)))
+    ) {
       response.status(401).json({ message: '用户名/邮箱或密码错误' });
       return;
     }
 
+    const activate = initial
+      ? await teacherObservers.prepareFirstLogin(pool, row, password, request.body.newPassword)
+      : null;
     const privacyStatus = await privacyPolicyService.confirmLogin(row.id, request.body);
+    if (activate) await activate();
     await loginRateLimiter.resetAccount(row);
     const user = toUserProfile(
       await projectMainSiteAuthority(row, developmentRuntime?.resolvePlatformAuthority),
@@ -5988,6 +6008,7 @@ app.post('/api/auth/login', async (request, response) => {
       token: issueToken(user),
       user,
       privacyPolicy: privacyStatus,
+      ...(activate ? { teacherActivated: true } : {}),
     });
   } catch (error) {
     response.status(error.status || 500).json({
@@ -6173,6 +6194,9 @@ app.get('/api/users/:uid/public-profile', async (request, response) => {
         identityBadges: decoratedIdentity.identityBadges || [],
         collectibles: await economyShop.publicCollectibles(getShopItems(), user.id),
         ...(await profileExtras.publicProfile(user.id)),
+        ...(user.role === 'teacher'
+          ? await teacherObservers.publicTeacherDetails(pool, user.id)
+          : {}),
       },
     });
   } catch (error) {
@@ -6733,6 +6757,7 @@ app.patch('/api/admin/users/:id', async (request, response) => {
       nextRole: role,
       companyName: request.body.companyName,
     });
+    await teacherObservers.updateRoleGrant(connection, previousUser, role, isAdmin);
     const nextElectric = Number.isFinite(electrons) ? electrons : 0;
     const nextMagnetic = Number.isFinite(manetrons) ? manetrons : 0;
     const previousElectric = Number(previousUser.electrons || 0);
@@ -6850,6 +6875,7 @@ app.patch('/api/admin/users/:id/role', async (request, response) => {
        WHERE id = ?`,
       [role, isAdmin ? 1 : 0, targetId],
     );
+    await teacherObservers.updateRoleGrant(connection, previousUser, role, isAdmin);
     await connection.commit();
 
     const user = await getUserById(targetId);
@@ -6978,6 +7004,7 @@ async function startAgentSettingsInternalApi() {
 async function start() {
   await ensureUsersUidColumn();
   await ensureTeacherAccountTables(pool);
+  await teacherObservers.ensureTeacherObservers(pool);
   await ensureUserCertificationTables(pool);
   await ensureUsernameChangeTables(pool);
   await ensureAppSettingsTable();
