@@ -203,7 +203,8 @@ body.workbench-page .workbench-campus-info-boundary {
 }
 
 body.workbench-page .workbench-campus-login-panel {
-  overflow: hidden;
+  max-height: 88dvh;
+  overflow-y: auto;
   font-family: Inter, 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
   background:
     radial-gradient(circle at 12% 0%, rgba(28, 180, 191, 0.15), transparent 38%),
@@ -336,4 +337,15 @@ body.workbench-page .workbench-campus-login-dialog[open] {
   body.workbench-page .workbench-campus-login-panel footer button {
     width: 100%;
   }
+}
+
+body.workbench-page #learn-remember-row[hidden],
+body.workbench-page #learn-device-actions[hidden] {
+  display: none;
+}
+
+body.workbench-page #learn-device-actions:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }

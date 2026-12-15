@@ -23,6 +23,27 @@
 
   if (!app || !elements.state) return;
 
+  const device = window.LearnDevice;
+  const remember = document.getElementById('learn-remember');
+  const unlock = document.getElementById('learn-unlock');
+  const forget = document.getElementById('learn-forget');
+  const savedActions = document.getElementById('learn-device-actions');
+  if (device?.supported && remember) document.getElementById('learn-remember-row').hidden = false;
+  async function showDeviceActions() {
+    if (!savedActions) return;
+    savedActions.hidden = true;
+    const owner = getOwnerKey();
+    if (
+      device &&
+      owner &&
+      (await device.has(owner).catch(() => false)) &&
+      owner === getOwnerKey()
+    ) {
+      savedActions.hidden = false;
+      unlock.hidden = !device.supported;
+    }
+  }
+
   let requestVersion = 0;
   let pollTimer = null;
   let credentialExpiryTimer = null;
@@ -269,6 +290,9 @@
       elements.loginUsername,
       elements.loginPassword,
       elements.loginConsent,
+      remember,
+      unlock,
+      forget,
       elements.loginClose,
       elements.loginCancel,
       elements.loginSubmit,
@@ -315,6 +339,7 @@
       return;
     }
     resetDirectLoginForm();
+    void showDeviceActions();
     if (typeof elements.loginDialog.showModal === 'function') {
       elements.loginDialog.showModal();
     } else {
@@ -386,8 +411,7 @@
       elements.state.dataset.state = 'error';
       elements.state.textContent = '安全检查未通过';
       elements.title.textContent = '直接连接安全配置不完整';
-      elements.description.textContent =
-        '仅当密码不持久化、浏览器不提交 Cookie 且会话 Cookie 在服务端加密保存时，页面才允许直接连接。';
+      elements.description.textContent = '请检查直接连接及会话加密配置。';
     } else if (connected) {
       if (partialRun) {
         elements.state.dataset.state = 'warning';
@@ -403,8 +427,8 @@
           connection.status === 'active_verified' ? '网络学堂同步已验证' : '等待首次真实同步';
         elements.description.textContent =
           connection.status === 'active_verified'
-            ? '直接 CAS 会话已连接。密码未持久化；网络学堂会话 Cookie 只以服务端加密凭据保存。'
-            : '直接 CAS 会话已连接，密码未持久化；首次真实同步尚未完成。';
+            ? '直接 CAS 会话已连接。网络学堂会话 Cookie 只以服务端加密凭据保存。'
+            : '直接 CAS 会话已连接，首次真实同步尚未完成。';
       } else {
         elements.state.dataset.state = 'connected';
         elements.state.textContent = connection.status === 'active_verified' ? '已验证' : '已连接';
@@ -426,7 +450,7 @@
       elements.state.textContent = '可直接连接';
       elements.title.textContent = '直接登录清华账号';
       elements.description.textContent =
-        '明确同意后，账号和密码仅用于本次统一认证请求，密码不会持久化；登录成功后的网络学堂会话 Cookie 只在服务端加密保存。';
+        '明确同意后，账号和密码仅用于本次统一认证请求，登录成功后的网络学堂会话 Cookie 只在服务端加密保存。';
     } else {
       elements.state.dataset.state = 'idle';
       elements.state.textContent = revoked ? '已解除' : '未连接';
@@ -468,7 +492,7 @@
     if (connector?.authorization?.pending) {
       setMessage(
         directCas
-          ? '正在完成本次清华统一身份认证。密码不会持久化；认证成功后的会话 Cookie 在服务端加密保存。'
+          ? '正在完成本次清华统一身份认证。认证成功后的会话 Cookie 在服务端加密保存。'
           : '正在等待清华认证结果。正式授权模式不接收清华密码或浏览器 Cookie。',
       );
     } else if (sync.latestRun) {
@@ -599,12 +623,22 @@
       return;
     }
 
-    if (!elements.loginForm.reportValidity()) return;
+    const useSaved = event.currentTarget === unlock;
+    if (useSaved && !elements.loginConsent?.checked) {
+      setDirectLoginStatus('请先勾选同意使用清华统一身份认证。', 'failed');
+      return;
+    }
+    if (!useSaved && !elements.loginForm.reportValidity()) return;
+    const owner = getOwnerKey();
+    const session = app.userState.token;
+    const current = () => owner === getOwnerKey() && session === app.userState.token;
+    const keep = !useSaved && remember?.checked && device?.supported;
+    let sealed;
 
-    const username = String(elements.loginUsername?.value || '').trim();
+    let username = String(elements.loginUsername?.value || '').trim();
     let password = String(elements.loginPassword?.value || '');
     let fingerprint = '';
-    if (!username || !password || !elements.loginConsent?.checked) {
+    if ((!useSaved && (!username || !password)) || !elements.loginConsent?.checked) {
       setDirectLoginStatus('请填写账号和密码，并勾选同意后再连接。', 'failed');
       return;
     }
@@ -612,9 +646,22 @@
     const requestController = new AbortController();
     directLoginAbortController = requestController;
     setDirectLoginLoading(true);
-    setDirectLoginStatus('正在生成本次认证所需的一次性兼容设备指纹…', 'loading');
-
     try {
+      if (useSaved || keep) {
+        setDirectLoginStatus('请完成设备验证…', 'loading');
+        try {
+          if (useSaved) ({ username, password } = await device.unlock(owner));
+          else sealed = await device.prepare(owner, username, password);
+        } catch {
+          setDirectLoginStatus(
+            '设备验证未完成或浏览器不支持。可取消记住并手动连接，账号和密码未提交。',
+            'failed',
+          );
+          return;
+        }
+      }
+      if (!current() || requestController.signal.aborted) return;
+      setDirectLoginStatus('正在生成本次认证所需的一次性兼容设备指纹…', 'loading');
       try {
         const fingerprintGenerator = window.TsinghuaCasFingerprint;
         if (!fingerprintGenerator || typeof fingerprintGenerator.generate !== 'function') {
@@ -629,6 +676,7 @@
         return;
       }
 
+      if (!current() || requestController.signal.aborted) return;
       setDirectLoginStatus('正在提交至清华统一身份认证，请稍候…', 'loading');
       const loginRequest = app.callApi('/workbench/connectors/tsinghua/direct-login', {
         method: 'POST',
@@ -640,7 +688,18 @@
       password = '';
 
       await loginRequest;
-      setMessage('清华账号已连接；密码已从页面清除，会话 Cookie 已在服务端加密保存。', 'succeeded');
+      if (!current() || requestController.signal.aborted) return;
+      if (sealed) {
+        try {
+          await device.save(owner, sealed);
+        } catch {
+          setDirectLoginStatus('清华账号已连接，但此设备未能保存。请关闭对话框。', 'failed');
+          void loadStatus();
+          return;
+        }
+      }
+      if (!current() || requestController.signal.aborted) return;
+      setMessage('清华账号已连接，会话已在服务端加密保存。', 'succeeded');
       closeDirectLoginDialog({ abort: false });
       autoSyncRequested = false;
       await loadStatus();
@@ -711,10 +770,12 @@
     if (!window.confirm('解除连接后将停止同步；已经导入的工作台数据会保留。确定继续吗？')) {
       return;
     }
+    const owner = getOwnerKey();
     elements.disconnect.disabled = true;
     setMessage('正在解除连接…');
     try {
       await app.callApi('/workbench/connectors/tsinghua/connection', { method: 'DELETE' });
+      await device?.forget(owner).catch(() => {});
       window.dispatchEvent(new CustomEvent('freebbs:campus-disconnected'));
       setMessage('连接已解除，已有导入数据已保留。', 'succeeded');
       autoSyncRequested = false;
@@ -748,6 +809,18 @@
   elements.sync.addEventListener('click', syncNow);
   elements.disconnect.addEventListener('click', disconnect);
   elements.loginForm?.addEventListener('submit', submitDirectLogin);
+  unlock?.addEventListener('click', submitDirectLogin);
+  forget?.addEventListener('click', async () => {
+    if (directLoginPending) return;
+    try {
+      await device.forget(getOwnerKey());
+      savedActions.hidden = true;
+      remember.checked = false;
+      setDirectLoginStatus('已从当前浏览器删除加密记录。');
+    } catch {
+      setDirectLoginStatus('删除未完成，请重试。', 'failed');
+    }
+  });
   elements.loginClose?.addEventListener('click', () => closeDirectLoginDialog());
   elements.loginCancel?.addEventListener('click', () => closeDirectLoginDialog());
   elements.loginDialog?.addEventListener('cancel', (event) => {
