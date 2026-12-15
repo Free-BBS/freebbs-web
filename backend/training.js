@@ -457,6 +457,8 @@ function ensureClosed(batch) {
 function createTrainingRouter({ pool, requireAuth, notifications }) {
   const router = express.Router();
   const processHandout = createHandoutProcessor();
+  // Only live page counts are retained. The PDF stays on the original download response.
+  const downloadProgress = new Map();
 
   function route(action) {
     return async (request, response) => {
@@ -1556,6 +1558,15 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
     }),
   );
 
+  router.get(
+    '/downloads/:downloadId/progress',
+    route(async (request, response, { user, access }) => {
+      requirePermission(!access.revoked);
+      const progress = downloadProgress.get(`${user.id}:${request.params.downloadId}`);
+      response.json({ progress: progress || null });
+    }),
+  );
+
   router.post(
     '/courses/:id/materials/:materialId/download',
     route(async (request, response, context) => {
@@ -1568,15 +1579,45 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
         [materialId, course.id, 'pdf'],
       );
       if (!material) fail(404, '讲义不存在');
-      const document = await processHandout(material.pdf, {
-        fullName: context.user.full_name,
-        studentId: context.user.student_id,
-      });
-      requirePermission(!(await getAccess(pool, context.user)).revoked);
-      if (!(await one(pool, 'SELECT 1 FROM training_materials WHERE id = ?', [materialId])))
-        fail(404, '讲义不存在');
-      const filename = material.title.replace(/[\r\n/\\]/g, ' ').replace(/\.pdf$/i, '');
-      response.attachment(`${filename}.pdf`).send(document);
+      const { downloadId } = request.body;
+      if (
+        downloadId !== undefined &&
+        (typeof downloadId !== 'string' || !/^[a-f0-9]{32}$/.test(downloadId))
+      )
+        fail(400, '无效下载编号');
+      const key = downloadId && `${context.user.id}:${downloadId}`;
+      if (key && downloadProgress.has(key)) fail(409, '讲义正在下载中');
+      if (response.destroyed) return;
+      const controller = new AbortController();
+      const cancel = () => controller.abort();
+      response.once('close', cancel);
+      if (key) downloadProgress.set(key, null);
+      try {
+        const document = await processHandout(
+          material.pdf,
+          {
+            fullName: context.user.full_name,
+            studentId: context.user.student_id,
+          },
+          'pdf',
+          {
+            signal: controller.signal,
+            onProgress: (progress) => {
+              if (key) downloadProgress.set(key, progress);
+            },
+          },
+        );
+        requirePermission(!(await getAccess(pool, context.user)).revoked);
+        if (!(await one(pool, 'SELECT 1 FROM training_materials WHERE id = ?', [materialId])))
+          fail(404, '讲义不存在');
+        const filename = material.title.replace(/[\r\n/\\]/g, ' ').replace(/\.pdf$/i, '');
+        response.attachment(`${filename}.pdf`).send(document);
+      } catch (error) {
+        if (!controller.signal.aborted) throw error;
+      } finally {
+        response.off('close', cancel);
+        if (key) downloadProgress.delete(key);
+      }
     }),
   );
 

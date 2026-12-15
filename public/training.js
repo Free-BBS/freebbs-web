@@ -1325,39 +1325,142 @@
     );
   }
 
+  function watchWatermark(downloadId, headers, update) {
+    const controller = new AbortController();
+    const { signal } = controller;
+    let timer;
+    async function poll() {
+      try {
+        const response = await fetch(`${API_BASE_URL}/training/downloads/${downloadId}/progress`, {
+          headers,
+          signal,
+          cache: 'no-store',
+        });
+        if (response.ok) {
+          const { progress } = await response.json();
+          if (!signal.aborted && progress) {
+            const { completed, total } = progress;
+            if (completed === total) {
+              update('正在生成 PDF', `已处理 ${total} 页`);
+              return;
+            }
+            update('正在添加水印', `${completed} / ${total} 页`, completed, total);
+          }
+        }
+      } catch {
+        // The PDF request can still succeed if a progress check is interrupted.
+      }
+      if (!signal.aborted) timer = setTimeout(poll, 800);
+    }
+    timer = setTimeout(poll, 400);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }
+
+  async function receiveHandout(response, update) {
+    const total = Number(response.headers.get('Content-Length'));
+    const knownSize = total > 0 && !response.headers.get('Content-Encoding');
+    const size = (bytes) => (bytes / (1024 * 1024)).toFixed(1);
+    update('正在下载讲义', knownSize ? `共 ${size(total)} MB` : '');
+    if (!response.body || typeof TransformStream !== 'function') return response.blob();
+    let received = 0;
+    let lastUpdate = 0;
+    const stream = response.body.pipeThrough(
+      new TransformStream({
+        transform(chunk, controller) {
+          received += chunk.byteLength;
+          const now = performance.now();
+          if (now - lastUpdate >= 100 || received === total) {
+            lastUpdate = now;
+            const detail = knownSize
+              ? `${size(received)} / ${size(total)} MB`
+              : `已接收 ${size(received)} MB`;
+            update('正在下载讲义', detail, received, knownSize ? total : 0);
+          }
+          controller.enqueue(chunk);
+        },
+      }),
+    );
+    return new Response(stream, { headers: { 'Content-Type': 'application/pdf' } }).blob();
+  }
+
   function downloadMaterial(materialId, title) {
     const modal = dialog(
       '讲义下载须知',
       `<form class="training-form">` +
-        `<p>讲义含有你的姓名和学号。禁止随意传播讲义，否则将取消你的查看权限。</p>${
-          errorField
-        }<div class="training-actions">${button('取消', 'data-close')}${submit(
-          '我已知悉，下载讲义',
-        )}</div></form>`,
+        `<p>讲义含有你的姓名和学号。禁止随意传播讲义，否则将取消你的查看权限。</p>` +
+        `<div class="training-download-progress" hidden>` +
+        `<div><strong role="status"></strong><span data-detail></span></div>` +
+        `<progress aria-label="讲义下载进度"></progress></div>${errorField}` +
+        `<div class="training-actions">${button('取消', 'data-close')}${submit('我已知悉，下载讲义')}</div></form>`,
     );
+    const panel = modal.querySelector('.training-download-progress');
+    const status = panel.querySelector('[role=status]');
+    const detail = panel.querySelector('[data-detail]');
+    const bar = panel.querySelector('progress');
+    const submitButton = modal.querySelector('[type=submit]');
+    const cancel = modal.querySelector('[data-close]');
+    function update(label, text, value, total) {
+      if (status.textContent !== label) status.textContent = label;
+      detail.textContent = text;
+      bar.setAttribute('aria-label', label);
+      if (total) {
+        bar.max = total;
+        bar.value = value;
+        detail.textContent += ` · ${Math.floor((value / total) * 100)}%`;
+      } else {
+        bar.removeAttribute('value');
+      }
+    }
     bindForm(modal.querySelector('form'), async () => {
-      const response = await fetch(
-        `${API_BASE_URL}/training${courseEndpoint}/materials/${materialId}/download`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${userState.token}`,
+      const downloadId = Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
+        n.toString(16).padStart(2, '0'),
+      ).join('');
+      const headers = { Authorization: `Bearer ${userState.token}` };
+      const controller = new AbortController();
+      const abort = () => controller.abort();
+      modal.addEventListener('close', abort, { once: true });
+      update('正在准备讲义', '请稍候');
+      panel.hidden = false;
+      submitButton.hidden = true;
+      cancel.textContent = '取消下载';
+      cancel.focus();
+      const stopWatching = watchWatermark(downloadId, headers, update);
+      try {
+        const response = await fetch(
+          `${API_BASE_URL}/training${courseEndpoint}/materials/${materialId}/download`,
+          {
+            method: 'POST',
+            headers: { ...headers, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ acknowledged: true, downloadId }),
+            signal: controller.signal,
           },
-          body: JSON.stringify({ acknowledged: true }),
-        },
-      );
-      if (!response.ok)
-        throw new Error(
-          (await response.json().catch(() => ({}))).message || '下载失败，请稍后重试',
         );
-      const url = URL.createObjectURL(await response.blob());
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = `${title.replace(/\.pdf$/i, '')}.pdf`;
-      anchor.click();
-      setTimeout(() => URL.revokeObjectURL(url), 30000);
-      modal.close();
+        stopWatching();
+        if (!response.ok)
+          throw new Error(
+            (await response.json().catch(() => ({}))).message || '下载失败，请稍后重试',
+          );
+        const file = await receiveHandout(response, update);
+        if (!modal.open) return;
+        const url = URL.createObjectURL(file);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = `${title.replace(/\.pdf$/i, '')}.pdf`;
+        anchor.click();
+        setTimeout(() => URL.revokeObjectURL(url), 30000);
+        modal.close();
+      } finally {
+        stopWatching();
+        modal.removeEventListener('close', abort);
+        if (modal.open) {
+          panel.hidden = true;
+          submitButton.hidden = false;
+          cancel.textContent = '取消';
+        }
+      }
     });
   }
 
