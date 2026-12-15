@@ -9,7 +9,7 @@
   align-items: center;
   justify-content: center;
   gap: 12px;
-  color: #136169;
+  color: inherit;
   font:
     bold 21px Georgia,
     serif;
@@ -19,7 +19,7 @@
   gap: 12px;
 }
 html body.auth-page-body.teacher-login .auth-page-shell {
-  padding: 34px 18px;
+  padding: 72px 18px 34px;
 }
 html body.auth-page-body.teacher-login .auth-page-panel {
   width: min(100%, 480px);

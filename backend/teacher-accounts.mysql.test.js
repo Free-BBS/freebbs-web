@@ -174,7 +174,6 @@ test(
             db.release();
           }
         },
-        overview: async () => ({ courses: [] }),
       }),
     );
     app.use(
@@ -1244,7 +1243,29 @@ test(
         );
         assert.equal((await call(manage, user.id)).status, 403);
         assert.equal((await call(manage, user.id, { accounts })).status, 403);
-        assert.equal((await call(overview, user.id)).status, 200);
+        // Run the production aggregation queries against real MySQL. No personal
+        // fields are needed on the activity or course tables for this projection.
+        for (const sql of [
+          'ALTER TABLE discussion_posts ADD board_id BIGINT, ADD created_at DATETIME',
+          'CREATE TABLE discussion_boards (id BIGINT PRIMARY KEY, name VARCHAR(64), is_active TINYINT)',
+          'CREATE TABLE discussion_comments (user_id BIGINT,post_id BIGINT,is_deleted TINYINT,created_at DATETIME)',
+          'CREATE TABLE courses (id BIGINT PRIMARY KEY,name VARCHAR(96),is_active TINYINT,sort_order INT)',
+          'CREATE TABLE course_map_nodes (course_id BIGINT,document_markdown TEXT)',
+          'CREATE TABLE learning_analytics_events (course_id BIGINT,user_id BIGINT,created_at DATETIME)',
+          'CREATE TABLE learning_assessment_attempts (course_id BIGINT,user_id BIGINT,created_at DATETIME)',
+          'CREATE TABLE surveys (id BIGINT PRIMARY KEY,title VARCHAR(160),status VARCHAR(12),opens_at DATETIME,closes_at DATETIME)',
+          'CREATE TABLE survey_entries (id BIGINT PRIMARY KEY,survey_id BIGINT,user_id BIGINT,created_at DATETIME)',
+          "INSERT INTO courses VALUES (1,'测试课程',1,1),(2,'未开放',0,2)",
+          "INSERT INTO course_map_nodes VALUES (1,'章节正文'),(1,NULL)",
+          "INSERT INTO surveys VALUES (1,'未发布','draft',NOW(),NOW())",
+        ])
+          await pool.query(sql);
+        const report = await call(overview, user.id);
+        assert.equal(report.status, 200);
+        assert.deepEqual(report.body.courses, [
+          { name: '测试课程', points: 2, documents: 1, learners: null },
+        ]);
+        assert.deepEqual(report.body.events, []);
         const profile = { displayName: '教师甲', education: '测试大学', publishEducation: false };
         assert.equal((await call('/teacher-observer/me', user.id, profile, 'PUT')).status, 200);
         assert.equal(
