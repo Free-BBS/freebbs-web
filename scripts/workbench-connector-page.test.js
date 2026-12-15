@@ -24,7 +24,7 @@ test('workbench exposes a distinct campus account status card', () => {
     html,
     /id="workbench-campus-credential-expiry"[\s\S]*?aria-live="polite"[\s\S]*?hidden/,
   );
-  assert.match(html, /src="\/workbench-connectors\.js\?v=20261008-homework-sync-1"/);
+  assert.match(html, /src="\/workbench-connectors\.js\?v=20261215-device-unlock"/);
   assert.match(html, /src="\/app\.js\?v=20260929-calendar-1"/);
   assert.match(html, /href="\/workbench-connectors\.css"/);
   const fingerprintVendorIndex = html.indexOf('src="/assets/vendor/fingerprint2-1.5.1.min.js"');
@@ -50,7 +50,14 @@ test('campus account UI gates direct login on declared safeguards and never asks
   assert.match(html, /id="workbench-campus-login-dialog"/);
   assert.match(html, /id="workbench-campus-login-password"[\s\S]*?type="password"/i);
   assert.match(html, /id="workbench-campus-login-consent"[\s\S]*?required/i);
-  assert.match(html, /密码不会写入数据库、文件、日志或响应/u);
+  assert.match(html, /无法从保存的记录中直接读取明文密码/u);
+  assert.match(html, /id="learn-remember" type="checkbox" \/>/);
+  assert.match(html, /id="learn-forget"/);
+  assert.match(
+    controller,
+    /await loginRequest;[\s\S]*?if \(sealed\)[\s\S]*?device.save\(owner, sealed\)/,
+  );
+  assert.match(controller, /useSaved && !elements.loginConsent/);
   assert.match(html, /会话 Cookie\s+使用独立密钥加密保存/u);
   assert.match(html, /页面不会读取或保存 Cookie/u);
   assert.match(html, /生成一次性兼容设备指纹，仅用于本次认证，不存储/u);
