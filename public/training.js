@@ -1409,7 +1409,7 @@
       `<form class="training-form">` +
         `<label>资料类型<select name="kind"><option value="pdf">讲义</option><option value="replay">腾讯会议回放</option></select></label>` +
         `<label>资料名称<input name="title" maxlength="180" required></label>` +
-        `<label data-pdf>选择文件（PDF、JPG、PNG，12 MB 以内）<input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png" required></label>` +
+        `<label data-pdf>选择文件（PDF 最多 500 页，支持 JPG、PNG，文件不超过 12 MB）<input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png" required></label>` +
         `<label data-replay hidden>腾讯会议回放链接<input name="replayUrl" type="url" maxlength="2048"></label>${
           errorField
         }<div class="training-actions">${button('取消', 'data-close')}${submit(

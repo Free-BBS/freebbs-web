@@ -4,7 +4,9 @@ const http = require('node:http');
 const path = require('node:path');
 const test = require('node:test');
 const express = require('express');
+const { PDFDocument } = require('pdf-lib');
 const { createTrainingRouter } = require('./training');
+const { createHandoutProcessor } = require('./training-handouts');
 
 function createMockPool({
   batches = [],
@@ -1554,4 +1556,23 @@ test('feedback opens on publication, regardless of the course schedule', async (
       assert.equal((await submit(5)).status, 404);
     },
   );
+});
+
+test('handouts accept 500 pages and reject 501 for both upload and watermarked download', async () => {
+  const processHandout = createHandoutProcessor();
+  const pdf = await PDFDocument.create();
+  for (let page = 0; page < 500; page += 1) pdf.addPage([90, 120]);
+  const bytes = await pdf.save();
+  const reader = { fullName: '测试', studentId: '0000000000' };
+  assert.equal(await processHandout(bytes), null);
+  const download = await PDFDocument.load(await processHandout(bytes, reader));
+  assert.equal(download.getPageCount(), 500);
+  pdf.addPage([90, 120]);
+  const tooLong = await pdf.save();
+  for (const identity of [undefined, reader]) {
+    await assert.rejects(processHandout(tooLong, identity), {
+      status: 422,
+      message: /最多 500 页/,
+    });
+  }
 });
