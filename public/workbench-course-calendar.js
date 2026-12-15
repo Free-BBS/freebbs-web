@@ -123,7 +123,7 @@
       open.textContent = imported ? '重新接入课程' : '接入课程';
       status.textContent = imported
         ? '课程已保存在个人计划表。'
-        : '课程已就绪，确认后加入个人计划表。';
+        : '同步后将自动加入可识别的新课，也可手动查看课次。';
       open.disabled = false;
       const key = `${user}:${semesterId}`;
       if (!imported && !offered.has(key)) {

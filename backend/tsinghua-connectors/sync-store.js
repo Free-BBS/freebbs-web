@@ -1,3 +1,4 @@
+const { addNewCourses } = require('../automatic-course-import');
 const crypto = require('crypto');
 const { parseCourseSchedule } = require('../course-schedule');
 const { parseHomeworkArray, reconcileHomeworkCompletion } = require('./homework-state-sync');
@@ -238,6 +239,12 @@ function createTsinghuaSyncStore(pool) {
     if (!semesterId) return;
 
     let courses = Array.isArray(snapshot.courses) ? snapshot.courses : [];
+    // Capture reliable time reads before partial reconciliation can restore stale hours.
+    const verified = courses.filter(
+      (course) =>
+        course.calendarSyncStatus === 'complete' ||
+        (snapshot.status === 'complete' && !course.calendarSyncStatus),
+    );
     if (snapshot.status === 'partial') {
       const [previousRows] = await connection.execute(
         `SELECT s.courses_json FROM campus_learn_semester_snapshots s
@@ -300,11 +307,21 @@ function createTsinghuaSyncStore(pool) {
         publisher: notification.publisher || '',
       }));
 
+    const fetchedAt = normalizeDate(snapshot.fetchedAt) || syncedAt;
+    const additions = await addNewCourses(
+      connection,
+      userId,
+      semesterId,
+      verified,
+      generation,
+      fetchedAt,
+    );
     await connection.execute(
       `INSERT INTO campus_learn_semester_snapshots (
-        user_id, semester_id, courses_json, notifications_json, sync_status, fetched_at, connector_generation
-      ) VALUES (?, ?, ?, ?, ?, ?, ?)
+        user_id, semester_id, courses_json, notifications_json, sync_status, fetched_at, connector_generation, calendar_copy_json
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       ON DUPLICATE KEY UPDATE
+        calendar_copy_json = COALESCE(VALUES(calendar_copy_json), calendar_copy_json),
         courses_json = VALUES(courses_json),
         notifications_json = VALUES(notifications_json),
         sync_status = VALUES(sync_status),
@@ -316,8 +333,9 @@ function createTsinghuaSyncStore(pool) {
         JSON.stringify(courses),
         JSON.stringify(notifications),
         snapshot.status === 'partial' ? 'partial' : 'complete',
-        normalizeDate(snapshot.fetchedAt) || syncedAt,
+        fetchedAt,
         generation,
+        additions,
       ],
     );
   }
