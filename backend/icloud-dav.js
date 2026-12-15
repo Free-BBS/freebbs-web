@@ -137,4 +137,4 @@ function cloudClient({ email, password }, request = fetch) {
   }
   return { discover, read };
 }
-module.exports = { cloudClient };
+module.exports = { cloudClient, parseEvents };
