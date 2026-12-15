@@ -3,8 +3,9 @@ const { workerData, parentPort } = require('node:worker_threads');
 const { createCanvas, GlobalFonts } = require('@napi-rs/canvas');
 const { PDFDocument } = require('pdf-lib');
 const sharp = require('sharp');
+const { MAX_PDF_PAGES } = require('./training-handouts');
 
-const MAX_PAGES = 100;
+const FULL_RESOLUTION_PAGES = 100;
 const MAX_PAGE_EDGE = 3200;
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 
@@ -71,7 +72,7 @@ async function renderPdf(source, identity) {
 
   try {
     const document = await loading.promise;
-    if (!document.numPages || document.numPages > MAX_PAGES)
+    if (!document.numPages || document.numPages > MAX_PDF_PAGES)
       throw new Error('Unsupported page count');
     const output = identity ? await PDFDocument.create() : null;
     if (
@@ -86,6 +87,10 @@ async function renderPdf(source, identity) {
     )
       throw new Error('Watermark font unavailable');
 
+    // Keep the total pixel count bounded as the number of watermarked pages grows.
+    const resolution = Math.min(1, Math.sqrt(FULL_RESOLUTION_PAGES / document.numPages));
+    // Reserve space for the PDF objects in addition to each embedded JPEG.
+    const pageBudget = Math.floor(MAX_OUTPUT_BYTES / document.numPages) - 1024;
     let encodedSize = 0;
     for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
       const page = await document.getPage(pageNumber);
@@ -98,7 +103,7 @@ async function renderPdf(source, identity) {
         continue;
       }
       const viewport = page.getViewport({
-        scale: Math.min(2.5, MAX_PAGE_EDGE / Math.max(size.width, size.height)),
+        scale: Math.min(2.5, (MAX_PAGE_EDGE * resolution) / Math.max(size.width, size.height)),
       });
       const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
       const context = canvas.getContext('2d');
@@ -110,7 +115,18 @@ async function renderPdf(source, identity) {
         annotationMode: AnnotationMode.ENABLE,
       }).promise;
       stamp(canvas, context, identity);
-      const jpeg = await canvas.encode('jpeg', 94);
+      let jpeg = await canvas.encode('jpeg', resolution === 1 ? 94 : 86);
+      let width = canvas.width;
+      for (let retry = 0; resolution < 1 && jpeg.length > pageBudget && retry < 3; retry += 1) {
+        // Re-encode dense pages from the original pixels, keeping the watermark flattened.
+        width = Math.max(1, Math.floor(width * 0.9 * Math.sqrt(pageBudget / jpeg.length)));
+        jpeg = await sharp(canvas.data(), {
+          raw: { width: canvas.width, height: canvas.height, channels: 4 },
+        })
+          .resize({ width })
+          .jpeg({ quality: 78 })
+          .toBuffer();
+      }
       canvas.width = 1;
       canvas.height = 1;
       page.cleanup();

@@ -2,6 +2,7 @@ const path = require('node:path');
 const { Worker } = require('node:worker_threads');
 
 const MAX_PDF_BYTES = 12 * 1024 * 1024;
+const MAX_PDF_PAGES = 500;
 const MAX_CONCURRENT_RENDERS = 2;
 
 function createHandoutProcessor() {
@@ -20,7 +21,9 @@ function createHandoutProcessor() {
       return await new Promise((resolve, reject) => {
         const invalidDocument = () =>
           Object.assign(
-            new Error('讲义处理失败。请使用未加密、最多 100 页的常规 PDF，或清晰的 JPG/PNG 图片'),
+            new Error(
+              `讲义处理失败。请使用未加密、最多 ${MAX_PDF_PAGES} 页的常规 PDF，或清晰的 JPG/PNG 图片`,
+            ),
             { status: 422 },
           );
         timer = setTimeout(() => reject(invalidDocument()), 60000);
@@ -39,4 +42,4 @@ function createHandoutProcessor() {
   };
 }
 
-module.exports = { createHandoutProcessor, MAX_PDF_BYTES };
+module.exports = { createHandoutProcessor, MAX_PDF_BYTES, MAX_PDF_PAGES };
