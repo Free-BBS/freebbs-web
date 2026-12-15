@@ -626,3 +626,56 @@ test('failRun cancels instead of poisoning a replacement connection generation',
     false,
   );
 });
+
+test('sync adds verified courses once and keeps personal copies, including on a partial notification failure', async () => {
+  let copy = null;
+  const pool = createTransactionalPool(async (sql, params) => {
+    if (sql.startsWith('SELECT r.id AS run_id')) return [[runningRow()]];
+    if (sql.startsWith('SELECT calendar_copy_json')) {
+      assert.deepEqual(params, [7, '2026-2027-1']);
+      assert.match(sql, /FOR UPDATE/);
+      return [[{ calendar_copy_json: copy }]];
+    }
+    if (sql.startsWith('INSERT INTO campus_learn_semester_snapshots')) {
+      assert.match(sql, /COALESCE\(VALUES\(calendar_copy_json\), calendar_copy_json\)/);
+      if (params[7]) copy = JSON.parse(params[7]);
+    }
+    return [{ affectedRows: 1 }];
+  });
+  const sync = (courses, status = 'complete', semesterId = '2026-2027-1') =>
+    createTsinghuaSyncStore(pool).completeRun(
+      claimedRun(),
+      { status, semesterId, courses },
+      new Date('2026-09-01T04:00:00Z'),
+    );
+  const course = {
+    sourceReference: 'course:a',
+    title: 'A',
+    sectionSystem: 'tsinghua-large',
+    scheduleText: '星期三第3节(全周)，101',
+  };
+  await sync([course], 'partial');
+  await sync([course], 'complete', 'unknown');
+  await sync([{ ...course, scheduleText: '' }]);
+  assert.equal(copy, null);
+  await sync([course]);
+  assert.equal(copy.events.filter((e) => !e.calendarHoliday).length, 15);
+  const original = structuredClone(copy);
+  await sync([{ ...course, title: 'changed' }]);
+  assert.deepEqual(copy, original);
+  await sync(
+    [
+      { ...course, sourceReference: 'course:b', calendarSyncStatus: 'complete' },
+      { ...course, sourceReference: 'course:c', calendarSyncStatus: 'failed' },
+    ],
+    'partial',
+  );
+  assert.deepEqual(copy.events.slice(0, original.events.length), original.events);
+  assert.deepEqual(
+    copy.courses.map((c) => c.sourceReference),
+    ['course:a', 'course:b'],
+  );
+  copy.generation = 1;
+  await sync([{ ...course, sourceReference: 'course:d' }]);
+  assert.equal(copy.courses.length, 2);
+});

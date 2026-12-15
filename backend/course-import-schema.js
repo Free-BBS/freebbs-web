@@ -1,5 +1,5 @@
 // A confirmed workbench copy is independent of the connector's mutable snapshot.
-// Backfill ONLY during the additive migration, never during a normal sync/boot.
+// Legacy backfill is migration-only. Complete syncs add new courses separately.
 const BACKFILL_COURSE_COPIES = `UPDATE campus_learn_semester_snapshots s
   LEFT JOIN campus_course_calendar_settings settings
     ON settings.user_id = s.user_id AND settings.semester_id = s.semester_id

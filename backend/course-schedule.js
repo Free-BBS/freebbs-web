@@ -566,7 +566,7 @@ async function readCourseCalendar(pool, userId, semesterId) {
         {
           courseReference: null,
           title: '课程课表',
-          message: '确认接入后，课程会保存为个人安排。',
+          message: '同步后，可识别的新课程会自动加入个人日程。',
         },
       ],
       parsedCourses: 0,
