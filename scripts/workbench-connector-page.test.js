@@ -208,3 +208,14 @@ test('connector status helpers remain available at controller scope', () => {
     /else if \(sync\.latestRun\)[\s\S]*?else \{\s*setMessage\(''\);\s*\}/,
   );
 });
+
+test('switching to a code provider cannot supersede in-progress verification', () => {
+  assert.match(
+    controller,
+    /renewingVersion = version;[\s\S]*?await verifyLogin\([\s\S]*?finally \{\s*if \(renewingVersion === version\) renewingVersion = null;/,
+  );
+  assert.match(
+    controller,
+    /function refreshForegroundConnection\(\) \{[^}]*?if \(directLoginPending \|\| renewingVersion === requestVersion\) return;[^}]*?loadStatus\(\)/,
+  );
+});

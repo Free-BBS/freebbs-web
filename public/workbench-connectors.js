@@ -55,6 +55,7 @@
   let observedToken = null;
   let nextAutomaticLogin = 0;
   let lastForegroundRefreshAt = 0;
+  let renewingVersion = null;
 
   function isLoggedIn() {
     const user = app.userState || {};
@@ -573,6 +574,7 @@
         isSafeDirectLoginContext()
       ) {
         nextAutomaticLogin = Date.now() + 60_000;
+        renewingVersion = version;
         elements.title.textContent = '正在自动登录网络学堂…';
         try {
           const fingerprint = await window.TsinghuaCasFingerprint.generate();
@@ -617,6 +619,8 @@
           )
             return;
           setMessage(directLoginFailureMessage(error), 'failed');
+        } finally {
+          if (renewingVersion === version) renewingVersion = null;
         }
         return;
       }
@@ -1018,6 +1022,8 @@
   }
 
   function refreshForegroundConnection() {
+    // Returning from WeChat/SMS must not replace the active verification flow.
+    if (directLoginPending || renewingVersion === requestVersion) return;
     if (!isLoggedIn() || document.hidden || Date.now() - lastForegroundRefreshAt < 1000) return;
     lastForegroundRefreshAt = Date.now();
     autoSyncRequested = false;
