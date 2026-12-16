@@ -5,7 +5,11 @@ const express = require('express');
 const { makeSchedule } = require('./training-scheduling');
 const { makeTrace, sealReceipt, verifyReceipt } = require('./training-receipts');
 const { createHandoutProcessor, MAX_PDF_BYTES } = require('./training-handouts');
+const { createUploads } = require('./max-file-uploads');
+const { createPrivateObjectStore } = require('./private-object-store');
+const { createHandoutFiles } = require('./training-handout-files');
 
+const MAX_INLINE_BYTES = 12 * 1024 * 1024;
 const MAX_COURSES = 40;
 const MAX_PREFERENCES = 20;
 const MAX_LECTURERS = 20;
@@ -455,7 +459,14 @@ function ensureClosed(batch) {
   if (phase(batch) !== 'closed') fail(409, '仅可在报名截止后、录取发布前执行此操作');
 }
 
-function createTrainingRouter({ pool, requireAuth, notifications }) {
+function createTrainingRouter({
+  pool,
+  requireAuth,
+  notifications,
+  objectStore = createPrivateObjectStore(require('./config').uploadDir),
+}) {
+  const files = createHandoutFiles(objectStore);
+  const receive = createUploads();
   const router = express.Router();
   const processHandout = createHandoutProcessor();
   // Only live page counts are retained. The PDF stays on the original download response.
@@ -1505,42 +1516,63 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
 
   router.post(
     '/courses/:id/materials',
+    express.raw({ type: 'application/octet-stream', limit: '8mb', inflate: false }),
     route(async (request, response, context) => {
       const courseId = id(request.params.id);
       const course = await getCourse(pool, courseId, context);
       requirePermission(course.canEdit);
-      const title = input(request.body.title, 180, '资料名称');
-      const { kind } = request.body;
-      let url = null;
-      let pdf = null;
-      if (kind === 'replay') {
-        url = replayUrl(request.body.replayUrl);
-      } else if (kind === 'pdf') {
-        const { content } = request.body;
+      const binary = Buffer.isBuffer(request.body);
+      let title;
+      let pdf;
+      if (binary) {
+        try {
+          title = decodeURIComponent(request.get('X-Upload-Title') || '');
+        } catch {
+          fail(400, '资料名称无效');
+        }
+        title = input(title, 180, '资料名称');
+        if (Number(request.get('X-Upload-Size')) > MAX_PDF_BYTES)
+          fail(413, '压缩后讲义不能超过 50 MB');
+        let part;
+        try {
+          part = await receive(
+            context.user.id,
+            request.headers,
+            `${courseId}:${title}`,
+            request.body,
+          );
+        } catch (error) {
+          if (error.code) throw error;
+          fail(400, '讲义分片无效或上传已过期，请重新上传');
+        }
+        if (part.uploading) return response.status(202).json(part);
+        pdf = part.buffer;
+        if (pdf.subarray(0, 5).toString() !== '%PDF-') fail(400, '请上传 PDF 讲义');
+      } else {
+        title = input(request.body.title, 180, '资料名称');
+        const { kind, content } = request.body;
+        if (kind === 'replay') {
+          const result = await rows(
+            pool,
+            'INSERT INTO training_materials (course_id, title, kind, replay_url) VALUES (?, ?, ?, ?)',
+            [courseId, title, kind, replayUrl(request.body.replayUrl)],
+          );
+          return response.status(201).json({ id: result.insertId });
+        }
+        if (kind !== 'pdf') fail(400, '请选择 PDF 讲义或腾讯会议回放');
         if (
           typeof content !== 'string' ||
-          content.length > Math.ceil(MAX_PDF_BYTES / 3) * 4 ||
+          content.length > Math.ceil(MAX_INLINE_BYTES / 3) * 4 ||
           !/^[A-Za-z0-9+/]+={0,2}$/.test(content) ||
           content.length % 4 !== 0
-        ) {
-          fail(400, '请选择不超过 12 MB 的 PDF、JPG 或 PNG 讲义');
-        }
+        )
+          fail(400, '请选择 12 MB 以内的文件，较大的 PDF 请使用分片上传');
         pdf = Buffer.from(content, 'base64');
-        if (pdf.length > MAX_PDF_BYTES) fail(400, '讲义大小不能超过 12 MB');
-        if (pdf.subarray(0, 5).toString() === '%PDF-') {
-          await processHandout(pdf);
-        } else {
-          pdf = await processHandout(pdf, null, 'image');
-        }
-      } else {
-        fail(400, '请选择 PDF 讲义或腾讯会议回放');
       }
-      const result = await rows(
-        pool,
-        'INSERT INTO training_materials (course_id, title, kind, replay_url, pdf) VALUES (?, ?, ?, ?, ?)',
-        [courseId, title, kind, url, pdf],
-      );
-      response.status(201).json({ id: result.insertId });
+      if (pdf.subarray(0, 5).toString() === '%PDF-') await processHandout(pdf);
+      else pdf = await processHandout(pdf, null, 'image');
+      const materialId = await files.save(pool, courseId, title, pdf);
+      return response.status(201).json({ id: materialId });
     }),
   );
 
@@ -1549,12 +1581,19 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
     route(async (request, response, context) => {
       const course = await getCourse(pool, id(request.params.id), context);
       requirePermission(course.canEdit);
+      const materialId = id(request.params.materialId);
+      const stored = await one(
+        pool,
+        'SELECT file_key AS fileKey FROM training_handout_files WHERE material_id = ?',
+        [materialId],
+      );
       const result = await rows(
         pool,
         'DELETE FROM training_materials WHERE id = ? AND course_id = ?',
-        [id(request.params.materialId), course.id],
+        [materialId, course.id],
       );
       if (!result.affectedRows) fail(404, '资料不存在');
+      if (stored) await files.remove(stored.fileKey);
       response.status(204).end();
     }),
   );
@@ -1586,7 +1625,9 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
       const materialId = id(request.params.materialId);
       const material = await one(
         pool,
-        'SELECT title, pdf FROM training_materials WHERE id = ? AND course_id = ? AND kind = ?',
+        `SELECT title, pdf, file_key AS fileKey, byte_size AS byteSize, sha256
+          FROM training_materials LEFT JOIN training_handout_files ON material_id = id
+          WHERE id = ? AND course_id = ? AND kind = ?`,
         [materialId, course.id, 'pdf'],
       );
       if (!material) fail(404, '讲义不存在');
@@ -1614,7 +1655,7 @@ function createTrainingRouter({ pool, requireAuth, notifications }) {
           issuedAt: Date.now(),
         };
         const document = await processHandout(
-          material.pdf,
+          material.fileKey ? await files.read(material) : material.pdf,
           { fullName: record.fullName, studentId: record.studentId, trace: makeTrace(record) },
           'pdf',
           {
@@ -1740,6 +1781,7 @@ async function ensureTrainingTables(pool) {
     '074_training_courses.sql',
     '075_training_roster.sql',
     '076_training_lecturer_invitations.sql',
+    '078_training_handout_files.sql',
   ]) {
     const migration = readFileSync(
       path.join(__dirname, '../database/migrations', filename),

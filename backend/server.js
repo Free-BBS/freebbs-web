@@ -572,7 +572,7 @@ app.use((request, response, next) => {
   }
   response.setHeader(
     'Access-Control-Allow-Headers',
-    'Content-Type, Authorization, X-Upload-Id, X-Upload-Offset, X-Upload-Size',
+    'Content-Type, Authorization, X-Upload-Id, X-Upload-Offset, X-Upload-Size, X-Upload-Title',
   );
   response.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
 

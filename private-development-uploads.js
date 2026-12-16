@@ -29,6 +29,7 @@ function privatePathname(value) {
   if (parts[0] !== 'uploads') return false;
   if (ambiguousAlias || [...decoded].some((character) => character.charCodeAt(0) === 0))
     return true;
+  if (parts[1] === '.private-objects') return true;
   return parts[1] === 'development' && parts[2] === 'collections';
 }
 

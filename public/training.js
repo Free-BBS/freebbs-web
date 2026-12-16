@@ -1669,13 +1669,153 @@
     });
   }
 
+  const maxInlineBytes = 12 * 1024 * 1024;
+  const maxHandoutBytes = 50 * 1024 * 1024;
+  const maxLocalPdfBytes = 200 * 1024 * 1024;
+
+  function prepareHandout(form) {
+    const { file, kind } = form.elements;
+    const control = form.querySelector('[type=submit]');
+    const panel = form.querySelector('[data-compression]');
+    const status = panel.querySelector('[role=status]');
+    const bar = panel.querySelector('progress');
+    const preview = panel.querySelector('a');
+    const size = (blob) => (blob.size / (1024 * 1024)).toFixed(1);
+    let controller;
+    let compressed;
+
+    function reset() {
+      controller?.abort();
+      compressed = null;
+      if (preview.hasAttribute('href')) URL.revokeObjectURL(preview.href);
+      preview.removeAttribute('href');
+      preview.hidden = true;
+      panel.hidden = true;
+      control.disabled = false;
+      control.textContent = '添加资料';
+      showError(form, '');
+    }
+
+    async function prepare() {
+      reset();
+      const [source] = file.files;
+      if (kind.value !== 'pdf' || !source || source.size <= maxInlineBytes) return;
+      control.disabled = true;
+      if (!/\.pdf$/i.test(source.name) && source.type !== 'application/pdf') {
+        showError(form, 'JPG、PNG 图片不能超过 12 MB');
+        return;
+      }
+      if (source.size > maxLocalPdfBytes) {
+        showError(form, '本地压缩支持 200 MB 以内的 PDF，请拆分后上传');
+        return;
+      }
+      controller = new AbortController();
+      const { signal } = controller;
+      panel.hidden = false;
+      bar.hidden = false;
+      bar.removeAttribute('value');
+      bar.setAttribute('aria-label', '讲义压缩进度');
+      status.textContent = '正在本机读取 PDF…';
+      try {
+        // Browser module URLs need the file extension.
+        // eslint-disable-next-line import/extensions
+        const { default: compressHandout } = await import('./training-handout.mjs');
+        const result = await compressHandout(source, {
+          maxBytes: maxHandoutBytes,
+          signal,
+          onProgress(page, total) {
+            status.textContent = `正在本机压缩第 ${page} / ${total} 页`;
+            bar.max = total;
+            bar.value = page - 1;
+          },
+        });
+        if (signal.aborted) return;
+        compressed = { source, result };
+        status.textContent = `原件 ${size(source)} MB · 上传版 ${size(result)} MB`;
+        bar.hidden = true;
+        preview.href = URL.createObjectURL(result);
+        preview.hidden = false;
+        control.textContent = '上传压缩版';
+        control.disabled = false;
+      } catch (error) {
+        if (signal.aborted) return;
+        panel.hidden = true;
+        showError(
+          form,
+          error.name === 'HandoutError'
+            ? error.message
+            : '本机压缩失败，请使用未加密的 PDF，或拆分后上传',
+        );
+      }
+    }
+
+    file.addEventListener('change', prepare);
+    kind.addEventListener('change', prepare);
+    form.closest('dialog').addEventListener('close', reset, { once: true });
+    return () => {
+      const [source] = file.files;
+      if (compressed && compressed.source === source)
+        return { blob: compressed.result, optimized: true };
+      if (!source?.size || source.size > maxInlineBytes)
+        throw new Error('请选择 12 MB 以内的文件，或等待 PDF 压缩完成');
+      return { blob: source, optimized: false };
+    };
+  }
+
+  async function uploadCompressedPdf(modal, blob, title) {
+    const uploadId = crypto.randomUUID();
+    const chunkSize = 8 * 1024 * 1024;
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    modal.addEventListener('close', abort, { once: true });
+    const bar = modal.querySelector('progress');
+    const status = modal.querySelector('[role=status]');
+    const summary = status.textContent;
+    bar.hidden = false;
+    bar.setAttribute('aria-label', '讲义上传进度');
+    bar.max = blob.size;
+    try {
+      for (let offset = 0; offset < blob.size; offset += chunkSize) {
+        bar.value = offset;
+        status.textContent = `正在上传压缩版 ${Math.floor((offset * 100) / blob.size)}%`;
+        const end = Math.min(blob.size, offset + chunkSize);
+        const response = await fetch(`${API_BASE_URL}/training${courseEndpoint}/materials`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${userState.token}`,
+            'Content-Type': 'application/octet-stream',
+            'X-Upload-Id': uploadId,
+            'X-Upload-Title': encodeURIComponent(title),
+            'X-Upload-Offset': String(offset),
+            'X-Upload-Size': String(blob.size),
+          },
+          body: blob.slice(offset, end),
+          signal: controller.signal,
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.message || '讲义上传失败，请重试');
+        if (end === blob.size ? !result.id : result.received !== end)
+          throw new Error('上传未完成，请重试');
+      }
+    } finally {
+      modal.removeEventListener('close', abort);
+      bar.hidden = true;
+      status.textContent = summary;
+    }
+  }
+
   function openMaterialForm() {
     const modal = dialog(
       '添加课程资料',
       `<form class="training-form">` +
         `<label>资料类型<select name="kind"><option value="pdf">讲义</option><option value="replay">腾讯会议回放</option></select></label>` +
         `<label>资料名称<input name="title" maxlength="180" required></label>` +
-        `<label data-pdf>选择文件（PDF 最多 500 页，支持 JPG、PNG，文件不超过 12 MB）<input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png" required></label>` +
+        `<div data-pdf class="training-stack"><label>讲义文件<input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png" required></label>` +
+        `<small>PDF 最多 500 页、200 MB。超过 12 MB 时自动在本机压缩，压缩版最多 50 MB。JPG、PNG 限 12 MB。</small>` +
+        `<div class="training-download-progress" data-compression hidden>` +
+        `<div><strong role="status"></strong><a class="training-button" target="_blank" rel="noopener" hidden>预览压缩版</a></div>` +
+        `<progress aria-label="讲义压缩进度"></progress>` +
+        `<span>压缩后每页转为图片，文字不可搜索，手写批注无法单独编辑。请预览确认清晰度。</span></div></div>` +
         `<label data-replay hidden>腾讯会议回放链接<input name="replayUrl" type="url" maxlength="2048"></label>${
           errorField
         }<div class="training-actions">${button('取消', 'data-close')}${submit(
@@ -1683,6 +1823,7 @@
         )}</div></form>`,
     );
     const form = modal.querySelector('form');
+    const getHandout = prepareHandout(form);
     form.elements.kind.addEventListener('change', () => {
       const pdf = form.elements.kind.value === 'pdf';
       form.querySelector('[data-pdf]').hidden = !pdf;
@@ -1694,12 +1835,22 @@
       const kind = values.get('kind');
       const title = values.get('title');
       const payload = { kind, title };
-      if (kind === 'pdf') {
-        const file = values.get('file');
-        if (!file.size || file.size > 12 * 1024 * 1024) throw new Error('请选择 12 MB 以内的文件');
-        payload.content = await fileContent(file);
-      } else payload.replayUrl = values.get('replayUrl');
-      await api(`${courseEndpoint}/materials`, 'POST', payload);
+      form.elements.file.disabled = true;
+      form.elements.kind.disabled = true;
+      try {
+        const handout = kind === 'pdf' ? getHandout() : null;
+        if (handout?.optimized) {
+          await uploadCompressedPdf(modal, handout.blob, title);
+        } else {
+          if (handout) payload.content = await fileContent(handout.blob);
+          else payload.replayUrl = values.get('replayUrl');
+          if (!modal.open) return;
+          await api(`${courseEndpoint}/materials`, 'POST', payload);
+        }
+      } finally {
+        form.elements.file.disabled = false;
+        form.elements.kind.disabled = false;
+      }
       modal.close();
       await renderCourse();
       tell('课程资料已添加');
