@@ -1,4 +1,5 @@
 const { randomBytes, createHash } = require('node:crypto');
+const { visibleEvent } = require('./calendar-fields');
 
 const redirect = 'https://dev.free-bbs.cn/calendar-callback.html';
 const providers = {
@@ -96,7 +97,7 @@ function calendarsAPI(provider, access, request = fetch) {
         name: (item.summary || item.name || '未命名日历').slice(0, 120),
       }));
   }
-  async function events(calendars, from, to, titles) {
+  async function events(calendars, from, to, fields) {
     const result = [];
     const lower = new Date(from).toISOString();
     const upper = new Date(to).toISOString();
@@ -108,13 +109,13 @@ function calendarsAPI(provider, access, request = fetch) {
             timeMax: upper,
             singleEvents: true,
             maxResults: 500,
-            fields: `nextPageToken,items(start,end,status,transparency,iCalUID${titles ? ',summary' : ''})`,
+            fields: `nextPageToken,items(start,end,status,transparency,iCalUID${fields.titles ? ',summary' : ''}${fields.locations ? ',location' : ''}${fields.notes ? ',description' : ''})`,
           })
         : await pages(`${path}calendarView`, {
             startDateTime: lower,
             endDateTime: upper,
             $top: 250,
-            $select: `start,end,isAllDay,isCancelled,showAs,iCalUId${titles ? ',subject' : ''}`,
+            $select: `start,end,isAllDay,isCancelled,showAs,iCalUId${fields.titles ? ',subject' : ''}${fields.locations ? ',location' : ''}`,
           });
       for (const row of rows) {
         if (
@@ -134,12 +135,19 @@ function calendarsAPI(provider, access, request = fetch) {
         const begin = parse(row.start);
         const end = parse(row.end);
         if (!(end > begin) || end <= from || begin >= to) continue;
-        result.push({
-          start: begin,
-          end,
-          allDay,
-          ...(titles ? { title: (row.summary || row.subject || '').slice(0, 200) } : {}),
-        });
+        result.push(
+          visibleEvent(
+            {
+              start: begin,
+              end,
+              allDay,
+              title: google ? row.summary : row.subject,
+              location: google ? row.location : row.location?.displayName,
+              note: google ? row.description : undefined,
+            },
+            fields,
+          ),
+        );
       }
     }
     if (result.length > 2500) throw Error();

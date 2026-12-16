@@ -1,4 +1,5 @@
 const { randomBytes } = require('node:crypto');
+const { calendarFields, validFields, visibleEvent } = require('./calendar-fields');
 const { encryptSecret, decryptSecret } = require('./system-settings');
 const { start, exchange, calendarsAPI } = require('./calendar-oauth');
 const { parseEvents } = require('./icloud-dav');
@@ -17,11 +18,11 @@ const CALENDAR_SOURCES = `CREATE TABLE IF NOT EXISTS workbench_calendar_sources 
 const providers = ['google', 'outlook'];
 const day = 86400000;
 const names = (calendars) => calendars?.map(({ id, name }) => ({ id, name }));
-const visible = ({ provider, revision, model, titles, mode, calendars, ids, range }) => ({
+const visible = ({ provider, revision, model, mode, calendars, ids, range, ...record }) => ({
   provider,
   revision,
   model,
-  titles,
+  ...calendarFields(record),
   mode,
   calendars: names(calendars),
   ids,
@@ -69,7 +70,7 @@ function registerSources(router, { pool, requireAuth, encryptionKey, request = f
         });
       }
       const b = req.body || {};
-      const { provider, action, model, titles, revision, mode } = b;
+      const { provider, action, model, revision, mode } = b;
       const oauth = providers.includes(provider);
       if (!oauth && provider !== 'huawei' && provider !== 'other') return invalid(res);
       if (action === 'configure') {
@@ -194,9 +195,10 @@ function registerSources(router, { pool, requireAuth, encryptionKey, request = f
           to > Date.UTC(2200, 0, 1)
         )
           return invalid(res);
+        const fields = calendarFields(saved);
         let events;
         if (saved.mode === 'link')
-          events = await loadFeed(provider, saved.link, from, to, saved.titles, request);
+          events = await loadFeed(provider, saved.link, from, to, fields, request);
         else if (saved.mode === 'file') {
           if (from < saved.range.from || to > saved.range.to)
             return res.status(422).json({ message: '超出导入日期范围，请更新日历文件。' });
@@ -215,19 +217,21 @@ function registerSources(router, { pool, requireAuth, encryptionKey, request = f
             saved.calendars.filter((c) => saved.ids.includes(c.id)),
             from,
             to,
-            saved.titles,
+            fields,
           );
         }
         if ((await load())?.revision !== revision) return stale(res);
-        return res.json({ events });
+        return res.json({ events: events.map((item) => visibleEvent(item, fields)) });
       }
       if (
         b.consent !== true ||
-        typeof titles !== 'boolean' ||
+        !validFields(b) ||
+        (provider === 'outlook' && mode === 'oauth' && b.notes === true) ||
         !['system', 'codex', 'claude', 'gemini'].includes(model)
       )
         return invalid(res);
-      const next = { provider, model, titles, mode };
+      const fields = calendarFields(b);
+      const next = { provider, model, ...fields, mode };
       if (action === 'update' && (!saved || mode !== saved.mode)) return invalid(res);
       if (mode === 'oauth' && oauth) {
         const item = saved || pending.get(id);
@@ -245,7 +249,7 @@ function registerSources(router, { pool, requireAuth, encryptionKey, request = f
       } else if (mode === 'link' && oauth) {
         const link = b.link || saved?.link;
         if (typeof link !== 'string' || link.length > 4096) return invalid(res);
-        if (link !== saved?.link) await loadFeed(provider, link, now, now + day, false, request);
+        if (link !== saved?.link) await loadFeed(provider, link, now, now + day, {}, request);
         next.link = link;
       } else if (mode === 'file') {
         if (
@@ -258,7 +262,7 @@ function registerSources(router, { pool, requireAuth, encryptionKey, request = f
           return invalid(res);
         const today = Math.floor(now / day) * day;
         next.range = { from: today - 31 * day, to: today + 366 * day };
-        next.events = await parseEvents(b.files, next.range.from, next.range.to, titles);
+        next.events = await parseEvents(b.files, next.range.from, next.range.to, fields);
         if (!next.events.length)
           return res.status(422).json({ message: '没有找到过去 30 天到未来一年内的有效日程。' });
       } else return invalid(res);
@@ -268,13 +272,11 @@ function registerSources(router, { pool, requireAuth, encryptionKey, request = f
       return res.json(visible({ ...next, revision: version }));
     } catch (error) {
       if (error.code === 'ER_DUP_ENTRY') return stale(res);
-      return res
-        .status(503)
-        .json({
-          message: error.expired
-            ? '授权失效或权限不足，请重新连接。'
-            : '无法读取此日历，请检查授权、订阅地址或文件后重试。',
-        });
+      return res.status(503).json({
+        message: error.expired
+          ? '授权失效或权限不足，请重新连接。'
+          : '无法读取此日历，请检查授权、订阅地址或文件后重试。',
+      });
     } finally {
       if (lock) working.delete(lock);
     }

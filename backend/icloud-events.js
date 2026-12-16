@@ -1,5 +1,6 @@
 const ICAL = require('ical.js');
 const { parentPort, workerData } = require('node:worker_threads');
+const { visibleEvent } = require('./calendar-fields');
 // A floating date has no zone. Interpret it in the workspace's Beijing calendar.
 // An exported VTIMEZONE, when present, is resolved by ical.js on the component.
 function millis(t, tz) {
@@ -23,7 +24,7 @@ function millis(t, tz) {
   return value;
 }
 
-function parseCalendar(text, from, to, titles) {
+function parseCalendar(text, from, to, fields) {
   const root = new ICAL.Component(ICAL.parse(text.trim()));
   if (root.name !== 'vcalendar') throw Error();
   const events = root.getAllSubcomponents('vevent');
@@ -62,12 +63,19 @@ function parseCalendar(text, from, to, titles) {
       const start = millis(startDate, tz);
       const end = millis(endDate, timezone(item.component, 'dtend') ?? tz);
       if (start < to && end > from && start < end)
-        slots.push({
-          start,
-          end,
-          allDay: startDate.isDate,
-          ...(titles ? { title: item.summary?.slice(0, 200) } : {}),
-        });
+        slots.push(
+          visibleEvent(
+            {
+              start,
+              end,
+              allDay: startDate.isDate,
+              title: item.summary,
+              location: item.location,
+              note: item.description,
+            },
+            fields,
+          ),
+        );
       if (millis(time, timezone(component, 'dtstart')) >= to) break;
     }
   }
@@ -76,8 +84,8 @@ function parseCalendar(text, from, to, titles) {
 
 let budget = 75000;
 if (parentPort) {
-  const { data, from, to, titles } = workerData;
-  const slots = data.flatMap((text) => parseCalendar(text, from, to, titles));
+  const { data, from, to, fields } = workerData;
+  const slots = data.flatMap((text) => parseCalendar(text, from, to, fields));
   if (slots.length > 2000) throw Error();
   parentPort.postMessage(slots);
 }

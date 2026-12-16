@@ -1,4 +1,5 @@
 const { randomBytes } = require('node:crypto');
+const { calendarFields, validFields, visibleEvent } = require('./calendar-fields');
 const { encryptSecret, decryptSecret } = require('./system-settings');
 const { cloudClient } = require('./icloud-dav');
 
@@ -21,7 +22,7 @@ function summary(record, revision) {
     calendars: options(record.calendars),
     ids: record.ids,
     model: record.model,
-    titles: record.titles,
+    ...calendarFields(record),
   };
 }
 function registerCloud(router, { pool, requireAuth, encryptionKey, client = cloudClient }) {
@@ -85,9 +86,9 @@ function registerCloud(router, { pool, requireAuth, encryptionKey, client = clou
         )
           return invalid(res);
         const calendars = saved.calendars.filter((c) => saved.ids.includes(c.id));
-        const events = await client(saved).read(calendars, from, to, saved.titles);
+        const events = await client(saved).read(calendars, from, to, calendarFields(saved));
         if ((await load())?.revision !== row.revision) return conflict(res);
-        return res.json({ events });
+        return res.json({ events: events.map((item) => visibleEvent(item, saved)) });
       }
       let record = saved;
       if (action === 'connect' || action === 'discover') {
@@ -107,11 +108,11 @@ function registerCloud(router, { pool, requireAuth, encryptionKey, client = clou
         if (action === 'discover') return res.json({ calendars: options(calendars) });
         record = { email, password, calendars };
       }
-      const { ids, titles, model } = body;
+      const { ids, model } = body;
       if (
         !record ||
         body.consent !== true ||
-        typeof titles !== 'boolean' ||
+        !validFields(body) ||
         !['system', 'codex', 'claude', 'gemini'].includes(model) ||
         !Array.isArray(ids) ||
         !ids.length ||
@@ -121,7 +122,7 @@ function registerCloud(router, { pool, requireAuth, encryptionKey, client = clou
       )
         return invalid(res);
       const revision = randomBytes(16).toString('hex');
-      const next = { ...record, ids, titles, model };
+      const next = { ...record, ids, model, ...calendarFields(body) };
       const { ciphertext, iv, authTag } = encryptSecret(
         JSON.stringify(next),
         encryptionKey,
