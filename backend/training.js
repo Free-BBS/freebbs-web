@@ -6,7 +6,7 @@ const { makeSchedule } = require('./training-scheduling');
 const { makeTrace, sealReceipt, verifyReceipt } = require('./training-receipts');
 const { createHandoutProcessor, MAX_PDF_BYTES } = require('./training-handouts');
 const { createUploads } = require('./max-file-uploads');
-const { createPrivateObjectStore } = require('./private-object-store');
+const { createHandoutStore } = require('./training-oss');
 const { createHandoutFiles } = require('./training-handout-files');
 
 const MAX_INLINE_BYTES = 12 * 1024 * 1024;
@@ -463,7 +463,7 @@ function createTrainingRouter({
   pool,
   requireAuth,
   notifications,
-  objectStore = createPrivateObjectStore(require('./config').uploadDir),
+  objectStore = createHandoutStore(require('./config').uploadDir),
 }) {
   const files = createHandoutFiles(objectStore);
   const receive = createUploads();
