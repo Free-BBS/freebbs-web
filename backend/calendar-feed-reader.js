@@ -9,7 +9,7 @@ const allowed = {
     'outlook.office365.us',
   ],
 };
-async function loadFeed(provider, address, from, to, titles, request = fetch) {
+async function loadFeed(provider, address, from, to, fields, request = fetch) {
   const url = new URL(address);
   if (
     url.protocol !== 'https:' ||
@@ -36,6 +36,6 @@ async function loadFeed(provider, address, from, to, titles, request = fetch) {
     if (size > 5000000) throw Error();
     chunks.push(chunk);
   }
-  return parseEvents([Buffer.concat(chunks).toString('utf8')], from, to, titles);
+  return parseEvents([Buffer.concat(chunks).toString('utf8')], from, to, fields);
 }
 module.exports = { loadFeed };

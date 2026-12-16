@@ -50,15 +50,21 @@ test('iCloud read discovers Apple hosts, expands recurrence, filters private fie
   });
   const list = await client.discover();
   assert.equal(list[0].name, 'work');
-  const slots = await client.read(list, from, to + 86400000, false);
+  const slots = await client.read(list, from, to + 86400000, {});
   assert.deepEqual(slots, [{ start: from + 36000000, end: from + 39600000, allDay: false }]);
-  const titles = await client.read(list, from, to, true);
+  const titles = await client.read(list, from, to, { titles: true });
   assert.deepEqual(titles, [{ ...slots[0], title: 'private' }]);
   assert.deepEqual(calls[3], ['https://p11-caldav.icloud.com/123/calendars/work/', 'REPORT']);
   assert.deepEqual(
     calls.map((c) => c[1]),
     ['PROPFIND', 'PROPFIND', 'PROPFIND', 'REPORT', 'REPORT'],
   );
+  assert.deepEqual(await client.read(list, from, to, { locations: true }), [
+    { ...slots[0], location: 'secret' },
+  ]);
+  assert.deepEqual(await client.read(list, from, to, { notes: true }), [
+    { ...slots[0], note: 'hidden' },
+  ]);
 });
 test('credentials never follow external redirects or untrusted discovery hrefs', async () => {
   for (const response of [
@@ -110,12 +116,25 @@ test('user consent pins the selected calendar, revision and model. Disconnect re
     },
     client: (record) => ({
       discover: async () => calendars,
-      read: async (selected, start, end, titles) => {
+      read: async (selected, start, end, fields) => {
         reads += 1;
         assert.equal(record.password, auth.password);
         assert.deepEqual(selected, [calendars[0]]);
-        assert.deepEqual([start, end, titles], [from, to, false]);
-        return [];
+        assert.deepEqual(
+          [start, end, fields],
+          [from, to, { titles: false, locations: reads === 2, notes: false }],
+        );
+        return [
+          {
+            start,
+            end,
+            allDay: false,
+            title: 'private',
+            location: 'hall',
+            note: 'private',
+            attendees: ['private'],
+          },
+        ];
       },
     }),
   });
@@ -142,13 +161,24 @@ test('user consent pins the selected calendar, revision and model. Disconnect re
   const read = { action: 'events', model: 'system', revision: view.revision, from, to };
   assert.equal((await call({ ...read, model: 'claude' })).status, 400);
   assert.equal((await call({ ...read, to: to + 100 * 86400000 })).status, 400);
-  assert.equal((await call({ ...read, ids: ['b'], titles: true })).status, 200);
+  const limited = await call({ ...read, ids: ['b'], titles: true, locations: true, notes: true });
+  assert.deepEqual(await limited.json(), { events: [{ start: from, end: to, allDay: false }] });
   assert.equal(reads, 1);
-  const next = await (
-    await call({ ...setup, action: 'update', revision: view.revision, ids: ['b'], consent: true })
-  ).json();
+  const update = { ...setup, action: 'update', revision: view.revision, consent: true };
+  assert.equal((await call({ ...update, locations: 'yes' })).status, 400);
+  const next = await (await call({ ...update, locations: true })).json();
+  assert.equal(next.locations, true);
+  assert.equal(next.notes, false);
+  assert.deepEqual(await (await call({ ...read, revision: next.revision })).json(), {
+    events: [{ start: from, end: to, allDay: false, location: 'hall' }],
+  });
+  const revoked = await (await call({ ...update, revision: next.revision })).json();
+  assert.equal((await call({ ...read, revision: next.revision })).status, 409);
+  assert.deepEqual(await (await call({ ...read, revision: revoked.revision })).json(), {
+    events: [{ start: from, end: to, allDay: false }],
+  });
   assert.equal((await call(read)).status, 409);
-  assert.equal((await call({ action: 'disconnect', revision: next.revision })).status, 200);
+  assert.equal((await call({ action: 'disconnect', revision: revoked.revision })).status, 200);
   assert.equal(row, undefined);
   assert.equal((await call({ ...read, revision: next.revision })).status, 409);
 });

@@ -30,10 +30,10 @@ const stamp = (ms) =>
 function invalid() {
   throw Error();
 }
-function parseEvents(data, from, to, titles) {
+function parseEvents(data, from, to, fields) {
   return new Promise((resolve, reject) => {
     const worker = new Worker(require.resolve('./icloud-events'), {
-      workerData: { data, from, to, titles },
+      workerData: { data, from, to, fields },
       resourceLimits: { maxOldGenerationSizeMb: 96 },
     });
     const timer = setTimeout(() => {
@@ -119,7 +119,7 @@ function cloudClient({ email, password }, request = fetch) {
     if (!calendars.length || calendars.length > 256) throw Error();
     return calendars;
   }
-  async function read(calendars, from, to, titles) {
+  async function read(calendars, from, to, fields) {
     const query = `<c:calendar-query xmlns:c="${cal}" xmlns:d="DAV:"><d:prop><c:calendar-data/></d:prop>
      <c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT">
      <c:time-range start="${stamp(from)}" end="${stamp(to)}"/>
@@ -133,7 +133,7 @@ function cloudClient({ email, password }, request = fetch) {
         data.push(source);
       }
     }
-    return data.length ? parseEvents(data, from, to, titles) : [];
+    return data.length ? parseEvents(data, from, to, fields) : [];
   }
   return { discover, read };
 }

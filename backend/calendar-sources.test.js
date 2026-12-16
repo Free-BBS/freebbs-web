@@ -9,7 +9,7 @@ const { registerSources } = require('./calendar-sources');
 const from = Date.parse('2026-12-15T00:00:00Z');
 const to = from + 86400000;
 const ics = (date) =>
-  `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:meeting\r\nDTSTART:${date}T080000Z\r\nDTEND:${date}T090000Z\r\nSUMMARY:local\r\nDESCRIPTION:hidden\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`;
+  `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:meeting\r\nDTSTART:${date}T080000Z\r\nDTEND:${date}T090000Z\r\nLOCATION:hall\r\nSUMMARY:local\r\nDESCRIPTION:hidden\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`;
 test('provider authorization uses PKCE, fixed redirect, offline read only access and rotating refresh tokens', async () => {
   for (const provider of ['google', 'outlook']) {
     const app = { clientId: 'example', secret: 'private' };
@@ -38,6 +38,7 @@ test('provider authorization uses PKCE, fixed redirect, offline read only access
 test('Google and Microsoft query only selected calendars, omit titles under busy grants and honor free/cancelled records', async () => {
   for (const provider of ['google', 'outlook']) {
     const google = provider === 'google';
+    let details = false;
     const api = calendarsAPI(provider, 'token', async (address, init) => {
       assert.equal(init.headers.Authorization, 'Bearer token');
       assert.equal(init.redirect, 'error');
@@ -47,7 +48,11 @@ test('Google and Microsoft query only selected calendars, omit titles under busy
         return Response.json(google ? { items: calendars } : { value: calendars });
       }
       assert.ok(url.pathname.includes('work%40school'));
-      assert.doesNotMatch(url.search, /summary|subject|location/);
+      if (details) {
+        assert.match(url.search, /location/);
+        assert.doesNotMatch(url.search, /summary|subject|body/);
+        if (google) assert.match(url.search, /description/);
+      } else assert.doesNotMatch(url.search, /summary|subject|location|description/);
       const dateTime = (ms) => ({
         dateTime: new Date(ms).toISOString().replace(google ? /never/ : /Z$/, ''),
       });
@@ -57,6 +62,7 @@ test('Google and Microsoft query only selected calendars, omit titles under busy
         subject: 'hidden',
         summary: 'hidden',
         description: 'hidden',
+        location: google ? 'hall' : { displayName: 'hall' },
       };
       const records = [
         event,
@@ -67,8 +73,18 @@ test('Google and Microsoft query only selected calendars, omit titles under busy
     });
     const list = await api.list();
     assert.equal(list[0].name, 'work');
-    assert.deepEqual(await api.events(list, from, to, false), [
+    assert.deepEqual(await api.events(list, from, to, {}), [
       { start: from, end: from + 3600000, allDay: false },
+    ]);
+    details = true;
+    assert.deepEqual(await api.events(list, from, to, { locations: true, notes: google }), [
+      {
+        start: from,
+        end: from + 3600000,
+        allDay: false,
+        location: 'hall',
+        ...(google ? { note: 'hidden' } : {}),
+      },
     ]);
   }
 });
@@ -137,6 +153,7 @@ test('Huawei file import keeps encrypted allowed slots only and disconnect inval
     mode: 'file',
     files: [ics(date.replaceAll('-', ''))],
     titles: true,
+    locations: true,
   };
   assert.equal((await call(setup)).status, 400);
   const result = await (await call({ ...setup, consent: true })).json();
@@ -146,6 +163,7 @@ test('Huawei file import keeps encrypted allowed slots only and disconnect inval
   assert.equal((await call({ ...query, model: 'claude' })).status, 400);
   const data = await (await call(query)).json();
   assert.equal(data.events[0].title, 'local');
+  assert.equal(data.events[0].location, 'hall');
   assert.doesNotMatch(JSON.stringify(data), /hidden/);
   await call({ action: 'disconnect', revision: result.revision });
   assert.equal((await call(query)).status, 409);
