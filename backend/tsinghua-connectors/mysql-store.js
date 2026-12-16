@@ -47,6 +47,8 @@ function createMysqlCampusConnectorStore(pool) {
   async function getConnection(userId, provider) {
     const [rows] = await pool.execute(
       `SELECT id, public_id, user_id, provider, status, generation,
+              EXISTS (SELECT 1 FROM campus_learn_renewals r
+                      WHERE r.connector_id = user_campus_connectors.id) AS renewable,
               adapter_id, adapter_version, identity_fingerprint, granted_scopes,
               credential_type, credential_ciphertext, credential_iv,
               credential_auth_tag, credential_key_version, credential_expires_at,
@@ -60,6 +62,26 @@ function createMysqlCampusConnectorStore(pool) {
     const row = rows[0] || null;
     if (row) row.granted_scopes = parseJsonColumn(row.granted_scopes, []);
     return row;
+  }
+
+  async function readRenewal(userId, provider) {
+    const [rows] = await pool.execute(
+      `SELECT c.generation, r.ciphertext, r.iv, r.auth_tag
+       FROM user_campus_connectors c
+       JOIN campus_learn_renewals r ON r.connector_id = c.id
+       WHERE c.user_id = ? AND c.provider = ? AND c.status = 'reauthorization_required'`,
+      [userId, provider],
+    );
+    return rows[0] || null;
+  }
+
+  async function discardRenewal(userId, provider, generation) {
+    await pool.execute(
+      `DELETE r FROM campus_learn_renewals r
+       JOIN user_campus_connectors c ON c.id = r.connector_id
+       WHERE c.user_id = ? AND c.provider = ? AND c.generation = ?`,
+      [userId, provider, generation],
+    );
   }
 
   async function getPendingAuthorizationFlow(userId, provider, currentTime) {
@@ -340,6 +362,9 @@ function createMysqlCampusConnectorStore(pool) {
       );
       const serializedScopes = JSON.stringify(scopes || []);
       if (connectorRows[0]) {
+        await connection.execute('DELETE FROM campus_learn_renewals WHERE connector_id = ?', [
+          connectorRows[0].id,
+        ]);
         await connection.execute(
           `UPDATE user_campus_connectors
            SET status = 'active_unverified', generation = generation + 1,
@@ -429,6 +454,8 @@ function createMysqlCampusConnectorStore(pool) {
     adapterVersion,
     identityFingerprint,
     encryptedGrant,
+    encryptedRenewal,
+    expectedGeneration,
     scopes,
     credentialType,
     credentialExpiresAt,
@@ -450,13 +477,21 @@ function createMysqlCampusConnectorStore(pool) {
       }
 
       const [connectorRows] = await connection.execute(
-        `SELECT id
+        `SELECT id, status, generation
          FROM user_campus_connectors
          WHERE user_id = ? AND provider = ?
          LIMIT 1
          FOR UPDATE`,
         [userId, provider],
       );
+      // Never resurrect a connection revoked or rebound during a CAS round trip.
+      if (
+        expectedGeneration !== undefined &&
+        (connectorRows[0]?.status !== 'reauthorization_required' ||
+          Number(connectorRows[0].generation) !== expectedGeneration)
+      ) {
+        throw authorizationConflictError();
+      }
       const serializedScopes = JSON.stringify(scopes || []);
       if (connectorRows[0]) {
         await connection.execute(
@@ -521,6 +556,27 @@ function createMysqlCampusConnectorStore(pool) {
         );
       }
 
+      if (expectedGeneration === undefined) {
+        if (connectorRows[0]) {
+          await connection.execute('DELETE FROM campus_learn_renewals WHERE connector_id = ?', [
+            connectorRows[0].id,
+          ]);
+        }
+        if (encryptedRenewal) {
+          await connection.execute(
+            `INSERT INTO campus_learn_renewals (connector_id, ciphertext, iv, auth_tag, consented_at)
+             SELECT id, ?, ?, ?, ? FROM user_campus_connectors WHERE user_id = ? AND provider = ?`,
+            [
+              encryptedRenewal.ciphertext,
+              encryptedRenewal.iv,
+              encryptedRenewal.authTag,
+              completedAt,
+              userId,
+              provider,
+            ],
+          );
+        }
+      }
       await connection.execute(
         `UPDATE campus_connector_auth_flows
          SET status = 'invalidated', consumed_at = COALESCE(consumed_at, ?)
@@ -558,6 +614,9 @@ function createMysqlCampusConnectorStore(pool) {
       );
       const existing = rows[0] || null;
       if (existing) {
+        await connection.execute('DELETE FROM campus_learn_renewals WHERE connector_id = ?', [
+          existing.id,
+        ]);
         await connection.execute(
           `UPDATE user_campus_connectors
            SET status = 'revoked', generation = generation + 1,
@@ -661,6 +720,8 @@ function createMysqlCampusConnectorStore(pool) {
     failAuthorizationFlow,
     failSyncRun,
     getConnection,
+    readRenewal,
+    discardRenewal,
     getLatestSyncRun,
     getPendingAuthorizationFlow,
     getSyncRun,

@@ -367,6 +367,14 @@ function createCampusConnectorBroker({
     return true;
   }
 
+  // A separate AAD domain prevents using an encrypted sync session as a login or vice versa.
+  const renewalContext = (userId) => ({
+    userId,
+    connectorId: PROVIDER,
+    adapterVersion: 'learn-renewal-v1',
+  });
+  const renewing = new Map();
+
   async function getStatus(userId, expirationChecked = false) {
     const currentTime = now();
     const [connection, pendingAuthorization, latestRun] = await Promise.all([
@@ -395,10 +403,14 @@ function createCampusConnectorBroker({
         state: runtime.state,
         authorizationAvailable: runtime.authorizationAvailable,
         authorizationKind: runtime.authorizationKind,
+        autoRenewAvailable:
+          runtime.authorizationKind === 'direct_credentials' &&
+          typeof store.readRenewal === 'function',
         developmentMock: runtime.state === 'development_mock',
       },
       connection: {
         status: connectionStatus,
+        autoRenew: Boolean(connection?.renewable),
         connectedAt: toIso(connection?.connected_at),
         credentialExpiresAt: toIso(connection?.credential_expires_at),
         lastSuccessfulSyncAt: toIso(connection?.last_successful_sync_at),
@@ -430,7 +442,7 @@ function createCampusConnectorBroker({
       safeguards: {
         acceptsPasswordFromBrowser: runtime.authorizationKind === 'direct_credentials',
         acceptsCookieFromBrowser: false,
-        storesPassword: false,
+        storesPassword: Boolean(connection?.renewable),
         storesRawPages: false,
         oneTimeAuthorizationState: runtime.authorizationKind === 'redirect',
         sessionCookiesEncryptedAtRest: Boolean(vault),
@@ -618,11 +630,60 @@ function createCampusConnectorBroker({
     return { returnPath: normalizeReturnPath(flow.return_path), result: 'connected' };
   }
 
+  async function renewDirect({ userId, fingerprint }) {
+    if (!/^[0-9a-f]{32}$/i.test(fingerprint))
+      throw directAuthorizationError({ code: 'cas_credentials_invalid' });
+    const key = String(userId);
+    if (renewing.has(key)) return renewing.get(key);
+    const pending = renewSaved(userId, fingerprint);
+    renewing.set(key, pending);
+    try {
+      return await pending;
+    } finally {
+      renewing.delete(key);
+    }
+  }
+
+  async function renewSaved(userId, fingerprint) {
+    const runtime = availability();
+    if (!runtime.authorizationAvailable || runtime.authorizationKind !== 'direct_credentials') {
+      throw configurationError(runtime);
+    }
+    const record = await store.readRenewal(userId, PROVIDER);
+    if (!record) {
+      throw new CampusConnectorError('renewal_unavailable', '当前连接无可用的自动登录授权。', {
+        status: 409,
+      });
+    }
+    const expectedGeneration = Number(record.generation);
+    const saved = JSON.parse(vault.decrypt(record, renewalContext(userId)));
+    try {
+      return await connectDirect({
+        userId,
+        username: saved.username,
+        password: saved.password,
+        fingerprint,
+        expectedGeneration,
+      });
+    } catch (error) {
+      // A changed password must never trigger a series of automatic failed logins.
+      if (error.code === 'cas_credentials_rejected') {
+        await store.discardRenewal(userId, PROVIDER, expectedGeneration);
+      }
+      throw error;
+    } finally {
+      saved.password = '';
+      saved.username = '';
+    }
+  }
+
   async function connectDirect({
     userId,
     username: rawUsername,
     password: rawPassword,
     fingerprint: rawFingerprint,
+    autoRenew = false,
+    expectedGeneration,
   }) {
     const runtime = availability();
     if (!runtime.authorizationAvailable) {
@@ -709,7 +770,13 @@ function createCampusConnectorBroker({
     });
     const identityFingerprint = vault.fingerprint(subject, { connectorId: PROVIDER });
 
+    const encryptedRenewal =
+      autoRenew === true
+        ? vault.encrypt(JSON.stringify({ username, password }), renewalContext(userId))
+        : null;
     await store.completeDirectConnection({
+      encryptedRenewal,
+      expectedGeneration,
       userId,
       provider: PROVIDER,
       adapterId: adapter.id,
@@ -864,6 +931,7 @@ function createCampusConnectorBroker({
     beginAuthorization,
     completeAuthorization,
     connectDirect,
+    renewDirect,
     disconnect,
     getAvailability: availability,
     getStatus,

@@ -11,7 +11,13 @@ const DIRECT_LOGIN_BODY_LIMIT = 4 * 1024;
 const DIRECT_LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const DIRECT_LOGIN_MAX_ATTEMPTS = 5;
 const DIRECT_LOGIN_MAX_IP_ATTEMPTS = 50;
-const DIRECT_LOGIN_FIELDS = new Set(['username', 'password', 'fingerprint', 'consent']);
+const DIRECT_LOGIN_FIELDS = new Set([
+  'username',
+  'password',
+  'fingerprint',
+  'consent',
+  'autoRenew',
+]);
 const DIRECT_LOGIN_FINGERPRINT_PATTERN = /^[0-9A-Fa-f]{32}$/;
 
 function noStore(response) {
@@ -117,6 +123,14 @@ function createDirectLoginRateLimiter({
 function parseDirectLoginBody(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
   const fields = Object.keys(body);
+  if (body.renew === true) {
+    return fields.length === 2 &&
+      typeof body.fingerprint === 'string' &&
+      DIRECT_LOGIN_FINGERPRINT_PATTERN.test(body.fingerprint)
+      ? { renew: true, fingerprint: body.fingerprint }
+      : null;
+  }
+  if (body.autoRenew !== undefined && typeof body.autoRenew !== 'boolean') return null;
   if (!fields.length || fields.some((field) => !DIRECT_LOGIN_FIELDS.has(field))) return null;
   const username = typeof body.username === 'string' ? body.username.trim() : '';
   const password = typeof body.password === 'string' ? body.password : '';
@@ -130,7 +144,7 @@ function parseDirectLoginBody(body) {
   ) {
     return null;
   }
-  return { username, password, fingerprint };
+  return { username, password, fingerprint, ...(body.autoRenew && { autoRenew: true }) };
 }
 
 function clearDirectLoginValues(request, credentials) {
@@ -244,7 +258,8 @@ function createCampusConnectorRouter({
         }
 
         credentials.userId = request.campusConnectorUser.id;
-        await broker.connectDirect(credentials);
+        if (credentials.renew) await broker.renewDirect(credentials);
+        else await broker.connectDirect(credentials);
         response.status(201).json({
           connector: await broker.getStatus(request.campusConnectorUser.id),
         });

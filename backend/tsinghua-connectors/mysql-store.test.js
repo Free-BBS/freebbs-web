@@ -331,3 +331,44 @@ test('latest sync run parses aggregate diagnostics from error_context', async ()
   assert.equal(run.evidence_json.requestCount, 22);
   assert.equal(run.error_context.warnings[0].count, 2);
 });
+
+test('renewal cannot overwrite a revoked or replaced connection', async () => {
+  for (const row of [
+    null,
+    { id: 3, status: 'revoked', generation: 4 },
+    { id: 3, status: 'reauthorization_required', generation: 5 },
+  ]) {
+    const pool = createTransactionalPool(async (sql) => {
+      if (identityOwnerSql(sql)) return [[], []];
+      if (sql.startsWith('SELECT id, status, generation')) return [row ? [row] : [], []];
+      throw new Error('unexpected write');
+    });
+    await assert.rejects(
+      createMysqlCampusConnectorStore(pool).completeDirectConnection({
+        ...directCompletionInput(),
+        expectedGeneration: 4,
+      }),
+      { code: 'authorization_conflict' },
+    );
+    assert.equal(pool.state.rollbacks, 1);
+  }
+});
+
+test('manual binding replaces the renewal secret and revocation deletes it in the same transaction', async () => {
+  const pool = createTransactionalPool(async (sql) => {
+    if (identityOwnerSql(sql)) return [[], []];
+    if (sql.startsWith('SELECT id,')) return [[{ id: 3 }], []];
+    return [{ affectedRows: 1 }, []];
+  });
+  const store = createMysqlCampusConnectorStore(pool);
+  const input = directCompletionInput();
+  await store.completeDirectConnection({ ...input, encryptedRenewal: input.encryptedGrant });
+  await store.revokeConnection(7, input.provider, input.completedAt);
+  const queries = pool.calls.filter(({ sql }) => sql.includes('campus_learn_renewals'));
+  assert.deepEqual(
+    queries.map((q) => q.sql.split(' ')[0]),
+    ['DELETE', 'INSERT', 'DELETE'],
+  );
+  assert.deepEqual(queries[2].parameters, [3]);
+  assert.equal(pool.state.commits, 2);
+});

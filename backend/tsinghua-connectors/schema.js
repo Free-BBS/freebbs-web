@@ -148,6 +148,15 @@ const CREATE_TABLE_STATEMENTS = Object.freeze([
     INDEX idx_campus_connector_sync_runs_requested_by
         (requested_by_user_id, created_at DESC)
 )`,
+  `CREATE TABLE IF NOT EXISTS campus_learn_renewals (
+    connector_id BIGINT PRIMARY KEY,
+    ciphertext BLOB NOT NULL,
+    iv BINARY(12) NOT NULL,
+    auth_tag BINARY(16) NOT NULL,
+    consented_at DATETIME NOT NULL,
+    CONSTRAINT fk_campus_learn_renewals_connector
+        FOREIGN KEY (connector_id) REFERENCES user_campus_connectors (id) ON DELETE CASCADE
+)`,
   `CREATE TABLE IF NOT EXISTS campus_course_calendar_settings (
     user_id BIGINT NOT NULL,
     semester_id VARCHAR(32) NOT NULL,

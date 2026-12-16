@@ -59,6 +59,7 @@ const CREATE_SEQUENCE = [
   'create:user_campus_connectors',
   'create:campus_connector_auth_flows',
   'create:campus_connector_sync_runs',
+  'create:campus_learn_renewals',
   'create:campus_course_calendar_settings',
   'create:campus_homework_calendar_states',
   'create:campus_homework_snapshots',
