@@ -907,3 +907,85 @@ test('direct CAS mode rejects redirect start and sanitizes invalid credentials',
   );
   assert.equal(store.connections.size, 0);
 });
+
+test('renewal needs explicit opt-in, uses account-bound encryption and a fresh fingerprint', async () => {
+  const { CredentialVault } = require('./credential-vault');
+  const vault = new CredentialVault(crypto.randomBytes(32).toString('hex'));
+  const { broker, store, adapter } = createDirectBroker({ vault });
+  const complete = store.completeDirectConnection;
+  let sealed;
+  store.completeDirectConnection = async (input) => {
+    if (input.expectedGeneration === undefined) sealed = input.encryptedRenewal;
+    await complete(input);
+    store.connections.get('7:tsinghua-learn').renewable = !!sealed;
+  };
+  store.readRenewal = async (id, provider) => {
+    const row = store.connections.get(`${id}:${provider}`);
+    return sealed && row?.status === 'reauthorization_required'
+      ? { ...sealed, generation: row.generation }
+      : null;
+  };
+  const user = {
+    userId: 7,
+    username: '2026000000',
+    password: 'only-for-this-test',
+    fingerprint: FINGERPRINT,
+  };
+  await broker.connectDirect(user);
+  assert.equal(sealed, null);
+  await broker.connectDirect({ ...user, autoRenew: true });
+  const status = await broker.getStatus(7);
+  assert.equal(status.connection.autoRenew, true);
+  assert.equal(status.safeguards.storesPassword, true);
+  assert.doesNotMatch(JSON.stringify(status), /2026000000|only-for-this-test|ciphertext/u);
+  assert.throws(() =>
+    vault.decrypt(sealed, {
+      userId: 8,
+      connectorId: 'tsinghua-learn',
+      adapterVersion: 'learn-renewal-v1',
+    }),
+  );
+  const data = JSON.parse(
+    vault.decrypt(sealed, {
+      userId: 7,
+      connectorId: 'tsinghua-learn',
+      adapterVersion: 'learn-renewal-v1',
+    }),
+  );
+  assert.deepEqual(data, { username: user.username, password: user.password });
+  const request = { userId: 7, fingerprint: 'a'.repeat(32) };
+  await assert.rejects(broker.renewDirect(request), { code: 'renewal_unavailable' });
+  store.connections.get('7:tsinghua-learn').status = 'reauthorization_required';
+  await assert.rejects(broker.renewDirect({ ...request, userId: 8 }), {
+    code: 'renewal_unavailable',
+  });
+  const login = adapter.authenticateDirect;
+  let calls = 0;
+  adapter.authenticateDirect = async (input) => {
+    calls += 1;
+    assert.deepEqual(input, { ...data, fingerprint: request.fingerprint });
+    return login(input);
+  };
+  await Promise.all([broker.renewDirect(request), broker.renewDirect(request)]);
+  assert.equal(calls, 1);
+  assert.equal((await broker.getStatus(7)).connection.status, 'active_unverified');
+  store.connections.get('7:tsinghua-learn').status = 'reauthorization_required';
+  let discarded;
+  store.discardRenewal = async (...params) => {
+    discarded = params;
+  };
+  adapter.authenticateDirect = async () => {
+    throw Object.assign(new Error(), { code: 'cas_interactive_verification_required' });
+  };
+  await assert.rejects(broker.renewDirect(request), {
+    code: 'cas_interactive_verification_required',
+  });
+  assert.equal(discarded, undefined);
+  adapter.authenticateDirect = async () => {
+    throw Object.assign(new Error(), { code: 'cas_credentials_rejected' });
+  };
+  await assert.rejects(broker.renewDirect(request), { code: 'cas_credentials_rejected' });
+  assert.deepEqual(discarded, [7, 'tsinghua-learn', 3]);
+  await broker.disconnect(7);
+  await assert.rejects(broker.renewDirect(request), { code: 'renewal_unavailable' });
+});

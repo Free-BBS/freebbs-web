@@ -53,6 +53,7 @@
   let directLoginPending = false;
   let autoSyncRequested = false;
   let observedToken = null;
+  let nextAutomaticLogin = 0;
   let lastForegroundRefreshAt = 0;
 
   function isLoggedIn() {
@@ -266,7 +267,9 @@
     return (
       safeguards.acceptsPasswordFromBrowser === true &&
       safeguards.acceptsCookieFromBrowser === false &&
-      safeguards.storesPassword === false &&
+      (safeguards.storesPassword === false ||
+        (connector.configuration?.autoRenewAvailable === true &&
+          connector.connection?.autoRenew === true)) &&
       safeguards.sessionCookiesEncryptedAtRest === true
     );
   }
@@ -339,7 +342,7 @@
       return;
     }
     resetDirectLoginForm();
-    void showDeviceActions();
+    showDeviceActions();
     if (typeof elements.loginDialog.showModal === 'function') {
       elements.loginDialog.showModal();
     } else {
@@ -459,6 +462,10 @@
         '正式授权模式下，清华密码只在校方统一身份认证页面输入，FREE BBS 不接收密码或浏览器 Cookie。';
     }
 
+    if (directCasSafeguardsReady && connection.autoRenew && (connected || needsAuthorization)) {
+      elements.description.textContent =
+        '已授权主站加密保存学堂登录凭据，供同一账号跨设备自动登录。解除连接会删除凭据。';
+    }
     renderCredentialExpiry(connection, connected);
 
     const latestAttemptAt = sync.latestRun?.finishedAt || sync.latestRun?.createdAt;
@@ -485,6 +492,10 @@
         ['not_configured', 'misconfigured', 'development_mock'].includes(configuration.state) ||
         configuration.directLoginAvailable === false
       : !configuration.authorizationAvailable;
+    if (connection.autoRenew && directCas) {
+      elements.connect.textContent = needsAuthorization ? '重试自动登录' : '自动登录已开启';
+      elements.connect.disabled ||= !needsAuthorization;
+    }
     elements.sync.textContent = partialRun ? '重试未完成部分' : '立即同步';
     elements.sync.disabled = !sync.available || Boolean(activeRun);
     elements.disconnect.disabled = !(connected || needsAuthorization);
@@ -521,7 +532,7 @@
     }
   }
 
-  async function loadStatus() {
+  async function loadStatus(allowRenewal = true) {
     window.clearTimeout(pollTimer);
     pollTimer = null;
     clearCredentialExpiryTimer();
@@ -544,8 +555,70 @@
         token !== app.userState?.token
       )
         return;
-      renderStatus(payload.connector);
-      maybeAutoSync(payload.connector);
+      const { connector } = payload;
+      if (
+        allowRenewal &&
+        Date.now() >= nextAutomaticLogin &&
+        connector?.connection?.status === 'reauthorization_required' &&
+        connector.connection.autoRenew === true &&
+        connector.configuration?.autoRenewAvailable === true &&
+        connector.configuration.authorizationAvailable &&
+        isDirectCasConfiguration(connector.configuration) &&
+        hasRequiredDirectCasSafeguards(connector) &&
+        isSafeDirectLoginContext()
+      ) {
+        nextAutomaticLogin = Date.now() + 60_000;
+        elements.title.textContent = '正在自动登录网络学堂…';
+        try {
+          const fingerprint = await window.TsinghuaCasFingerprint.generate();
+          if (
+            version !== requestVersion ||
+            ownerKey !== getOwnerKey() ||
+            token !== app.userState?.token
+          )
+            return;
+          if (!/^[0-9a-f]{32}$/i.test(fingerprint)) throw new Error();
+          const renewed = await app.callApi('/workbench/connectors/tsinghua/direct-login', {
+            method: 'POST',
+            body: JSON.stringify({ renew: true, fingerprint }),
+          });
+          if (
+            version !== requestVersion ||
+            ownerKey !== getOwnerKey() ||
+            token !== app.userState?.token
+          )
+            return;
+          autoSyncRequested = false;
+          renderStatus(renewed.connector);
+          maybeAutoSync(renewed.connector);
+        } catch (error) {
+          if (
+            version !== requestVersion ||
+            ownerKey !== getOwnerKey() ||
+            token !== app.userState?.token
+          )
+            return;
+          await loadStatus(false);
+          if (
+            version + 1 !== requestVersion ||
+            ownerKey !== getOwnerKey() ||
+            token !== app.userState?.token
+          )
+            return;
+          setMessage(directLoginFailureMessage(error), 'failed');
+          if (error?.code === 'cas_interactive_verification_required') {
+            // eslint-disable-next-line no-alert
+            if (
+              window.confirm('清华要求额外验证。前往校方页面验证后，请返回点击「重试自动登录」。')
+            ) {
+              window.open('https://learn.tsinghua.edu.cn/f/login', '_blank', 'noopener,noreferrer');
+            }
+          }
+        }
+        return;
+      }
+      renderStatus(connector);
+      maybeAutoSync(connector);
     } catch (error) {
       if (
         version !== requestVersion ||
@@ -585,6 +658,11 @@
     if (isDirectCasConfiguration(currentConnector?.configuration)) {
       if (!hasRequiredDirectCasSafeguards(currentConnector)) {
         setMessage('直接连接安全配置未通过检查，页面不会提交清华凭据。', 'failed');
+        return;
+      }
+      if (currentConnector.connection?.autoRenew) {
+        nextAutomaticLogin = 0;
+        await loadStatus();
         return;
       }
       openDirectLoginDialog();
@@ -694,7 +772,7 @@
           await device.save(owner, sealed);
         } catch {
           setDirectLoginStatus('清华账号已连接，但此设备未能保存。请关闭对话框。', 'failed');
-          void loadStatus();
+          loadStatus();
           return;
         }
       }
@@ -767,7 +845,11 @@
 
   async function disconnect() {
     // eslint-disable-next-line no-alert
-    if (!window.confirm('解除连接后将停止同步；已经导入的工作台数据会保留。确定继续吗？')) {
+    if (
+      !window.confirm(
+        '解除连接后将停止同步并删除已保存的登录凭据。已经导入的工作台数据会保留。确定继续吗？',
+      )
+    ) {
       return;
     }
     const owner = getOwnerKey();
@@ -841,6 +923,7 @@
     closeDirectLoginDialog();
     autoSyncRequested = false;
     observedOwnerKey = ownerKey;
+    nextAutomaticLogin = 0;
     observedToken = token;
     loadStatus();
   }

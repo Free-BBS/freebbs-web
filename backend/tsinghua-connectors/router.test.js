@@ -604,3 +604,30 @@ test('sync runs are user scoped and reject arbitrary target input', async (t) =>
   assert.equal(accepted.payload.run.status, 'queued');
   assert.equal(syncCalls, 1);
 });
+
+test('renewal accepts only a new fingerprint for the authenticated user', async (t) => {
+  let received;
+  const baseUrl = await startServer(
+    t,
+    createBroker({
+      async renewDirect(input) {
+        received = { ...input };
+      },
+    }),
+  );
+  const body = { renew: true, fingerprint: FINGERPRINT };
+  for (const extra of [
+    { username: 'abc' },
+    { userId: 8 },
+    { password: 'secret' },
+    { consent: true },
+    { fingerprint: 'invalid' },
+  ]) {
+    assert.equal(parseDirectLoginBody({ ...body, ...extra }), null);
+  }
+  assert.equal(
+    (await requestJson(`${baseUrl}/direct-login`, { method: 'POST', body })).response.status,
+    201,
+  );
+  assert.deepEqual(received, { ...body, userId: 7 });
+});
