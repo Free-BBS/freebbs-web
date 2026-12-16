@@ -1,4 +1,5 @@
 const express = require('express');
+const { createFeedbackHandler } = require('./max-feedback');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
@@ -736,6 +737,12 @@ internalApp.use((_request, response, next) => {
   response.setHeader('Pragma', 'no-cache');
   next();
 });
+internalApp.post(
+  '/internal/v1/max-feedback',
+  requireAgentService,
+  express.json({ limit: '32kb' }),
+  createFeedbackHandler({ pool, mailSettings }),
+);
 internalApp.get('/internal/v1/agent-config', requireAgentService, async (_request, response) => {
   try {
     const settings = await systemSettingsStore.readSettings({

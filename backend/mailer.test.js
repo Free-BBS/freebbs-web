@@ -91,3 +91,49 @@ test('backup errors are sanitized and stop after a single retry', async (t) => {
   });
   assert.equal(messages.length, 2);
 });
+
+const { createFeedbackHandler } = require('./max-feedback');
+
+test('feedback uses verified account email and fixed recipients, requires consent, and limits repeats', async (t) => {
+  const messages = mockMail(t, []);
+  const handler = createFeedbackHandler({
+    pool: { execute: async (_, [id]) => [id === 7 ? [{ email: 'me@example.org' }] : []] },
+    mailSettings: {
+      forPurpose: async (purpose) => {
+        assert.equal(purpose, 'notification');
+        return [config.mail];
+      },
+    },
+  });
+  const key = '15c08800-cbda-4532-8702-03edcb9e2c9c';
+  const body = { key, userId: 7, text: '手动编辑后的反馈', consent: true, cc: 'other@example.org' };
+  const send = (fields) =>
+    handler({ body: { ...body, ...fields } }, { sendStatus: (status) => status });
+  assert.equal(await send({ consent: false }), 400);
+  assert.equal(await send({ key: 'bad' }), 400);
+  assert.equal(await send({ userId: 8 }), 422);
+  assert.equal(messages.length, 0);
+  assert.equal(await send({}), 204);
+  assert.equal(await send({}), 429);
+  assert.equal(messages.length, 1);
+  const { message } = messages[0];
+  assert.equal(message.to, 'feedback@free-bbs.cn');
+  assert.deepEqual(message.cc, ['wjiang0415@outlook.com', 'me@example.org']);
+  assert.equal(message.replyTo, 'me@example.org');
+  assert.ok(message.text.includes('#feedback=' + key));
+  assert.ok(message.text.endsWith(body.text));
+});
+
+test('feedback never acknowledges a partial delivery or mail failure as sent', async (t) => {
+  t.mock.method(nodemailer, 'createTransport', () => ({
+    sendMail: async () => ({ rejected: ['me@example.org'] }),
+  }));
+  const handler = createFeedbackHandler({
+    pool: { execute: async () => [[{ email: 'me@example.org' }]] },
+    mailSettings: {
+      forPurpose: async () => [{ host: 'test', from: 'bot@test', user: 'bot', pass: 'fake' }],
+    },
+  });
+  const body = { key: null, userId: 1, text: '反馈', consent: true };
+  assert.equal(await handler({ body }, { sendStatus: (status) => status }), 502);
+});
