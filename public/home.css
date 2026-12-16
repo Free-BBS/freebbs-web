@@ -70,6 +70,21 @@ body.home-page .home-identity a:hover {
   background: var(--home-soft);
 }
 
+body.home-page .home-welcome-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+}
+
+body.home-page .home-new-site {
+  --action-fill: #f4c557;
+  --action-hover-fill: #ffda7a;
+  --action-stroke: #d49e2f;
+  --action-foreground: #382507;
+  --ui-icon-filter: none;
+}
+
 body.home-page .home-welcome h1 {
   margin: 0;
   font-family: var(--font-display);
@@ -1018,6 +1033,14 @@ body.home-page .home-learning a:focus-visible {
   }
   body.home-page .home-welcome {
     margin-bottom: 20px;
+  }
+  body.home-page .home-welcome-title {
+    gap: 8px;
+  }
+  body.home-page .home-new-site {
+    gap: 4px;
+    padding-inline: 8px;
+    font-size: var(--text-secondary) !important;
   }
   body.home-page .home-welcome h1 {
     font-size: clamp(1.78rem, 6vw, 1.95rem);
