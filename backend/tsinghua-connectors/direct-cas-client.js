@@ -930,7 +930,7 @@ function createDirectCasClient({
         i_pass: encryptedPassword,
       }).toString();
       stage = 'credential_submit';
-      let completed = await follow({
+      const completed = await follow({
         jar,
         url: form.actionUrl,
         method: 'POST',
@@ -943,12 +943,110 @@ function createDirectCasClient({
         deadline,
       });
 
+      if (
+        completed.url.hostname === ID_HOST &&
+        completed.response.status === 200 &&
+        completed.body.toString('utf8').includes('二次认证') &&
+        !completed.body.toString('utf8').includes(CAS_SUCCESS_MARKER)
+      ) {
+        return beginVerification(jar, username, completed.url, deadline);
+      }
+      return finishLogin(jar, username, completed, deadline, false);
+    } catch (error) {
+      if (error instanceof CampusConnectorError && isDirectCasErrorCode(error.code)) {
+        throw attachDirectCasStage(error, stage);
+      }
+      throw safeError('cas_internal_error', stage);
+    }
+  }
+
+  // Keep this continuation separate from login so no password/form is captured.
+  async function beginVerification(jar, username, referer, deadline) {
+    async function exchange(fields, until, rejection) {
+      const { response, controller, requestDeadline } = await fetchOnce({
+        jar,
+        url: `${ID_ORIGIN}/b/doubleAuth/login`,
+        method: 'POST',
+        body: new URLSearchParams(fields).toString(),
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          Origin: ID_ORIGIN,
+          Referer: referer.toString(),
+          'X-Requested-With': 'XMLHttpRequest',
+          Accept: 'application/json',
+        },
+        deadline: until,
+      });
+      if (response.status !== 200) {
+        cancelBody(response, controller);
+        throw safeError('cas_upstream_rejected');
+      }
+      const bytes = await readBoundedBody(response, responseLimit, {
+        deadline: requestDeadline,
+        now,
+        controller,
+      });
+      let payload;
+      try {
+        payload = JSON.parse(bytes.toString('utf8'));
+      } catch {
+        throw safeError('cas_response_invalid');
+      }
+      if (payload?.result !== 'success') throw safeError(rejection);
+      return payload.object;
+    }
+    const options = await exchange(
+      { action: 'FIND_APPROACHES' },
+      deadline,
+      'cas_verification_unavailable',
+    );
+    const methods = [];
+    if (options?.hasWeChatBool === true) methods.push('wechat');
+    if (options?.phone != null && String(options.phone).trim()) methods.push('mobile');
+    if (options?.hasTotp === true) methods.push('totp');
+    if (!methods.length) throw safeError('cas_verification_unavailable');
+    return {
+      methods,
+      async send(method) {
+        if (!methods.includes(method)) throw safeError('cas_verification_unavailable');
+        await exchange(
+          { action: 'SEND_CODE', type: method },
+          now() + operationTimeoutMs,
+          'cas_verification_send_failed',
+        );
+      },
+      async verify(method, code) {
+        if (!methods.includes(method) || !/^\d{6}$/.test(code))
+          throw safeError('cas_verification_rejected');
+        const until = now() + operationTimeoutMs;
+        // VERITY is the spelling used by the university's two-factor service.
+        const action = method === 'totp' ? 'VERITY_TOTP_CODE' : 'VERITY_CODE';
+        const result = await exchange(
+          { action, vericode: code },
+          until,
+          'cas_verification_rejected',
+        );
+        const path = result?.redirectUrl;
+        if (typeof path !== 'string' || !/^\/(?![/\\])/.test(path))
+          throw safeError('cas_redirect_blocked');
+        const url = validateAllowedUrl(ID_ORIGIN + path);
+        if (url.origin !== ID_ORIGIN) throw safeError('cas_redirect_blocked');
+        const next = await follow({ jar, url, deadline: until });
+        return finishLogin(jar, username, next, until, true);
+      },
+    };
+  }
+
+  async function finishLogin(jar, username, initial, deadline, afterVerification) {
+    let completed = initial;
+    let stage = 'credential_submit';
+    try {
       if (completed.url.hostname === ID_HOST) {
         const identityHtml = completed.body.toString('utf8');
         const contentType = String(completed.response.headers.get('content-type') || '').trim();
         const isCasCheckHtml =
-          completed.url.pathname === CAS_CHECK_PATH &&
-          !completed.url.search &&
+          ((completed.url.pathname === CAS_CHECK_PATH && !completed.url.search) ||
+            afterVerification) &&
           completed.response.status === 200 &&
           /^text\/html(?:;|$)/i.test(contentType);
         const roamingUrl = isCasCheckHtml ? extractLearnRoamingUrl(identityHtml) : null;

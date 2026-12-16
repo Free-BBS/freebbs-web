@@ -455,6 +455,7 @@ function createMysqlCampusConnectorStore(pool) {
     identityFingerprint,
     encryptedGrant,
     encryptedRenewal,
+    originalGeneration,
     expectedGeneration,
     scopes,
     credentialType,
@@ -484,6 +485,12 @@ function createMysqlCampusConnectorStore(pool) {
          FOR UPDATE`,
         [userId, provider],
       );
+      if (
+        originalGeneration !== undefined &&
+        Number(connectorRows[0]?.generation ?? 0) !== originalGeneration
+      ) {
+        throw authorizationConflictError();
+      }
       // Never resurrect a connection revoked or rebound during a CAS round trip.
       if (
         expectedGeneration !== undefined &&

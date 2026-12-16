@@ -24,8 +24,8 @@ test('workbench exposes a distinct campus account status card', () => {
     html,
     /id="workbench-campus-credential-expiry"[\s\S]*?aria-live="polite"[\s\S]*?hidden/,
   );
-  assert.match(html, /src="\/workbench-connectors\.js\?v=20261216-renewal"/);
-  assert.match(html, /src="\/app\.js\?v=20260929-calendar-1"/);
+  assert.match(html, /src="\/workbench-connectors\.js\?v=20261216-mfa"/);
+  assert.match(html, /src="\/app\.js\?v=20261216-mfa"/);
   assert.match(html, /href="\/workbench-connectors\.css"/);
   const fingerprintVendorIndex = html.indexOf('src="/assets/vendor/fingerprint2-1.5.1.min.js"');
   const fingerprintWrapperIndex = html.indexOf('src="/tsinghua-cas-fingerprint.js"');
@@ -55,7 +55,7 @@ test('campus account UI gates direct login on declared safeguards and never asks
   assert.match(html, /id="learn-forget"/);
   assert.match(
     controller,
-    /await loginRequest;[\s\S]*?if \(sealed\)[\s\S]*?device.save\(owner, sealed\)/,
+    /await verifyLogin\(loginRequest, current, requestController\.signal\);[\s\S]*?if \(sealed\)[\s\S]*?device.save\(owner, sealed\)/,
   );
   assert.match(controller, /useSaved && !elements.loginConsent/);
   assert.match(html, /会话 Cookie\s+使用独立密钥加密保存/u);
@@ -114,7 +114,7 @@ test('campus account UI gates direct login on declared safeguards and never asks
   assert.match(controller, /阶段：\$\{stage\}/u);
   assert.match(
     controller,
-    /const loginRequest = app\.callApi[\s\S]*?loginPassword\.value = ''[\s\S]*?await loginRequest;/,
+    /const loginRequest = app\.callApi[\s\S]*?loginPassword\.value = ''[\s\S]*?await verifyLogin\(loginRequest, current, requestController\.signal\);/,
   );
   assert.match(controller, /window\.isSecureContext/);
   assert.match(appController, /credentials:\s*['"]include['"]/);
@@ -172,7 +172,7 @@ test('automatic sync resets for a new owner and a replacement connection', () =>
   const directLogin = controller.slice(directLoginStart, directLoginEnd);
   assert.match(
     directLogin,
-    /await loginRequest;[\s\S]*?autoSyncRequested = false;[\s\S]*?await loadStatus\(\);/,
+    /await verifyLogin\(loginRequest, current, requestController\.signal\);[\s\S]*?autoSyncRequested = false;[\s\S]*?await loadStatus\(\);/,
   );
 
   const disconnectStart = controller.indexOf('async function disconnect');
@@ -206,5 +206,16 @@ test('connector status helpers remain available at controller scope', () => {
   assert.match(
     controller.slice(renderStatusStart),
     /else if \(sync\.latestRun\)[\s\S]*?else \{\s*setMessage\(''\);\s*\}/,
+  );
+});
+
+test('switching to a code provider cannot supersede in-progress verification', () => {
+  assert.match(
+    controller,
+    /renewingVersion = version;[\s\S]*?await verifyLogin\([\s\S]*?finally \{\s*if \(renewingVersion === version\) renewingVersion = null;/,
+  );
+  assert.match(
+    controller,
+    /function refreshForegroundConnection\(\) \{[^}]*?if \(directLoginPending \|\| renewingVersion === requestVersion\) return;[^}]*?loadStatus\(\)/,
   );
 });

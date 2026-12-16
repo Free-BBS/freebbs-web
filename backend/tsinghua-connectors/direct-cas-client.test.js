@@ -693,3 +693,63 @@ test('wraps arbitrary transport failures into a fixed safe error', async () => {
   await assert.rejects(client.login(LOGIN_CREDENTIALS), expectSafeError('cas_network_error'));
   fetchImpl.assertDone();
 });
+
+function mfaSteps(method, redirectUrl = '/do/off/ui/auth/login/finish') {
+  const steps = successfulCallbackSteps();
+  const verifiedPage = steps[2].response;
+  steps[2].response = htmlResponse('<title>二次认证</title>', {
+    cookies: ['ID_MFA=fixture; Path=/; Secure; HttpOnly'],
+  });
+  const exchange = (expected, object) => ({
+    url: 'https://id.tsinghua.edu.cn/b/doubleAuth/login',
+    method: 'POST',
+    assert(call) {
+      assert.match(call.headers.Cookie, /ID_MFA=fixture/);
+      assert.deepEqual(Object.fromEntries(new URLSearchParams(call.body)), expected);
+    },
+    response: jsonResponse({ result: 'success', object }),
+  });
+  steps.splice(
+    3,
+    0,
+    exchange(
+      { action: 'FIND_APPROACHES' },
+      { hasWeChatBool: true, phone: 'private', hasTotp: true },
+    ),
+    exchange({ action: 'SEND_CODE', type: method }, {}),
+    exchange(
+      { action: method === 'totp' ? 'VERITY_TOTP_CODE' : 'VERITY_CODE', vericode: '000021' },
+      { redirectUrl },
+    ),
+    {
+      url: 'https://id.tsinghua.edu.cn/do/off/ui/auth/login/finish',
+      method: 'GET',
+      response: verifiedPage,
+    },
+  );
+  return steps;
+}
+
+test('second factor continues the original session and verifies Learn before issuing a grant', async () => {
+  for (const method of ['totp', 'wechat', 'mobile']) {
+    const fetchImpl = createFetchSequence(mfaSteps(method));
+    const client = createDirectCasClient({ fetchImpl, now: () => FIXED_NOW });
+    const pending = await client.login(LOGIN_CREDENTIALS);
+    assert.deepEqual(pending.methods, ['wechat', 'mobile', 'totp']);
+    assert.doesNotMatch(JSON.stringify(pending), /private|ID_MFA|fixture/);
+    await pending.send(method);
+    const grant = await pending.verify(method, '000021');
+    assert.match(grant.opaqueGrant, /learn-private-session/);
+    assert.doesNotMatch(grant.opaqueGrant, /ID_MFA|000021|identity-cookie/);
+    fetchImpl.assertDone();
+  }
+});
+
+test('verification never follows an external continuation supplied in the result', async () => {
+  const fetchImpl = createFetchSequence(mfaSteps('wechat', '//other.example/login').slice(0, 6));
+  const client = createDirectCasClient({ fetchImpl, now: () => FIXED_NOW });
+  const pending = await client.login(LOGIN_CREDENTIALS);
+  await pending.send('wechat');
+  await assert.rejects(pending.verify('wechat', '000021'), { code: 'cas_redirect_blocked' });
+  fetchImpl.assertDone();
+});

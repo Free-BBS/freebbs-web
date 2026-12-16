@@ -3664,6 +3664,12 @@ async function callApi(path, options = {}) {
       typeof payload.code === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(payload.code)
         ? payload.code
         : 'request_failed';
+    if (
+      path === '/workbench/connectors/tsinghua/direct-login' &&
+      error.code === 'cas_interactive_verification_required'
+    ) {
+      error.challenge = payload.challenge;
+    }
     error.stage =
       typeof payload.stage === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(payload.stage)
         ? payload.stage
@@ -8408,7 +8414,7 @@ async function loadPublicProfile() {
       publicProfileBio.textContent = profile.bio || '这个人很神秘，什么都没写。';
       if (profile.teacherEducation) {
         const education = document.createElement('p');
-        education.textContent = '学习经历（本人填写）：' + profile.teacherEducation;
+        education.textContent = `学习经历（本人填写）：${profile.teacherEducation}`;
         education.style.whiteSpace = 'pre-wrap';
         publicProfileBio.append(education);
       }

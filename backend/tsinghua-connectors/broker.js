@@ -725,6 +725,8 @@ function createCampusConnectorBroker({
       );
     }
 
+    const originalGeneration =
+      expectedGeneration ?? Number((await store.getConnection(userId, PROVIDER))?.generation ?? 0);
     let grant;
     try {
       grant = await adapter.authenticateDirect({ username, password, fingerprint });
@@ -732,6 +734,84 @@ function createCampusConnectorBroker({
       throw directAuthorizationError(error);
     }
 
+    const encryptedRenewal =
+      autoRenew === true
+        ? vault.encrypt(JSON.stringify({ username, password }), renewalContext(userId))
+        : null;
+
+    const context = { userId, expectedGeneration, encryptedRenewal, originalGeneration };
+    if (typeof grant?.send === 'function' && typeof grant.verify === 'function') {
+      return issueChallenge({
+        ...context,
+        session: grant,
+        attempts: 0,
+        expires: now().getTime() + 180_000,
+      });
+    }
+    return finishDirect(context, grant);
+  }
+
+  // Only a random one-use handle leaves this process. The ID cookie jar and any
+  // encrypted opt-in renewal stay here until verification completes or expires.
+  const challenges = new Map();
+  function forgetChallenge(id) {
+    clearTimeout(challenges.get(id)?.timer);
+    challenges.delete(id);
+  }
+  function clearChallenges(userId) {
+    for (const [id, entry] of challenges) {
+      if (entry.userId === userId) forgetChallenge(id);
+    }
+  }
+  function issueChallenge(entry) {
+    const ttl = entry.expires - now().getTime();
+    if (ttl <= 0 || challenges.size >= 512) throw createDirectCasError('cas_verification_expired');
+    const id = randomBytes(STATE_BYTES).toString('base64url');
+    const timer = setTimeout(() => forgetChallenge(id), ttl);
+    timer.unref();
+    challenges.set(id, { ...entry, timer });
+    const prompt = entry.method
+      ? { method: entry.method, rejected: entry.attempts > 0 }
+      : { methods: entry.session.methods.filter((m) => ['wechat', 'mobile', 'totp'].includes(m)) };
+    return { challenge: { id, ...prompt, expiresIn: Math.ceil(ttl / 1000) } };
+  }
+  async function continueDirect({ userId, challengeId, method, code, cancel }) {
+    const entry = challenges.get(challengeId);
+    if (!entry || entry.userId !== userId) throw createDirectCasError('cas_verification_expired');
+    forgetChallenge(challengeId);
+    if (cancel) return { cancelled: true };
+    if (entry.expires <= now().getTime()) throw createDirectCasError('cas_verification_expired');
+    const current = await store.getConnection(userId, PROVIDER);
+    if (entry.originalGeneration !== Number(current?.generation ?? 0))
+      throw createDirectCasError('cas_verification_expired');
+    if (!entry.method) {
+      if (!entry.session.methods.includes(method))
+        throw createDirectCasError('cas_verification_unavailable');
+      try {
+        await entry.session.send(method);
+      } catch (error) {
+        throw directAuthorizationError(error);
+      }
+      return issueChallenge({ ...entry, method });
+    }
+    if (typeof code !== 'string' || !/^\d{6}$/.test(code))
+      throw createDirectCasError('cas_verification_rejected');
+    let grant;
+    try {
+      grant = await entry.session.verify(entry.method, code);
+    } catch (error) {
+      if (error.code === 'cas_verification_rejected' && entry.attempts < 2) {
+        return issueChallenge({ ...entry, attempts: entry.attempts + 1 });
+      }
+      throw directAuthorizationError(error);
+    }
+    return finishDirect(entry, grant);
+  }
+
+  async function finishDirect(
+    { userId, expectedGeneration, encryptedRenewal, originalGeneration },
+    grant,
+  ) {
     const subject = String(grant?.subject || '').trim();
     const opaqueGrant = String(grant?.opaqueGrant || '');
     if (!subject || subject.length > 512 || !opaqueGrant || opaqueGrant.length > 65_536) {
@@ -770,11 +850,8 @@ function createCampusConnectorBroker({
     });
     const identityFingerprint = vault.fingerprint(subject, { connectorId: PROVIDER });
 
-    const encryptedRenewal =
-      autoRenew === true
-        ? vault.encrypt(JSON.stringify({ username, password }), renewalContext(userId))
-        : null;
     await store.completeDirectConnection({
+      originalGeneration,
       encryptedRenewal,
       expectedGeneration,
       userId,
@@ -789,6 +866,7 @@ function createCampusConnectorBroker({
       completedAt,
     });
 
+    clearChallenges(userId);
     // The private semester check proves that the encrypted CAS session is valid,
     // but it is not a completed data sync. Only the sync store may promote the
     // connection after a real sync has succeeded.
@@ -799,6 +877,7 @@ function createCampusConnectorBroker({
   }
 
   async function disconnect(userId) {
+    clearChallenges(userId);
     const revokedAt = now();
     const revoked = await store.revokeConnection(userId, PROVIDER, revokedAt);
     if (!revoked || !adapter || typeof adapter.revoke !== 'function' || !vault) {
@@ -932,6 +1011,7 @@ function createCampusConnectorBroker({
     completeAuthorization,
     connectDirect,
     renewDirect,
+    continueDirect,
     disconnect,
     getAvailability: availability,
     getStatus,
