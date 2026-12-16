@@ -34,8 +34,8 @@ async function sendWithPriority(accounts, message) {
   }
   for (const [index, mail] of ready.entries()) {
     try {
-      await createMailTransport(mail).sendMail({ ...message, from: mail.from });
-      return;
+      const info = await createMailTransport(mail).sendMail({ ...message, from: mail.from });
+      return info;
     } catch (error) {
       if (index + 1 === ready.length || !canTryNext(error)) {
         if (index === 0) throw error;
