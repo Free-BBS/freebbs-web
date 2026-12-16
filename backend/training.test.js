@@ -1623,8 +1623,7 @@ test('handout progress is private to one user and cleared after delivery', async
       const ready = Promise.withResolvers();
       const release = Promise.withResolvers();
       pool.execute = async (sql, args) => {
-        if (sql.startsWith('SELECT title, pdf FROM training_materials'))
-          return [[{ title: '讲义', pdf: bytes }]];
+        if (sql.startsWith('SELECT title, pdf, file_key')) return [[{ title: '讲义', pdf: bytes }]];
         if (sql.startsWith('SELECT 1 FROM training_materials WHERE id')) {
           ready.resolve();
           await release.promise;
@@ -1679,7 +1678,7 @@ test('download preserves text with inline curves, and only managers can verify a
     async ({ request, setUser, pool }) => {
       const execute = pool.execute.bind(pool);
       pool.execute = async (sql, args) => {
-        if (sql.startsWith('SELECT title, pdf FROM training_materials'))
+        if (sql.startsWith('SELECT title, pdf, file_key'))
           return [[{ title: '讲义', pdf: original }]];
         if (sql.startsWith('SELECT 1 FROM training_materials WHERE id')) return [[{ id: 1 }]];
         return execute(sql, args);
@@ -1808,4 +1807,114 @@ test('page and illustration traces survive independently, but cannot prove file 
   sealReceipt(other, record);
   const otherProof = await read(new Blob([other]));
   assert.equal(verifyReceipt({ ...otherProof, receipt: proof.receipt }), null);
+});
+
+test('browser compression keeps visible ink, respects rotation and stops at upload limits', async (t) => {
+  const { registerHooks } = require('node:module');
+  const { pathToFileURL } = require('node:url');
+  const { createCanvas } = require('@napi-rs/canvas');
+  const { degrees } = require('pdf-lib');
+  const sharp = require('sharp');
+  const { MAX_PDF_BYTES } = require('./training-handouts');
+
+  // Mirror the static server's /vendor/ mapping and use a real canvas for PDF.js.
+  const hooks = registerHooks({
+    resolve(specifier, context, next) {
+      if (!specifier.startsWith('/vendor/')) return next(specifier, context);
+      const file = path.join(__dirname, '../node_modules', specifier.slice('/vendor/'.length));
+      return next(pathToFileURL(file).href, context);
+    },
+  });
+  globalThis.document = { baseURI: 'http://localhost/', createElement: () => createCanvas(1, 1) };
+  t.after(() => {
+    hooks.deregister();
+    delete globalThis.document;
+  });
+  // eslint-disable-next-line import/extensions
+  const { default: compress } = await import('../public/training-handout.mjs');
+  const pdf = await PDFDocument.create();
+  const page = pdf.addPage([200, 300]);
+  const { context } = pdf;
+  const stroke = context.stream('0 0 1 RG 8 w 0 50 m 100 50 l S', {
+    Type: 'XObject',
+    Subtype: 'Form',
+    BBox: [0, 0, 100, 100],
+  });
+  const ink = context.obj({
+    Type: 'Annot',
+    Subtype: 'Ink',
+    Rect: [50, 100, 150, 200],
+    InkList: [[50, 150, 150, 150]],
+    AP: { N: context.register(stroke) },
+  });
+  page.node.addAnnot(context.register(ink));
+  pdf.addPage([400, 200]).setRotation(degrees(90));
+  const source = new Blob([await pdf.save()]);
+  const progress = [];
+  const options = {
+    signal: new AbortController().signal,
+    onProgress: (n, total) => progress.push([n, total]),
+    maxBytes: MAX_PDF_BYTES,
+  };
+  const result = await compress(source, options);
+  assert.ok(result.size <= MAX_PDF_BYTES);
+  assert.deepEqual(progress, [
+    [1, 2],
+    [2, 2],
+  ]);
+  const output = await PDFDocument.load(await result.arrayBuffer());
+  assert.deepEqual(
+    output.getPages().map((p) => p.getSize()),
+    [
+      { width: 200, height: 300 },
+      { width: 200, height: 400 },
+    ],
+  );
+  const images = output.getPage(0).node.Resources().lookup(PDFName.of('XObject'));
+  const image = images.lookup(images.keys()[0]);
+  const jpeg = sharp(image.getContents());
+  const { width, height } = await jpeg.metadata();
+  const [red, green, blue] = await jpeg
+    .extract({
+      left: Math.floor(width / 2),
+      top: Math.floor(height / 2),
+      width: 1,
+      height: 1,
+    })
+    .raw()
+    .toBuffer();
+  assert.ok(
+    blue > 200 && green < 50 && red < 50,
+    'center of the page should contain the blue ink stroke',
+  );
+  await assert.rejects(compress(source, { ...options, maxBytes: 8192 }), /拆分/);
+  await assert.rejects(compress(source, { ...options, signal: AbortSignal.abort() }), {
+    name: 'AbortError',
+  });
+  for (let i = 2; i < 501; i += 1) pdf.addPage([200, 300]);
+  await assert.rejects(compress(new Blob([await pdf.save()]), options), /500 页/);
+});
+
+test('handouts use private objects with integrity checks and clean up failed registrations', async (t) => {
+  const { createPrivateObjectStore } = require('./private-object-store');
+  const { createHandoutFiles } = require('./training-handout-files');
+  const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'handouts-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const store = createPrivateObjectStore(root);
+  const files = createHandoutFiles(store);
+  const pdf = Buffer.from('%PDF-fixture');
+  const record = await store.put(pdf);
+  assert.deepEqual(await files.read(record), pdf);
+  await assert.rejects(files.read({ ...record, fileKey: '../wrong' }), /key/);
+  const directory = path.join(root, '.private-objects');
+  fs.writeFileSync(path.join(directory, record.fileKey), Buffer.alloc(pdf.length));
+  await assert.rejects(files.read(record), /checksum/);
+  await files.remove(record.fileKey);
+  const pool = {
+    getConnection: async () => {
+      throw new Error('connection failed');
+    },
+  };
+  await assert.rejects(files.save(pool, 1, '讲义', pdf), /connection failed/);
+  assert.deepEqual(fs.readdirSync(directory), []);
 });

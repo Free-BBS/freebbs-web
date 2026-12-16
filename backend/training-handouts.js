@@ -1,7 +1,7 @@
 const path = require('node:path');
 const { Worker } = require('node:worker_threads');
 
-const MAX_PDF_BYTES = 12 * 1024 * 1024;
+const MAX_PDF_BYTES = 50 * 1024 * 1024;
 const MAX_PDF_PAGES = 500;
 const MAX_CONCURRENT_RENDERS = 2;
 

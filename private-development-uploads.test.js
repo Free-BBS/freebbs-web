@@ -25,6 +25,9 @@ const stateBytes = Buffer.from(
 
 // Send raw HTTP paths: fetch/URL would normalize the dot and backslash variants first.
 const privatePaths = [
+  '/uploads/.private-objects/fixture',
+  '/uploads/%2eprivate-objects%2ffixture',
+  '/uploads/public/../.PRIVATE-OBJECTS/fixture',
   photoPath,
   statePath,
   `${photoPath}?download=1`,
@@ -86,6 +89,7 @@ function createFixture(t) {
   const fixture = fs.mkdtempSync(path.join(temporaryRoot, 'freebbs-private-upload-'));
   const uploadRoot = path.join(fixture, 'uploads');
   for (const [filename, bytes] of [
+    ['/uploads/.private-objects/fixture', photoBytes],
     [photoPath, photoBytes],
     [statePath, stateBytes],
     ['/uploads/avatars/public-avatar.svg', avatarBytes],
