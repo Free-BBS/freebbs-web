@@ -631,3 +631,32 @@ test('renewal accepts only a new fingerprint for the authenticated user', async 
   );
   assert.deepEqual(received, { ...body, userId: 7 });
 });
+
+test('MFA continuation accepts one scoped answer and never accepts a destination or a credential', async (t) => {
+  const challengeId = 'z'.repeat(43);
+  for (const extra of [
+    { code: 123456 },
+    { code: '12345' },
+    { code: '012345', method: 'mobile' },
+    { url: 'https://example.test' },
+    { password: 'secret' },
+    { method: 'unknown' },
+  ]) {
+    assert.equal(parseDirectLoginBody({ challengeId, ...extra }), null);
+  }
+  let received;
+  const baseUrl = await startServer(
+    t,
+    createBroker({
+      async continueDirect(input) {
+        received = { ...input };
+        return { challenge: { id: 'a'.repeat(43), method: 'mobile' } };
+      },
+    }),
+  );
+  const body = { challengeId, method: 'mobile' };
+  const { response } = await requestJson(`${baseUrl}/direct-login`, { method: 'POST', body });
+  assert.equal(response.status, 409);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(received, { ...body, userId: 7 });
+});

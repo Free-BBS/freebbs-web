@@ -40,6 +40,26 @@ const DIRECT_CAS_ERRORS = Object.freeze({
     status: 409,
     stage: 'credential_submit',
   }),
+  cas_verification_unavailable: Object.freeze({
+    message: '未获取到可用验证方式，请在清华统一认证检查二次认证设置。',
+    status: 409,
+    stage: 'credential_submit',
+  }),
+  cas_verification_send_failed: Object.freeze({
+    message: '未能请求验证码，请稍后重试。',
+    status: 409,
+    stage: 'credential_submit',
+  }),
+  cas_verification_expired: Object.freeze({
+    message: '验证已失效，请重新发起登录。',
+    status: 409,
+    stage: 'credential_submit',
+  }),
+  cas_verification_rejected: Object.freeze({
+    message: '验证码有误或已失效。',
+    status: 409,
+    stage: 'credential_submit',
+  }),
   cas_login_unverified: Object.freeze({
     message: '清华认证会话未通过网络学堂验证。',
     status: 401,

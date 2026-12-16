@@ -215,6 +215,11 @@
       cas_credentials_rejected: '清华账号或密码不正确，请重新输入。',
       cas_interactive_verification_required:
         '本次登录需要验证码或二次验证，当前直接连接无法自动完成。',
+      cas_verification_cancelled: '已取消本次验证。',
+      cas_verification_expired: '验证已失效，请重新发起登录。',
+      cas_verification_send_failed: '未能请求验证码，请稍后重试。',
+      cas_verification_unavailable: '请在清华统一认证检查可用的二次认证方式。',
+      cas_verification_rejected: '验证码有误或已过期，请重新发起登录。',
       cas_login_unverified: '统一认证可能已经完成，但网络学堂会话验证失败，请稍后重试。',
       cas_network_error: '暂时无法访问清华统一认证，请检查网络后重试。',
       cas_timeout: '访问清华统一认证超时，请稍后重试。',
@@ -578,10 +583,16 @@
           )
             return;
           if (!/^[0-9a-f]{32}$/i.test(fingerprint)) throw new Error();
-          const renewed = await app.callApi('/workbench/connectors/tsinghua/direct-login', {
-            method: 'POST',
-            body: JSON.stringify({ renew: true, fingerprint }),
-          });
+          const renewed = await verifyLogin(
+            app.callApi('/workbench/connectors/tsinghua/direct-login', {
+              method: 'POST',
+              body: JSON.stringify({ renew: true, fingerprint }),
+            }),
+            () =>
+              version === requestVersion &&
+              ownerKey === getOwnerKey() &&
+              token === app.userState?.token,
+          );
           if (
             version !== requestVersion ||
             ownerKey !== getOwnerKey() ||
@@ -606,14 +617,6 @@
           )
             return;
           setMessage(directLoginFailureMessage(error), 'failed');
-          if (error?.code === 'cas_interactive_verification_required') {
-            // eslint-disable-next-line no-alert
-            if (
-              window.confirm('清华要求额外验证。前往校方页面验证后，请返回点击「重试自动登录」。')
-            ) {
-              window.open('https://learn.tsinghua.edu.cn/f/login', '_blank', 'noopener,noreferrer');
-            }
-          }
         }
         return;
       }
@@ -640,7 +643,7 @@
 
   async function maybeAutoSync(connector) {
     if (autoSyncRequested || !isLoggedIn() || !connector?.sync?.available) return;
-    const latestRun = connector.sync.latestRun;
+    const { latestRun } = connector.sync;
     if (['queued', 'running'].includes(latestRun?.status)) return;
 
     const lastSuccessfulAt = Date.parse(connector.connection?.lastSuccessfulSyncAt || '');
@@ -687,6 +690,92 @@
     } catch (error) {
       setMessage(error.message || '无法启动清华授权。', 'failed');
       await loadStatus();
+    }
+  }
+
+  function promptVerification(challenge, signal) {
+    return new Promise((resolve) => {
+      const dialog = document.createElement('dialog');
+      dialog.className = 'workbench-dialog workbench-campus-login-dialog';
+      dialog.setAttribute('aria-label', '清华统一认证');
+      const form = document.createElement('form');
+      form.className = 'workbench-dialog-panel workbench-campus-login-panel';
+      dialog.append(form);
+      const title = document.createElement('h2');
+      title.textContent = challenge.method ? '输入六位验证码' : '选择清华验证方式';
+      const info = document.createElement('p');
+      info.textContent = challenge.rejected
+        ? '验证码有误或已失效，请重新输入。'
+        : '验证码将由 FREE-BBS 提交至清华统一认证，仅用于本次登录，不保存。';
+      form.append(title, info);
+      const cancel = () => finish({ cancel: true });
+      const timer = window.setTimeout(cancel, challenge.expiresIn * 1000);
+      function finish(value) {
+        window.clearTimeout(timer);
+        signal?.removeEventListener('abort', cancel);
+        dialog.close();
+        dialog.remove();
+        resolve(value);
+      }
+      function action(text, handler) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'workbench-secondary-action bbs-action';
+        button.textContent = text;
+        button.onclick = handler;
+        form.append(button);
+        return button;
+      }
+      if (challenge.method) {
+        const field = document.createElement('input');
+        field.type = 'text';
+        field.inputMode = 'numeric';
+        field.autocomplete = 'one-time-code';
+        field.pattern = '[0-9]{6}';
+        field.maxLength = 6;
+        field.placeholder = '六位验证码';
+        field.setAttribute('aria-label', field.placeholder);
+        field.required = true;
+        form.append(field);
+        form.onsubmit = (event) => {
+          event.preventDefault();
+          finish({ code: field.value });
+          field.value = '';
+        };
+        action('验证并继续', null).type = 'submit';
+      } else {
+        const names = { wechat: '微信验证码', mobile: '短信验证码', totp: '动态口令' };
+        for (const method of challenge.methods) {
+          if (Object.hasOwn(names, method)) action(names[method], () => finish({ method }));
+        }
+      }
+      action('取消', cancel);
+      signal?.addEventListener('abort', cancel, { once: true });
+      dialog.oncancel = cancel;
+      document.body.append(dialog);
+      dialog.showModal();
+    });
+  }
+
+  async function verifyLogin(request, current, signal) {
+    let pending = request;
+    for (;;) {
+      try {
+        return await pending;
+      } catch (error) {
+        if (!error.challenge || !current() || signal?.aborted) throw error;
+        const answer = await promptVerification(error.challenge, signal);
+        if (!current() || signal?.aborted) throw error;
+        pending = app.callApi('/workbench/connectors/tsinghua/direct-login', {
+          method: 'POST',
+          signal,
+          body: JSON.stringify({ challengeId: error.challenge.id, ...answer }),
+        });
+        if (answer.cancel) {
+          await pending.catch(() => {});
+          throw Object.assign(new Error(), { code: 'cas_verification_cancelled' });
+        }
+      }
     }
   }
 
@@ -765,7 +854,7 @@
       if (elements.loginPassword) elements.loginPassword.value = '';
       password = '';
 
-      await loginRequest;
+      await verifyLogin(loginRequest, current, requestController.signal);
       if (!current() || requestController.signal.aborted) return;
       if (sealed) {
         try {

@@ -989,3 +989,53 @@ test('renewal needs explicit opt-in, uses account-bound encryption and a fresh f
   await broker.disconnect(7);
   await assert.rejects(broker.renewDirect(request), { code: 'renewal_unavailable' });
 });
+
+test('MFA challenges are scoped, rotate on each use, expire and never persist before success', async () => {
+  const { broker, adapter, store, clock } = createDirectBroker({ randomBytes: crypto.randomBytes });
+  const user = {
+    userId: 7,
+    username: 'student',
+    password: 'fixture',
+    fingerprint: FINGERPRINT,
+    autoRenew: true,
+  };
+  const success = adapter.authenticateDirect;
+  const sent = [];
+  adapter.authenticateDirect = async () => ({
+    methods: ['mobile'],
+    async send(method) {
+      sent.push(method);
+    },
+    async verify(method, code) {
+      assert.equal(method, 'mobile');
+      if (code !== '000021')
+        throw Object.assign(new Error('private'), { code: 'cas_verification_rejected' });
+      return success();
+    },
+  });
+  const start = async () => (await broker.connectDirect(user)).challenge.id;
+  const next = (challengeId, input, userId = 7) =>
+    broker.continueDirect({ userId, challengeId, ...input });
+  const expired = { code: 'cas_verification_expired' };
+  const selection = { method: 'mobile' };
+  const first = await start();
+  await assert.rejects(next(first, selection, 8), expired);
+  const { challenge } = await next(first, selection);
+  assert.notEqual(first, challenge.id);
+  await assert.rejects(next(first, selection), expired);
+  assert.deepEqual(sent, ['mobile']);
+  const retry = await next(challenge.id, { code: '000000' });
+  assert.equal(retry.challenge.rejected, true);
+  assert.equal(store.connections.size, 0);
+  assert.equal((await next(retry.challenge.id, { code: '000021' })).result, 'connected');
+  await assert.rejects(next(retry.challenge.id, { code: '000021' }), expired);
+  const cancel = await start();
+  await next(cancel, { cancel: true });
+  await assert.rejects(next(cancel, selection), expired);
+  const timeout = await start();
+  clock.value = new Date(+clock.value + 181000);
+  await assert.rejects(next(timeout, selection), expired);
+  const revoked = await start();
+  await broker.disconnect(7);
+  await assert.rejects(next(revoked, selection), expired);
+});

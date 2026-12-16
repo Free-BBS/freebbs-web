@@ -123,6 +123,14 @@ function createDirectLoginRateLimiter({
 function parseDirectLoginBody(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
   const fields = Object.keys(body);
+  if (typeof body.challengeId === 'string') {
+    const { challengeId, method, code, cancel } = body;
+    if (fields.length !== 2 || !/^[A-Za-z0-9_-]{43}$/.test(challengeId)) return null;
+    if (cancel === true) return { challengeId, cancel };
+    if (['wechat', 'mobile', 'totp'].includes(method)) return { challengeId, method };
+    if (typeof code === 'string' && /^\d{6}$/.test(code)) return { challengeId, code };
+    return null;
+  }
   if (body.renew === true) {
     return fields.length === 2 &&
       typeof body.fingerprint === 'string' &&
@@ -150,6 +158,8 @@ function parseDirectLoginBody(body) {
 function clearDirectLoginValues(request, credentials) {
   if (credentials) {
     const sensitiveCredentials = credentials;
+    sensitiveCredentials.code = '';
+    sensitiveCredentials.challengeId = '';
     sensitiveCredentials.username = '';
     sensitiveCredentials.password = '';
     sensitiveCredentials.fingerprint = '';
@@ -247,7 +257,11 @@ function createCampusConnectorRouter({
       }
 
       try {
-        const rateLimit = directLoginLimiter.consume(request, request.campusConnectorUser.id);
+        // Continuations consume a server-issued single-use handle. Each login
+        // permits one selection and at most three code submissions.
+        const rateLimit = credentials.challengeId
+          ? { allowed: true }
+          : directLoginLimiter.consume(request, request.campusConnectorUser.id);
         if (!rateLimit.allowed) {
           response.set('Retry-After', String(rateLimit.retryAfterSeconds));
           response.status(429).json({
@@ -258,8 +272,19 @@ function createCampusConnectorRouter({
         }
 
         credentials.userId = request.campusConnectorUser.id;
-        if (credentials.renew) await broker.renewDirect(credentials);
-        else await broker.connectDirect(credentials);
+        let result;
+        if (credentials.challengeId) result = await broker.continueDirect(credentials);
+        else if (credentials.renew) result = await broker.renewDirect(credentials);
+        else result = await broker.connectDirect(credentials);
+        if (result?.cancelled) return response.status(200).json({ cancelled: true });
+        if (result?.challenge) {
+          return response.status(409).json({
+            code: 'cas_interactive_verification_required',
+            stage: 'credential_submit',
+            message: '清华统一认证需要二次验证。',
+            challenge: result.challenge,
+          });
+        }
         response.status(201).json({
           connector: await broker.getStatus(request.campusConnectorUser.id),
         });
