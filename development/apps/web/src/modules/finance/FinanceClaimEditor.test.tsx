@@ -63,6 +63,8 @@ function fixture(): FinanceTrackingPayload {
 function setup(
   kind: 'reimbursement' | 'direct_payment' = 'reimbursement',
   claim?: FinanceClaimView,
+  data = fixture(),
+  initialSelection?: { year: string; organization: string; department: string; projectId: string },
 ) {
   const onSave = vi.fn().mockResolvedValue(undefined);
   const request = vi.fn().mockResolvedValue({ id: 'proof-file' });
@@ -72,9 +74,10 @@ function setup(
   } as unknown as ApiClient;
   render(
     <FinanceClaimEditor
-      data={fixture()}
+      data={data}
       kind={kind}
       claim={claim}
+      initialSelection={initialSelection}
       client={client}
       pending={false}
       error={null}
@@ -84,7 +87,167 @@ function setup(
   );
   return { onSave, request, client };
 }
+const freshman = 'youth_league.freshman';
+const practice = 'youth_league.practice';
+const common = 'youth_league.common';
+function sharedFixture(): FinanceTrackingPayload {
+  return {
+    ...fixture(),
+    departments: [
+      { id: freshman, name: '办公室·新生组', portId: 'youth_league' },
+      { id: practice, name: '实践组', portId: 'youth_league' },
+      { id: common, name: '团委公共预算', portId: 'youth_league' },
+    ],
+    officerPortIds: ['youth_league'],
+    reimbursementDepartmentIds: [freshman, practice, common],
+    submittableDepartmentIds: [freshman],
+    projects: [
+      {
+        ...project,
+        id: 'team',
+        code: '2-8',
+        name: '团建与部门建设',
+        departmentId: common,
+        teamApplicantDepartmentIds: [freshman, practice, common],
+        memberProjectIds: ['team', 'team-child'],
+      },
+      { ...project, id: 'orientation', name: '迎新', code: '2-2-1', departmentId: freshman },
+    ],
+  };
+}
 describe('FinanceClaimEditor v2', () => {
+  it('keeps a shared budget shortcut unassigned until the applicant is chosen, then restores only that pool', async () => {
+    setup('reimbursement', undefined, sharedFixture(), {
+      year: '2026-2027',
+      organization: 'youth_league',
+      department: '',
+      projectId: 'team',
+    });
+    const department = screen.getByLabelText('所属部门');
+    const budget = screen.getByLabelText('预算项目');
+    expect(department).toHaveValue('');
+    expect(budget).toHaveValue('');
+    expect(screen.getByText(/全组织统一团建请选择「团委公共预算」/)).toBeInTheDocument();
+    expect(screen.queryByText('授权经费负责人')).not.toBeInTheDocument();
+    await userEvent.selectOptions(department, freshman);
+    expect(budget).toHaveValue('team');
+    expect(within(budget).getByRole('option', { name: /迎新/ })).toBeInTheDocument();
+    await userEvent.selectOptions(department, common);
+    expect(budget).toHaveValue('team');
+    expect(screen.getByRole('status')).toHaveTextContent('全组织统一团建');
+  });
+  it('keeps the filing department explicit for an officer with multiple roles and clears stale confirmations', async () => {
+    const { onSave } = setup('reimbursement', undefined, sharedFixture());
+    const department = screen.getByLabelText('所属部门');
+    const budget = screen.getByLabelText('预算项目');
+    expect(department).toHaveValue('');
+    expect(budget).toHaveValue('');
+    await userEvent.selectOptions(department, freshman);
+    await userEvent.selectOptions(budget, 'team');
+    expect(screen.getByRole('status')).toHaveTextContent('办公室·新生组申请，使用团委公共预算');
+    expect(screen.getByText('本工作口经费负责人')).toBeInTheDocument();
+    expect(screen.getByText(/无需在 BBS 重复申请/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/将由我作为本工作口经费负责人办理/)).toBeInTheDocument();
+    const confirmation = screen.getByLabelText('已核对收款人姓名及学号');
+    await userEvent.click(confirmation);
+    await userEvent.selectOptions(department, practice);
+    expect(budget).toHaveValue('');
+    expect(confirmation).not.toBeChecked();
+    await userEvent.selectOptions(budget, 'team');
+    await userEvent.click(screen.getByRole('button', { name: '保存草稿' }));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        projectId: 'team',
+        teamApplicantDepartmentId: practice,
+        checklist: [],
+      }),
+    );
+    await userEvent.selectOptions(department, common);
+    await userEvent.selectOptions(budget, 'team');
+    expect(screen.getByRole('status')).toHaveTextContent('全组织统一团建');
+    await userEvent.click(screen.getByRole('button', { name: '保存草稿' }));
+    expect(onSave.mock.calls[1][0]).not.toHaveProperty('teamApplicantDepartmentId');
+    await userEvent.selectOptions(department, freshman);
+    await userEvent.selectOptions(budget, 'team');
+    await userEvent.click(confirmation);
+    await userEvent.selectOptions(budget, 'orientation');
+    expect(confirmation).not.toBeChecked();
+    expect(screen.queryByText(/团建额度/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: '保存草稿' }));
+    expect(onSave.mock.calls[2][0]).toMatchObject({ projectId: 'orientation' });
+    expect(onSave.mock.calls[2][0]).not.toHaveProperty('teamApplicantDepartmentId');
+  });
+  it('uses only the granted filing department for team reimbursements and never turns the grant into officer rights', async () => {
+    const data = sharedFixture();
+    data.officerPortIds = ['student_union'];
+    data.reimbursementDepartmentIds = [freshman];
+    data.projects[0].teamApplicantDepartmentIds = [freshman];
+    const { onSave } = setup('reimbursement', undefined, data);
+    const department = screen.getByLabelText('所属部门');
+    expect(department).toHaveValue(freshman);
+    expect(
+      within(department).queryByRole('option', { name: '团委公共预算' }),
+    ).not.toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText('预算项目'), 'team');
+    expect(screen.getByText('授权经费负责人')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('经费负责人在学校财务系统统一提交');
+    await userEvent.click(screen.getByRole('button', { name: '保存草稿' }));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        projectId: 'team',
+        teamApplicantDepartmentId: freshman,
+      }),
+    );
+  });
+  it('respects an empty team grant even if other projects allow reimbursement', () => {
+    const data = sharedFixture();
+    data.projects[0].teamApplicantDepartmentIds = [];
+    setup('reimbursement', undefined, data);
+    expect(screen.getByLabelText('预算项目')).toHaveValue('orientation');
+    expect(screen.queryByRole('option', { name: /团建与部门建设/ })).not.toBeInTheDocument();
+  });
+  it('keeps direct payment within the original department when a team allowance is also available', () => {
+    const data = sharedFixture();
+    data.projects = data.projects.map((item) => ({ ...item, directPaymentCents: 50000 }));
+    setup('direct_payment', undefined, data);
+    expect(screen.getByLabelText('所属部门')).toHaveValue(freshman);
+    expect(screen.getByLabelText('预算项目')).toHaveValue('orientation');
+    expect(
+      screen.queryByRole('option', { name: /团建与部门建设|团委公共预算|实践组/ }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/无需在 BBS 重复申请/)).not.toBeInTheDocument();
+  });
+  it('uses student union funding and instructions for a sports center team application', () => {
+    const data = sharedFixture();
+    const sports = 'student_union.sports_center';
+    const unionBudget = 'student_union.common';
+    data.departments = [
+      { id: sports, name: '体育中心', portId: 'sports' },
+      { id: unionBudget, name: '学生会公共预算', portId: 'student_union' },
+    ];
+    data.reimbursementDepartmentIds = [sports];
+    data.officerPortIds = ['sports'];
+    data.projects = [
+      {
+        ...data.projects[0],
+        code: '3-5',
+        departmentId: unionBudget,
+        teamApplicantDepartmentIds: [sports],
+      },
+    ];
+    setup('reimbursement', undefined, data, {
+      year: '2026-2027',
+      organization: 'student_union',
+      department: '',
+      projectId: 'team',
+    });
+    expect(screen.getByLabelText('所属组织')).toHaveValue('sports');
+    expect(screen.getByLabelText('所属部门')).toHaveValue(sports);
+    expect(screen.getByLabelText('预算项目')).toHaveValue('team');
+    expect(screen.getByRole('status')).toHaveTextContent('体育中心申请，使用学生会公共预算');
+    expect(screen.getByText('学生会主席')).toBeInTheDocument();
+    expect(screen.getByText('授权经费负责人')).toBeInTheDocument();
+  });
   it('filters projects by the chosen channel, retains exhausted budgets, and permits incomplete drafts', async () => {
     const { onSave } = setup();
     const selector = screen.getByLabelText('预算项目');
@@ -203,35 +366,59 @@ describe('FinanceClaimEditor v2', () => {
     await userEvent.click(within(situations).getByLabelText('网约车'));
     expect(within(checklist).queryByLabelText(/网约车已准备行程单/)).not.toBeInTheDocument();
   });
-  it('restores material situations when editing and preserves them in the submission checklist update', () => {
+  const savedDraft: FinanceClaimView = {
+    id: 'saved-draft',
+    projectId: 'pool',
+    departmentId: 'arts',
+    kind: 'reimbursement',
+    items: [],
+    amountCents: 10000,
+    payeeName: '测试同学',
+    payeeStudentId: '2026000001',
+    materials: [],
+    externalReference: '',
+    externalSubmittedAt: '',
+    notes: '',
+    invoiceLines: [{ category: 'other', amountCents: 10000, repeatCount: 1 }],
+    materialSituations: ['printing'],
+    checklist: ['printing_details_ready'],
+    status: 'draft',
+    submitterUid: 'person',
+    submitterDisplayName: '测试同学',
+    revision: 1,
+    createdAt: '2026-11-04T00:00:00Z',
+    updatedAt: '2026-11-04T00:00:00Z',
+    history: [],
+    schoolSubmittedAt: null,
+    teacherApprovedAt: null,
+    allowedActions: ['submit'],
+    canEdit: true,
+  };
+  it('keeps the original applicant for a returned team claim and its checklist update', async () => {
     const claim: FinanceClaimView = {
-      id: 'saved-draft',
-      projectId: 'pool',
-      departmentId: 'arts',
-      kind: 'reimbursement',
-      items: [],
-      amountCents: 10000,
-      payeeName: '测试同学',
-      payeeStudentId: '2026000001',
-      materials: [],
-      externalReference: '',
-      externalSubmittedAt: '',
-      notes: '',
-      invoiceLines: [{ category: 'other', amountCents: 10000, repeatCount: 1 }],
-      materialSituations: ['printing'],
-      checklist: ['printing_details_ready'],
-      status: 'draft',
-      submitterUid: 'person',
-      submitterDisplayName: '测试同学',
-      revision: 1,
-      createdAt: '2026-11-04T00:00:00Z',
-      updatedAt: '2026-11-04T00:00:00Z',
-      history: [],
-      schoolSubmittedAt: null,
-      teacherApprovedAt: null,
-      allowedActions: ['submit'],
-      canEdit: true,
+      ...savedDraft,
+      projectId: 'team-child',
+      departmentId: common,
+      teamApplicantDepartmentId: practice,
+      status: 'returned',
     };
+    const { onSave } = setup('reimbursement', claim, sharedFixture());
+    expect(screen.getByLabelText('所属部门')).toHaveValue(practice);
+    expect(screen.getByLabelText('预算项目')).toHaveValue('team');
+    expect(screen.getByLabelText('打印费已准备打印店盖章的明细扫描件')).toBeChecked();
+    await userEvent.click(screen.getByRole('button', { name: '核对材料并提交' }));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ teamApplicantDepartmentId: practice }),
+      true,
+    );
+    expect(financeClaimInputOf(claim, ['printing_details_ready'])).toMatchObject({
+      projectId: 'team-child',
+      teamApplicantDepartmentId: practice,
+      checklist: ['printing_details_ready'],
+    });
+  });
+  it('restores material situations when editing and preserves them in the submission checklist update', () => {
+    const claim = savedDraft;
     setup('reimbursement', claim);
     expect(
       within(screen.getByRole('group', { name: '本次适用情况' })).getByLabelText('打印费'),

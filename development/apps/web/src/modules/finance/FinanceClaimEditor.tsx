@@ -5,6 +5,8 @@ import {
   FINANCE_PORTS,
   financeClaimChecklist,
   financeClaimWarnings,
+  financeWorkflowPort,
+  isFinanceTeamBudget,
   type FinanceClaimInput,
   type FinanceClaimView,
   type FinanceDepartment,
@@ -31,8 +33,7 @@ function centsOf(text: string) {
 }
 export function financeGuideFor(data: FinanceTrackingPayload, departmentId: string) {
   const department = data.departments.find((item) => item.id === departmentId);
-  const portId =
-    departmentId === 'student_union.sports_center' ? 'student_union' : department?.portId;
+  const portId = department && financeWorkflowPort(department);
   return (
     (data.workflowGuides ?? data.settings?.workflowGuides ?? []).find(
       (guide) => guide.portId === portId,
@@ -57,6 +58,9 @@ export function financeClaimInputOf(
 ): FinanceClaimInput {
   return {
     projectId: claim.projectId,
+    ...(claim.kind === 'reimbursement' && claim.teamApplicantDepartmentId
+      ? { teamApplicantDepartmentId: claim.teamApplicantDepartmentId }
+      : {}),
     kind: claim.kind,
     items: claim.items,
     amountCents: claim.amountCents,
@@ -153,15 +157,22 @@ export function FinanceGuide({
   kind,
   client,
   embedded = false,
+  isOfficer = false,
 }: {
   guide?: FinanceWorkflowGuide;
   kind: FinancePaymentKind;
   client: ApiClient;
   embedded?: boolean;
+  isOfficer?: boolean;
 }) {
   const rows = [
     ...(kind === 'reimbursement'
-      ? [{ label: '授权经费负责人', person: guide?.financeOfficer }]
+      ? [
+          {
+            label: isOfficer ? '本工作口经费负责人' : '授权经费负责人',
+            person: guide?.financeOfficer,
+          },
+        ]
       : []),
     ...(kind === 'reimbursement' && guide?.portId !== 'youth_league'
       ? [{ label: financeWorkPortLeadTitle(guide?.portId), person: guide?.workPortLead }]
@@ -174,6 +185,11 @@ export function FinanceGuide({
   return (
     <section className="ft-guide" aria-label="办理指引">
       <h3>{kind === 'reimbursement' ? '学校报销办理指引' : '代发办理指引'}</h3>
+      {kind === 'reimbursement' && isOfficer ? (
+        <p className="ft-explanation">
+          你是本工作口经费负责人。本人经办时，按学校财务系统要求提交报销单，无需在 BBS 重复申请。
+        </p>
+      ) : null}
       <dl className="ft-guide-people">
         {rows.map(({ label, person }, index) => (
           <div key={index}>
@@ -219,7 +235,7 @@ function ReimbursementMaterials() {
     ['单张超过 5000 元且不是场地费用', '先与团委辅导员确认开票及办理要求'],
     [
       '学校系统与 BBS 提交',
-      '按指引录入学校系统并授权经费负责人；材料齐全后勾选确认，提交辅导员审核',
+      '按办理指引核对学校系统录入及经费负责人信息。材料齐全后勾选确认，提交辅导员审核。',
     ],
     ['项目超预算', '页面提示预警，仍可提交辅导员审核；报销与代发额度分开核算'],
   ];
@@ -272,31 +288,48 @@ export function FinanceClaimEditor({
     data.submittableDepartmentIds;
   const options = useMemo(
     () =>
-      data.projects.filter(
-        (project) =>
-          allowedDepartmentIds.includes(project.departmentId) &&
-          (kind === 'reimbursement'
-            ? project.reimbursementCents > 0
-            : project.directPaymentCents > 0),
-      ),
+      data.projects.flatMap((project) => {
+        const reimbursement = kind === 'reimbursement';
+        if ((reimbursement ? project.reimbursementCents : project.directPaymentCents) <= 0)
+          return [];
+        // A shared allowance can have several filing departments but only one funding project.
+        const applicants = reimbursement ? project.teamApplicantDepartmentIds : undefined;
+        return (applicants ?? [project.departmentId])
+          .filter((id) => allowedDepartmentIds.includes(id))
+          .map((applicantDepartmentId) => ({ project, applicantDepartmentId }));
+      }),
     [allowedDepartmentIds, data.projects, kind],
   );
   const departments = data.departments.filter((department) =>
     allowedDepartmentIds.includes(department.id),
   );
-  const matchingProjects = options.filter(
-    (project) =>
-      (!initialSelection?.year || project.year === initialSelection.year) &&
-      (!initialSelection?.department || project.departmentId === initialSelection.department) &&
-      (!initialSelection?.projectId || project.id === initialSelection.projectId) &&
-      (!initialSelection?.organization ||
-        departments.find(({ id }) => id === project.departmentId)?.portId ===
-          initialSelection.organization),
-  );
-  const selectedProject = claim
+  // A shortcut to a shared project identifies the funding pool, not the filing department.
+  const teamChoices =
+    !claim && kind === 'reimbursement' && initialSelection?.projectId
+      ? options.filter(
+          ({ project }) =>
+            project.id === initialSelection.projectId && isFinanceTeamBudget(project),
+        )
+      : [];
+  const fromPool = teamChoices.length > 0 && !initialSelection?.department;
+  const matchingProjects = fromPool
+    ? teamChoices
+    : options.filter(
+        ({ project, applicantDepartmentId }) =>
+          (!initialSelection?.year || project.year === initialSelection.year) &&
+          (!initialSelection?.department ||
+            applicantDepartmentId === initialSelection.department) &&
+          (!initialSelection?.projectId || project.id === initialSelection.projectId) &&
+          (!initialSelection?.organization ||
+            departments.find(({ id }) => id === applicantDepartmentId)?.portId ===
+              initialSelection.organization),
+      );
+  const savedDepartmentId = claim?.teamApplicantDepartmentId ?? claim?.departmentId;
+  const selectedOption = claim
     ? options.find(
-        ({ id, memberProjectIds }) =>
-          id === claim.projectId || memberProjectIds?.includes(claim.projectId),
+        ({ project, applicantDepartmentId }) =>
+          applicantDepartmentId === savedDepartmentId &&
+          (project.id === claim.projectId || project.memberProjectIds?.includes(claim.projectId)),
       )
     : matchingProjects.length === 1
       ? matchingProjects[0]
@@ -304,12 +337,13 @@ export function FinanceClaimEditor({
   const matchingDepartments = departments.filter(
     ({ id, portId }) =>
       (!initialSelection?.department || id === initialSelection.department) &&
+      (!fromPool || teamChoices.some((choice) => choice.applicantDepartmentId === id)) &&
       (!initialSelection?.organization || portId === initialSelection.organization),
   );
   const [departmentId, setDepartmentId] = useState(
-    selectedProject?.departmentId ??
-      claim?.departmentId ??
-      (matchingDepartments.length === 1 ? matchingDepartments[0].id : ''),
+    selectedOption?.applicantDepartmentId ??
+      savedDepartmentId ??
+      (!fromPool && matchingDepartments.length === 1 ? matchingDepartments[0].id : ''),
   );
   const [organization, setOrganization] = useState(
     departments.find(({ id }) => id === departmentId)?.portId ??
@@ -318,7 +352,7 @@ export function FinanceClaimEditor({
         ? matchingDepartments[0].portId
         : ''),
   );
-  const [projectId, setProjectId] = useState(selectedProject?.id ?? '');
+  const [projectId, setProjectId] = useState(selectedOption?.project.id ?? '');
   const [payeeName, setPayeeName] = useState(claim?.payeeName ?? '');
   const [payeeStudentId, setPayeeStudentId] = useState(claim?.payeeStudentId ?? '');
   const [notes, setNotes] = useState(claim?.notes ?? '');
@@ -344,8 +378,29 @@ export function FinanceClaimEditor({
   const [uploading, setUploading] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
-  const guide = financeGuideFor(data, departmentId);
-  const project = options.find((item) => item.id === projectId);
+  const departmentProjects = options
+    .filter(({ applicantDepartmentId }) => applicantDepartmentId === departmentId)
+    .map((item) => item.project);
+  const project = departmentProjects.find((item) => item.id === projectId);
+  const guide = financeGuideFor(data, project?.departmentId ?? departmentId);
+  const isOfficer = Boolean(guide && data.officerPortIds?.includes(guide.portId));
+  const teamBudget =
+    kind === 'reimbursement' && project && isFinanceTeamBudget(project) ? project : null;
+  const applicant = departments.find((item) => item.id === departmentId);
+  const funding = data.departments.find((item) => item.id === teamBudget?.departmentId);
+  const sharedDepartment =
+    kind === 'reimbursement' &&
+    !project &&
+    departments.find(
+      (item) =>
+        item.portId === organization &&
+        options.some(
+          (entry) =>
+            entry.applicantDepartmentId === item.id &&
+            entry.project.departmentId === item.id &&
+            isFinanceTeamBudget(entry.project),
+        ),
+    );
   const [externalReference, setExternalReference] = useState(claim?.externalReference ?? '');
   const [externalSubmittedAt, setExternalSubmittedAt] = useState(
     claim?.externalSubmittedAt?.slice(0, 10) ?? '',
@@ -369,6 +424,9 @@ export function FinanceClaimEditor({
     if (!Number.isSafeInteger(total)) throw new Error('报销总额超出可填写范围');
     return {
       projectId,
+      ...(teamBudget && teamBudget.departmentId !== departmentId
+        ? { teamApplicantDepartmentId: departmentId }
+        : {}),
       kind,
       items: [],
       amountCents: total,
@@ -407,7 +465,7 @@ export function FinanceClaimEditor({
       })),
     };
   }
-  const requirements = financeClaimChecklist(input, guide);
+  const requirements = financeClaimChecklist(input, guide, isOfficer);
   const warnings = financeClaimWarnings(input);
   const balance = project
     ? kind === 'reimbursement'
@@ -418,7 +476,7 @@ export function FinanceClaimEditor({
     (balance?.remainingCents ?? 0) +
     (claim &&
     ['department_review', 'initial_approved', 'school_review'].includes(claim.status) &&
-    selectedProject?.id === projectId
+    selectedOption?.project.id === projectId
       ? claim.amountCents
       : 0);
   const changeInvoices = (update: (current: InvoiceDraft[]) => InvoiceDraft[]) => {
@@ -432,7 +490,7 @@ export function FinanceClaimEditor({
     );
   async function save(prepareSubmit = false) {
     try {
-      if (!projectId) throw new Error('请选择预算项目');
+      if (!project) throw new Error('请选择预算项目');
       const input = buildInput();
       if (
         prepareSubmit &&
@@ -536,8 +594,10 @@ export function FinanceClaimEditor({
             required
             value={departmentId}
             onChange={(event) => {
-              setDepartmentId(event.target.value);
-              setProjectId('');
+              const id = event.target.value;
+              setDepartmentId(id);
+              const choice = teamChoices.find((item) => item.applicantDepartmentId === id);
+              setProjectId(choice?.project.id ?? '');
               setChecklist([]);
             }}
           >
@@ -553,11 +613,17 @@ export function FinanceClaimEditor({
               ))}
           </select>
         </label>
+        {sharedDepartment ? (
+          <p className="ft-wide ft-explanation">
+            部门团建请选择实际申请部门，全组织统一团建请选择「{sharedDepartment.name}
+            」。两种申请都选「团建与部门建设」，共用同一额度。
+          </p>
+        ) : null}
         <label className="ft-wide">
           预算项目
           <select
             required
-            value={projectId}
+            value={project?.id ?? ''}
             onChange={(event) => {
               setProjectId(event.target.value);
               setChecklist([]);
@@ -566,20 +632,27 @@ export function FinanceClaimEditor({
             <option value="" disabled>
               请选择项目
             </option>
-            {options
-              .filter((item) => item.departmentId === departmentId)
-              .map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.year} · {item.code} {item.name}
-                </option>
-              ))}
+            {departmentProjects.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.year} · {item.code} {item.name}
+              </option>
+            ))}
           </select>
-          {departmentId && !options.some((item) => item.departmentId === departmentId) ? (
+          {departmentId && !departmentProjects.length ? (
             <span className="ft-explanation">
               该部门暂无可{kind === 'reimbursement' ? '报销' : '代发'}的项目。
             </span>
           ) : null}
         </label>
+        {teamBudget ? (
+          <p className="ft-inline-balance ft-wide" role="status">
+            {departmentId === teamBudget.departmentId
+              ? '本次为全组织统一团建'
+              : `本次由${applicant?.name}申请`}
+            ，使用{funding?.name ?? '组织公共预算'}
+            的团建额度。由本组织经费负责人在学校财务系统统一提交。
+          </p>
+        ) : null}
         {kind === 'reimbursement' ? (
           <>
             <ReimbursementMaterials />
@@ -829,28 +902,34 @@ export function FinanceClaimEditor({
             }}
           />
         </label>
-        <div className="ft-wide">
-          <FinanceGuide guide={guide} kind={kind} client={client} />
-        </div>
-        <fieldset className="ft-checklist ft-wide">
-          <legend>材料与办理确认</legend>
-          {requirements.map((item) => (
-            <label className="ft-checkbox" key={item.key}>
-              <input
-                type="checkbox"
-                checked={checklist.includes(item.key)}
-                onChange={(event) =>
-                  setChecklist((current) =>
-                    event.target.checked
-                      ? [...new Set([...current, item.key])]
-                      : current.filter((key) => key !== item.key),
-                  )
-                }
-              />
-              <span>{item.label}</span>
-            </label>
-          ))}
-        </fieldset>
+        {guide ? (
+          <>
+            <div className="ft-wide">
+              <FinanceGuide guide={guide} kind={kind} client={client} isOfficer={isOfficer} />
+            </div>
+            <fieldset className="ft-checklist ft-wide">
+              <legend>材料与办理确认</legend>
+              {requirements.map((item) => (
+                <label className="ft-checkbox" key={item.key}>
+                  <input
+                    type="checkbox"
+                    checked={checklist.includes(item.key)}
+                    onChange={(event) =>
+                      setChecklist((current) =>
+                        event.target.checked
+                          ? [...new Set([...current, item.key])]
+                          : current.filter((key) => key !== item.key),
+                      )
+                    }
+                  />
+                  <span>{item.label}</span>
+                </label>
+              ))}
+            </fieldset>
+          </>
+        ) : (
+          <p className="ft-explanation ft-wide">请先选择所属部门，再核对办理指引和材料清单。</p>
+        )}
         <details className="ft-wide ft-optional-fields">
           <summary>已有校财务单号或补充说明</summary>
           <label>

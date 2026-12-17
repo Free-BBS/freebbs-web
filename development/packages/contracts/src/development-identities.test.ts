@@ -11,6 +11,17 @@ import {
 } from './development-identities.js';
 
 describe('development identity catalog', () => {
+  it('retains the freshman deputy secretary when adding or removing the league finance appointment', () => {
+    const deputy = 'youth_league.freshman.deputy_secretary';
+    const both = toggleIdentitySelection([deputy], 'youth_league.finance');
+    expect(validateIdentitySelection(both)).toEqual({ ok: true });
+    expect(toggleIdentitySelection(['youth_league.finance'], deputy)).toEqual([
+      'youth_league.finance',
+      deputy,
+    ]);
+    expect(identityLabels(both)).toEqual(['办公室·新生组副书记', '团委财务负责人']);
+    expect(toggleIdentitySelection(both, 'youth_league.finance')).toEqual([deputy]);
+  });
   it('contains every approved organization section in display order', () => {
     expect(DEVELOPMENT_IDENTITY_SECTIONS.map(({ id }) => id)).toEqual([
       'counselors',

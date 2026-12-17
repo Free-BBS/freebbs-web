@@ -185,6 +185,20 @@
   font-family: var(--font-latin);
   color: var(--action-primary);
 }
+.ft-team-budget {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 24px 18px;
+  color: var(--color-muted);
+  font-size: 15px;
+  line-height: 1.7;
+}
+.ft-team-budget span {
+  flex: 1 1 285px;
+}
 .ft-table-scroll {
   overflow-x: auto;
 }

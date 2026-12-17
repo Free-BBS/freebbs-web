@@ -1,12 +1,24 @@
 import type { FinanceBudgetProject } from './finance-tracking.js';
 
 /** These four source sections share one allowance despite their numbered detail rows. */
-const COMMON_BUDGET_SECTIONS = new Set(['2-8', '3-5', '4-6', '5-4']);
+const TEAM_BUDGET_DEPARTMENTS = new Map([
+  ['2-8', 'youth_league.common'],
+  ['3-5', 'student_union.common'],
+  ['4-6', 'science_association.common'],
+  ['5-4', 'media_center.common'],
+]);
+
+/** A matching number alone never grants access to an unrelated department's budget. */
+export function isFinanceTeamBudget(
+  project: Pick<FinanceBudgetProject, 'departmentId' | 'code'>,
+): boolean {
+  return TEAM_BUDGET_DEPARTMENTS.get(financeBudgetPoolCode(project.code)) === project.departmentId;
+}
 
 export function financeBudgetPoolCode(code: string): string {
   const trimmed = code.trim();
   const match = /^(\d+-\d+)(?:-\d+)*$/.exec(trimmed);
-  return match && COMMON_BUDGET_SECTIONS.has(match[1]) ? match[1] : trimmed;
+  return match && TEAM_BUDGET_DEPARTMENTS.has(match[1]) ? match[1] : trimmed;
 }
 
 export function financeBudgetPoolKey(
@@ -46,7 +58,7 @@ export function financeBudgetPools(projects: readonly FinanceBudgetProject[]): F
     const ordered = [...members].sort(compareSource);
     const code = financeBudgetPoolCode(ordered[0].code);
     const representative = ordered.find((project) => project.code === code) ?? ordered[0];
-    const isCommon = COMMON_BUDGET_SECTIONS.has(code);
+    const isCommon = TEAM_BUDGET_DEPARTMENTS.has(code);
     return {
       ...representative,
       code,

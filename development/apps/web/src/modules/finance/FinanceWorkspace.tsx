@@ -5,6 +5,7 @@ import {
   FINANCE_INVOICE_CATEGORIES,
   financeClaimChecklist,
   financeClaimWarnings,
+  isFinanceTeamBudget,
   type FinanceBudgetInput,
   type FinanceBudgetSummary,
   type FinanceChannelBalance,
@@ -117,7 +118,12 @@ type Modal =
   | { kind: 'settings' }
   | { kind: 'workflow_settings' }
   | { kind: 'import' }
-  | { kind: 'claim'; paymentKind: FinanceClaimInput['kind']; claim?: FinanceClaimView }
+  | {
+      kind: 'claim';
+      paymentKind: FinanceClaimInput['kind'];
+      claim?: FinanceClaimView;
+      teamBudget?: FinanceBudgetSummary;
+    }
   | { kind: 'detail'; id: string }
   | { kind: 'action'; claim: FinanceClaimView; action: FinanceClaimAction }
   | null;
@@ -301,12 +307,14 @@ export function FinanceWorkspace({ page, client, user: suppliedUser }: FinanceWo
   const departmentOptions = departments.filter(
     (item) => !organization || item.portId === organization,
   );
+  const inScope = (id: string) =>
+    (!department || id === department) &&
+    (!organization || departmentById.get(id)?.portId === organization);
   const projectOptions = (data?.projects ?? [])
     .filter(
       (project) =>
         (!year || project.year === year) &&
-        (!organization || departmentById.get(project.departmentId)?.portId === organization) &&
-        (!department || project.departmentId === department),
+        (inScope(project.departmentId) || project.teamApplicantDepartmentIds?.some(inScope)),
     )
     .sort(
       (left, right) =>
@@ -314,6 +322,12 @@ export function FinanceWorkspace({ page, client, user: suppliedUser }: FinanceWo
         left.name.localeCompare(right.name, 'zh-CN'),
     );
   const departmentName = (id: string) => departments.find((item) => item.id === id)?.name ?? id;
+  const teamScope = (claim: FinanceClaimView, project?: FinanceBudgetSummary) => {
+    if (claim.kind !== 'reimbursement' || !project || !isFinanceTeamBudget(project)) return '';
+    return claim.teamApplicantDepartmentId
+      ? `${departmentName(claim.teamApplicantDepartmentId)}团建`
+      : '全组织统一团建';
+  };
   const projects = projectOptions.filter(
     (project) =>
       (!selectedProject || project.id === selectedProject) &&
@@ -333,8 +347,8 @@ export function FinanceWorkspace({ page, client, user: suppliedUser }: FinanceWo
     .filter(
       (claim) =>
         (!year || projectById.get(claim.projectId)?.year === year) &&
-        (!organization || departmentById.get(claim.departmentId)?.portId === organization) &&
-        (!department || claim.departmentId === department) &&
+        (inScope(claim.departmentId) ||
+          (claim.teamApplicantDepartmentId && inScope(claim.teamApplicantDepartmentId))) &&
         (!selectedProject || projectById.get(claim.projectId)?.id === selectedProject) &&
         (!status || claim.status === status) &&
         (!paymentKind || claim.kind === paymentKind) &&
@@ -343,7 +357,7 @@ export function FinanceWorkspace({ page, client, user: suppliedUser }: FinanceWo
           claim.canEdit ||
           claim.allowedActions.some((action) => action !== 'withdraw')) &&
         (!search ||
-          `${financeClaimTitle(claim)} ${claim.submitterDisplayName} ${projectById.get(claim.projectId)?.code ?? ''} ${projectById.get(claim.projectId)?.name ?? ''}`
+          `${financeClaimTitle(claim)} ${claim.submitterDisplayName} ${teamScope(claim, projectById.get(claim.projectId))} ${projectById.get(claim.projectId)?.code ?? ''} ${projectById.get(claim.projectId)?.name ?? ''}`
             .toLowerCase()
             .includes(search.trim().toLowerCase())),
     )
@@ -354,7 +368,16 @@ export function FinanceWorkspace({ page, client, user: suppliedUser }: FinanceWo
         (left.id < right.id ? -1 : left.id > right.id ? 1 : 0),
     );
   const years = [...new Set(data?.projects.map((project) => project.year) ?? [])].sort().reverse();
-  const total = projects.reduce(
+  // A department may spend against an organization-wide balance, but does not own that amount.
+  const ownProjects = projects.filter(
+    (project) =>
+      !project.teamApplicantDepartmentIds ||
+      (inScope(project.departmentId) &&
+        (department === project.departmentId ||
+          project.teamApplicantDepartmentIds.includes(project.departmentId))),
+  );
+  const separateShared = ownProjects.length > 0 && ownProjects.length < projects.length;
+  const total = (separateShared ? ownProjects : projects).reduce(
     (sum, project) => {
       for (const balance of [project.reimbursement, project.directPayment]) {
         sum.allocated += balance.allocatedCents;
@@ -370,6 +393,19 @@ export function FinanceWorkspace({ page, client, user: suppliedUser }: FinanceWo
   const hasAccess = Boolean(data?.canManageBudget || departments.length);
   const detail =
     modal?.kind === 'detail' ? data?.claims.find((claim) => claim.id === modal.id) : undefined;
+  const detailGuide = data && detail ? financeGuideFor(data, detail.departmentId) : undefined;
+  const isOfficer = Boolean(detailGuide && data?.officerPortIds?.includes(detailGuide.portId));
+  const teamBudget =
+    modal?.kind === 'claim' && modal.paymentKind === 'reimbursement'
+      ? (modal.teamBudget ??
+        data?.projects.find(
+          (p) =>
+            p.teamApplicantDepartmentIds &&
+            (selectedProject
+              ? p.id === selectedProject
+              : p.departmentId === department && p.year === year),
+        ))
+      : undefined;
 
   return (
     <section className="module-page ft-workspace" aria-label="财务同步系统">
@@ -532,7 +568,7 @@ export function FinanceWorkspace({ page, client, user: suppliedUser }: FinanceWo
                   const id = event.target.value;
                   setSelectedProject(id);
                   const project = data.projects.find((item) => item.id === id);
-                  if (project) {
+                  if (project && !project.teamApplicantDepartmentIds) {
                     setDepartment(project.departmentId);
                     setOrganization(departmentById.get(project.departmentId)?.portId ?? '');
                   }
@@ -597,7 +633,10 @@ export function FinanceWorkspace({ page, client, user: suppliedUser }: FinanceWo
           {page === 'budget' ? (
             <>
               <div className="ft-metrics" aria-label="当前筛选范围预算汇总">
-                <Metric label="已批准预算" cents={total.allocated} />
+                <Metric
+                  label={projects.length > 0 && !ownProjects.length ? '组织共享额度' : '已批准预算'}
+                  cents={total.allocated}
+                />
                 <Metric label="在途" cents={total.department + total.school} tone="pending" />
                 <Metric label="已报（收到款项）" cents={total.received} />
                 <Metric
@@ -607,60 +646,88 @@ export function FinanceWorkspace({ page, client, user: suppliedUser }: FinanceWo
                 />
               </div>
               <p className="ft-explanation">
+                {separateShared ? '组织团建额度单独列出，不计入上方部门预算。' : null}
                 没花 = 批准额度 − 在途 − 已报。报销与代发分别核算；草稿、驳回和撤回不占额度。
               </p>
               {projects.length ? (
                 <div className="ft-projects">
-                  {projects.map((project) => (
-                    <article className="ft-project" key={project.id}>
-                      <header>
-                        <div>
-                          <span className="ft-eyebrow">
-                            {project.year} · {departmentName(project.departmentId)}
-                          </span>
-                          <h3>
-                            <span className="ft-project-code">{project.code}</span>
-                            {project.name}
-                          </h3>
-                        </div>
-                        {data.canManageBudget && (project.memberProjectIds?.length ?? 1) === 1 ? (
-                          <button
-                            type="button"
-                            aria-label={`编辑预算 ${project.name}`}
-                            onClick={() => open({ kind: 'project', project })}
-                          >
-                            编辑预算
-                          </button>
+                  {[...projects]
+                    .sort(
+                      (a, b) =>
+                        Number(!!b.teamApplicantDepartmentIds) -
+                        Number(!!a.teamApplicantDepartmentIds),
+                    )
+                    .map((project) => (
+                      <article className="ft-project" key={project.id}>
+                        <header>
+                          <div>
+                            <span className="ft-eyebrow">
+                              {project.year} · {departmentName(project.departmentId)}
+                            </span>
+                            <h3>
+                              <span className="ft-project-code">{project.code}</span>
+                              {project.name}
+                            </h3>
+                          </div>
+                          {data.canManageBudget && (project.memberProjectIds?.length ?? 1) === 1 ? (
+                            <button
+                              type="button"
+                              aria-label={`编辑预算 ${project.name}`}
+                              onClick={() => open({ kind: 'project', project })}
+                            >
+                              编辑预算
+                            </button>
+                          ) : null}
+                        </header>
+                        {project.teamApplicantDepartmentIds?.length &&
+                        project.reimbursementCents > 0 ? (
+                          <div className="ft-team-budget">
+                            <span>
+                              各部门与全组织统一团建共用此额度。校财务系统由本组织经费负责人统一提交。
+                            </span>
+                            <button
+                              type="button"
+                              className="primary-button"
+                              onClick={() =>
+                                open({
+                                  kind: 'claim',
+                                  paymentKind: 'reimbursement',
+                                  teamBudget: project,
+                                })
+                              }
+                            >
+                              申请团建报销
+                            </button>
+                          </div>
                         ) : null}
-                      </header>
-                      <div className="ft-table-scroll">
-                        <table className="ft-balance-table">
-                          <caption className="ft-sr-only">{project.name} 分项余额</caption>
-                          <thead>
-                            <tr>
-                              <th scope="col">类型</th>
-                              <th scope="col">批准额度</th>
-                              <th scope="col">没花</th>
-                              <th scope="col">在途</th>
-                              <th scope="col">已报（收到款项）</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            <BalanceRow label="报销" value={project.reimbursement} />
-                            <BalanceRow label="代发" value={project.directPayment} />
-                          </tbody>
-                        </table>
-                      </div>
-                      {(project.memberProjectIds?.length ?? 1) > 1 && data.canManageBudget ? (
-                        <p className="ft-project-note">
-                          {data.canImportBudget === true
-                            ? '此额度池合并核算多个预算条目，请通过 Excel 导入更新原始预算。'
-                            : '此额度池由多个预算条目合计。请联系有导入权限的负责人更新原始预算。'}
-                        </p>
-                      ) : null}
-                      {project.notes ? <p className="ft-project-note">{project.notes}</p> : null}
-                    </article>
-                  ))}
+                        <div className="ft-table-scroll">
+                          <table className="ft-balance-table">
+                            <caption className="ft-sr-only">{project.name} 分项余额</caption>
+                            <thead>
+                              <tr>
+                                <th scope="col">类型</th>
+                                <th scope="col">批准额度</th>
+                                <th scope="col">没花</th>
+                                <th scope="col">在途</th>
+                                <th scope="col">已报（收到款项）</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              <BalanceRow label="报销" value={project.reimbursement} />
+                              <BalanceRow label="代发" value={project.directPayment} />
+                            </tbody>
+                          </table>
+                        </div>
+                        {(project.memberProjectIds?.length ?? 1) > 1 && data.canManageBudget ? (
+                          <p className="ft-project-note">
+                            {data.canImportBudget === true
+                              ? '此额度池合并核算多个预算条目，请通过 Excel 导入更新原始预算。'
+                              : '此额度池由多个预算条目合计。请联系有导入权限的负责人更新原始预算。'}
+                          </p>
+                        ) : null}
+                        {project.notes ? <p className="ft-project-note">{project.notes}</p> : null}
+                      </article>
+                    ))}
                 </div>
               ) : (
                 <AsyncState
@@ -690,6 +757,9 @@ export function FinanceWorkspace({ page, client, user: suppliedUser }: FinanceWo
                         <header>
                           <div>
                             <span className="ft-eyebrow">
+                              {teamScope(claim, project) && (
+                                <strong>{teamScope(claim, project)} · </strong>
+                              )}
                               {departmentName(claim.departmentId)} · {kindLabel(claim.kind)}
                             </span>
                             <h3>
@@ -841,7 +911,16 @@ export function FinanceWorkspace({ page, client, user: suppliedUser }: FinanceWo
           key={modal.claim?.id ?? 'new-claim'}
           data={data}
           kind={modal.paymentKind}
-          initialSelection={{ year, organization, department, projectId: selectedProject }}
+          initialSelection={
+            teamBudget
+              ? {
+                  year: teamBudget.year,
+                  organization: department === teamBudget.departmentId ? '' : organization,
+                  department: department === teamBudget.departmentId ? '' : department,
+                  projectId: teamBudget.id,
+                }
+              : { year, organization, department, projectId: selectedProject }
+          }
           client={activeClient}
           claim={modal.claim}
           pending={pending}
@@ -870,6 +949,7 @@ export function FinanceWorkspace({ page, client, user: suppliedUser }: FinanceWo
                               !previousIds.has(claim.id) &&
                               claim.submitterUid === actorUid &&
                               claim.projectId === input.projectId &&
+                              claim.teamApplicantDepartmentId === input.teamApplicantDepartmentId &&
                               claim.kind === input.kind &&
                               claim.status === 'draft',
                           )
@@ -972,6 +1052,14 @@ export function FinanceWorkspace({ page, client, user: suppliedUser }: FinanceWo
             ) : null}
             <BudgetNotice text={budgetWarning(detail, projectById.get(detail.projectId))} />
             <dl className="ft-detail-list">
+              {teamScope(detail, projectById.get(detail.projectId)) && (
+                <>
+                  <dt>团建范围</dt>
+                  <dd>{teamScope(detail, projectById.get(detail.projectId))}</dd>
+                  <dt>经费归属</dt>
+                  <dd>{departmentName(detail.departmentId)}</dd>
+                </>
+              )}
               <dt>提交人</dt>
               <dd>{detail.submitterDisplayName}</dd>
               <dt>
@@ -1010,13 +1098,15 @@ export function FinanceWorkspace({ page, client, user: suppliedUser }: FinanceWo
               <dt>材料与办理确认</dt>
               <dd>
                 {detail.checklist
-                  ? financeClaimChecklist(detail, financeGuideFor(data!, detail.departmentId)).map(
-                      (item) => (
-                        <div key={item.key}>
-                          {detail.checklist?.includes(item.key) ? '✓' : '○'} {item.label}
-                        </div>
-                      ),
-                    )
+                  ? financeClaimChecklist(
+                      detail,
+                      detailGuide,
+                      isOfficer && detail.submitterUid === user?.uid,
+                    ).map((item) => (
+                      <div key={item.key}>
+                        {detail.checklist?.includes(item.key) ? '✓' : '○'} {item.label}
+                      </div>
+                    ))
                   : detail.materials.length
                     ? detail.materials.map((material, index) => <div key={index}>{material}</div>)
                     : '未填写'}
@@ -1067,7 +1157,8 @@ export function FinanceWorkspace({ page, client, user: suppliedUser }: FinanceWo
               </div>
             ) : null}
             <FinanceGuide
-              guide={financeGuideFor(data!, detail.departmentId)}
+              guide={detailGuide}
+              isOfficer={isOfficer}
               kind={detail.kind}
               client={activeClient}
             />
@@ -1318,7 +1409,12 @@ function ActionDialog({
   const [checklist, setChecklist] = useState(claim.checklist ?? []);
   const [localError, setLocalError] = useState<string | null>(null);
   const guide = financeGuideFor(data, claim.departmentId);
-  const requirements = financeClaimChecklist(claim, guide);
+  const isOfficer = Boolean(guide && data.officerPortIds?.includes(guide.portId));
+  const requirements = financeClaimChecklist(claim, guide, isOfficer);
+  const project = data.projects.find(
+    (p) => p.id === claim.projectId || p.memberProjectIds?.includes(claim.projectId),
+  );
+  const departmentName = (id: string) => data.departments.find((d) => d.id === id)?.name ?? id;
   const description =
     action === 'confirm_received'
       ? `请核实 ${money(claim.amountCents)} 已实际到账，确认后计入已报金额。`
@@ -1377,12 +1473,27 @@ function ActionDialog({
       }}
     >
       <div className="ft-form">
+        {claim.kind === 'reimbursement' && project && isFinanceTeamBudget(project) ? (
+          <p className="ft-explanation">
+            {claim.teamApplicantDepartmentId
+              ? `申请部门为${departmentName(claim.teamApplicantDepartmentId)}`
+              : '全组织统一团建'}
+            ，使用{departmentName(claim.departmentId)}（{project.code}）。
+            同一笔支出只需申请一次，校财务系统由本组织经费负责人统一提交。
+          </p>
+        ) : null}
         {['submit', 'approve', 'record_school_submission'].includes(action) ? (
           <BudgetNotice text={budgetNotice} />
         ) : null}
         {action === 'submit' ? (
           <>
-            <FinanceGuide guide={guide} kind={claim.kind} client={client} embedded />
+            <FinanceGuide
+              guide={guide}
+              kind={claim.kind}
+              client={client}
+              embedded
+              isOfficer={isOfficer}
+            />
             {financeClaimWarnings(claim).map((warning) => (
               <p className="ft-warning" role="alert" key={warning}>
                 ⚠ {warning}
