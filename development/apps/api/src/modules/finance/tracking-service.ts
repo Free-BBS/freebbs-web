@@ -24,6 +24,8 @@ import {
   financeBudgetPools,
   financeBudgetPoolOverlaps,
   financeBudgetPoolCode,
+  departmentById,
+  isFinanceTeamBudget,
   financeWorkflowPort,
   FINANCE_INVOICE_CATEGORIES,
   FINANCE_MATERIAL_SITUATIONS,
@@ -35,6 +37,8 @@ import { parseFinanceBudgetWorkbook, type FinanceImportParseOptions } from './im
 import {
   canImportFinanceBudget,
   financeDepartmentAccess,
+  financeOfficerPorts,
+  hasDepartmentAppointment,
   isFinanceFinalReviewer,
 } from './shared-access.js';
 import {
@@ -468,12 +472,56 @@ export class FinanceTrackingService {
     );
   }
 
+  /** Sharing a pool never grants read or write access to the rest of the common directory. */
+  private teamApplicants(state: FinanceLedger, actor: UserContext, project: FinanceBudgetProject) {
+    if (!isFinanceTeamBudget(project)) return [];
+    const funding = state.settings.departments.find(({ id }) => id === project.departmentId);
+    if (!funding || funding.id !== `${funding.portId}.common` || funding.teamId) return [];
+    const wholeOrganization = this.canSubmit(state, actor, funding.id, 'reimbursement');
+    return state.settings.departments
+      .filter((department) => {
+        if (department.id === funding.id) return wholeOrganization;
+        if (
+          department.teamId ||
+          departmentById(department.id)?.organizationKey !== funding.portId ||
+          financeWorkflowPort(department) !== funding.portId
+        )
+          return false;
+        // Work-port oversight alone is not a department appointment.
+        return wholeOrganization
+          ? this.canSubmit(state, actor, department.id, 'reimbursement')
+          : hasDepartmentAppointment(actor, department);
+      })
+      .map(({ id }) => id);
+  }
+
+  private mayFile(
+    state: FinanceLedger,
+    actor: UserContext,
+    input: Pick<FinanceClaimInput, 'projectId' | 'kind' | 'teamApplicantDepartmentId'>,
+  ): boolean {
+    const project = state.projects.find(({ id }) => id === input.projectId);
+    if (!project) return false;
+    if (input.teamApplicantDepartmentId !== undefined) {
+      return (
+        input.kind === 'reimbursement' &&
+        input.teamApplicantDepartmentId !== project.departmentId &&
+        this.teamApplicants(state, actor, project).includes(input.teamApplicantDepartmentId)
+      );
+    }
+    return this.canSubmit(state, actor, project.departmentId, input.kind);
+  }
+
   private claimReadable(
     state: FinanceLedger,
     actor: UserContext,
     claim: FinanceTrackingClaim,
   ): boolean {
-    if (!this.readable(state, actor, claim.departmentId)) return false;
+    if (
+      !this.readable(state, actor, claim.departmentId) &&
+      !(claim.teamApplicantDepartmentId && this.mayFile(state, actor, claim))
+    )
+      return false;
     const neverSubmitted = !claim.history.some((event) => event.action === 'submit');
     const privateDraft =
       claim.status === 'draft' || (claim.status === 'withdrawn' && neverSubmitted);
@@ -497,11 +545,11 @@ export class FinanceTrackingService {
     actor: UserContext,
     claim: FinanceTrackingClaim,
   ): FinanceClaimAction[] {
-    if (actor.previewing || !this.readable(state, actor, claim.departmentId)) return [];
+    if (actor.previewing || !this.claimReadable(state, actor, claim)) return [];
     const actions: FinanceClaimAction[] = [];
     const creator = actor.uid === claim.submitterUid;
     const editable = claim.status === 'draft' || claim.status === 'returned';
-    if (creator && this.canSubmit(state, actor, claim.departmentId, claim.kind)) {
+    if (creator && this.mayFile(state, actor, claim)) {
       if (editable) actions.push('submit');
       if (editable || claim.status === 'department_review') actions.push('withdraw');
       if (claim.status === 'school_review') actions.push('confirm_received');
@@ -548,13 +596,37 @@ export class FinanceTrackingService {
         settings: null,
       };
     }
-    const departments = state.settings.departments.filter(({ id }) =>
+    const readableDepartments = state.settings.departments.filter(({ id }) =>
       this.readable(state, actor, id),
     );
+    const readableIds = new Set(readableDepartments.map(({ id }) => id));
+    const sharedIds = new Set<string>();
+    const projects = financeBudgetPools(
+      state.projects.filter(
+        (project) => readableIds.has(project.departmentId) || isFinanceTeamBudget(project),
+      ),
+    ).flatMap((project): FinanceBudgetSummary[] => {
+      const fullAccess = readableIds.has(project.departmentId);
+      const applicants = this.teamApplicants(state, actor, project);
+      if (!fullAccess && !applicants.length) return [];
+      const summary = summarize(project, state.claims);
+      if (applicants.length) summary.teamApplicantDepartmentIds = applicants;
+      if (!fullAccess) {
+        sharedIds.add(project.departmentId);
+        summary.notes = '';
+      }
+      return [summary];
+    });
+    const departments = [
+      ...readableDepartments,
+      ...state.settings.departments
+        .filter(({ id }) => sharedIds.has(id))
+        .map(({ id, name, portId }) => ({ id, name, portId })),
+    ];
     const submittableDepartments = (kind: FinancePaymentKind) =>
       actor.previewing
         ? []
-        : departments
+        : readableDepartments
             .filter(({ id }) => this.canSubmit(state, actor, id, kind))
             .map(({ id }) => id);
     return snapshot({
@@ -566,9 +638,8 @@ export class FinanceTrackingService {
       departments,
       submittableDepartmentIds: submittableDepartments('direct_payment'),
       reimbursementDepartmentIds: submittableDepartments('reimbursement'),
-      projects: financeBudgetPools(
-        state.projects.filter(({ departmentId }) => this.readable(state, actor, departmentId)),
-      ).map((project) => summarize(project, state.claims)),
+      officerPortIds: financeOfficerPorts(actor, readableDepartments),
+      projects,
       claims: state.claims
         .filter((claim) => this.claimReadable(state, actor, claim))
         .map((claim): FinanceClaimView => ({
@@ -576,7 +647,7 @@ export class FinanceTrackingService {
           canEdit:
             !actor.previewing &&
             claim.submitterUid === actor.uid &&
-            this.canSubmit(state, actor, claim.departmentId, claim.kind) &&
+            this.mayFile(state, actor, claim) &&
             (claim.status === 'draft' || claim.status === 'returned'),
           allowedActions: this.allowedActions(state, actor, claim),
         })),
@@ -939,7 +1010,8 @@ export class FinanceTrackingService {
       for (const department of state.settings.departments) {
         const replacement = nextDepartments.find(({ id }) => id === department.id);
         if (
-          state.projects.some((project) => project.departmentId === department.id) &&
+          (state.projects.some((project) => project.departmentId === department.id) ||
+            state.claims.some((claim) => claim.teamApplicantDepartmentId === department.id)) &&
           (!replacement ||
             replacement.portId !== department.portId ||
             replacement.teamId !== department.teamId)
@@ -1047,6 +1119,11 @@ export class FinanceTrackingService {
       if (project.revision !== revision) conflict();
       this.validateProject(state, input, id);
       if (
+        !isFinanceTeamBudget(input) &&
+        state.claims.some((claim) => claim.projectId === id && claim.teamApplicantDepartmentId)
+      )
+        fail(409, 'finance_project_in_use', '已有部门申请的团建项目不能改为其他预算');
+      if (
         !actor.rootAdmin &&
         project.departmentId !== input.departmentId &&
         state.settings.departments.some(
@@ -1073,11 +1150,11 @@ export class FinanceTrackingService {
   private claimProject(
     state: FinanceLedger,
     actor: UserContext,
-    projectId: string,
-    kind: FinancePaymentKind,
+    input: FinanceClaimInput,
   ): FinanceBudgetProject {
+    const { projectId, kind } = input;
     const project = state.projects.find(({ id }) => id === projectId);
-    if (!project || !this.canSubmit(state, actor, project.departmentId, kind)) forbidden();
+    if (!project || !this.mayFile(state, actor, input)) forbidden();
     const pool = financeBudgetPools(state.projects).find((item) =>
       item.memberProjectIds.includes(projectId),
     );
@@ -1102,7 +1179,7 @@ export class FinanceTrackingService {
         'work_proof',
       );
     return this.change(actor, (state) => {
-      const project = this.claimProject(state, actor, input.projectId, input.kind);
+      const project = this.claimProject(state, actor, input);
       const { duplicate, receipt } = this.creation(state, actor, 'claim', requestId, input);
       if (duplicate) return;
       const at = new Date().toISOString();
@@ -1162,25 +1239,24 @@ export class FinanceTrackingService {
       );
     return this.change(actor, (state) => {
       const claim = this.visibleClaim(state, actor, id);
-      if (
-        claim.submitterUid !== actor.uid ||
-        !this.canSubmit(state, actor, claim.departmentId, claim.kind)
-      )
-        forbidden();
+      if (claim.submitterUid !== actor.uid || !this.mayFile(state, actor, claim)) forbidden();
       if (claim.revision !== revision) conflict();
       if (claim.status !== 'draft' && claim.status !== 'returned')
         fail(409, 'finance_claim_not_editable', '只有草稿或退回的记录可以修改');
-      const project = this.claimProject(state, actor, input.projectId, input.kind);
+      const project = this.claimProject(state, actor, input);
       const before = snapshot(claim);
       const at = new Date().toISOString();
       const situationsChanged =
+        claim.teamApplicantDepartmentId !== input.teamApplicantDepartmentId ||
+        claim.departmentId !== project.departmentId ||
         JSON.stringify([...(claim.materialSituations ?? [])].sort()) !==
-        JSON.stringify([...(input.materialSituations ?? [])].sort());
+          JSON.stringify([...(input.materialSituations ?? [])].sort());
       Object.assign(claim, snapshot(input), {
         invoiceLines: input.kind === 'reimbursement' ? input.invoiceLines : undefined,
         directPayment: input.kind === 'direct_payment' ? input.directPayment : undefined,
         materialSituations: input.materialSituations,
         checklist: situationsChanged ? [] : input.checklist,
+        teamApplicantDepartmentId: input.teamApplicantDepartmentId,
         departmentId: project.departmentId,
         revision: claim.revision + 1,
         updatedAt: at,

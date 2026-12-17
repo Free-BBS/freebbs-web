@@ -4,6 +4,7 @@ import {
   financeWorkPortRoleScope,
   type FinanceDepartment,
   type FinancePaymentKind,
+  type FinancePortId,
   type RoleKey,
   type ScopeRef,
 } from '@freebbs-development/contracts';
@@ -65,7 +66,7 @@ function coversDepartment(scope: ScopeRef, department: FinanceDepartment): boole
   );
 }
 
-const financeOfficers: Partial<Record<RoleKey, string>> = {
+const financeOfficers: Partial<Record<RoleKey, FinancePortId>> = {
   'youth_league.finance': 'youth_league',
   'student_union.finance': 'student_union',
   'science_association.office.vice_chair': 'science_association',
@@ -73,6 +74,24 @@ const financeOfficers: Partial<Record<RoleKey, string>> = {
   'sports.finance': 'sports',
   'bbs.finance': 'bbs',
 };
+
+/** Do not infer a school-system appointment from approval rights or a person's name. */
+export function financeOfficerPorts(actor: AuthorizationContext, departments: FinanceDepartment[]) {
+  const ports = new Set<FinancePortId>();
+  for (const { roleKey, scope } of appointments(actor)) {
+    const port = financeOfficers[roleKey];
+    if (!port) continue;
+    const exact = financeWorkPortRoleScope(roleKey);
+    if (
+      exact
+        ? scope.type === exact.type && scope.id === exact.id
+        : departments.some((d) => financeOrganization(d) === port && coversDepartment(scope, d))
+    )
+      ports.add(port);
+  }
+  return [...ports];
+}
+
 const organizationLeads: Partial<Record<RoleKey, string>> = {
   'student_union.executive_president': 'student_union',
   'student_union.presidium': 'student_union',
@@ -85,6 +104,24 @@ const organizationLeads: Partial<Record<RoleKey, string>> = {
   'bbs.lead': 'bbs',
 };
 
+function departmentAppointments(actor: AuthorizationContext, department: FinanceDepartment) {
+  const directoryId = department.id === 'youth_league.tms' ? 'tms.position' : department.id;
+  const definition = DEPARTMENT_DIRECTORY.find(({ id }) => id === directoryId);
+  return appointments(actor).filter(
+    ({ roleKey }) =>
+      definition?.roleKeys.includes(roleKey) && !/(?:[._]member|\.student)$/.test(roleKey),
+  );
+}
+
+export function hasDepartmentAppointment(
+  actor: AuthorizationContext,
+  department: FinanceDepartment,
+) {
+  return departmentAppointments(actor, department).some(({ scope }) =>
+    coversDepartment(scope, department),
+  );
+}
+
 export function financeDepartmentAccess(
   actor: AuthorizationContext,
   department: FinanceDepartment,
@@ -95,18 +132,12 @@ export function financeDepartmentAccess(
     const exact = financeWorkPortRoleScope(roleKey);
     return !exact || (scope.type === exact.type && scope.id === exact.id);
   });
-  const directoryId = department.id === 'youth_league.tms' ? 'tms.position' : department.id;
-  const definition = DEPARTMENT_DIRECTORY.find(({ id }) => id === directoryId);
-  const departmentGrants = grants.filter(
-    ({ roleKey }) =>
-      definition?.roleKeys.includes(roleKey) && !/(?:[._]member|\.student)$/.test(roleKey),
-  );
-  const ownDepartment = departmentGrants.some(({ scope }) => coversDepartment(scope, department));
+  const ownDepartment = hasDepartmentAppointment(actor, department);
   const tmsDepartment =
-    directoryId !== department.id &&
-    departmentGrants.some(
+    department.id === 'youth_league.tms' &&
+    departmentAppointments(actor, department).some(
       ({ scope }) =>
-        (scope.type === 'department' && scope.id === directoryId) ||
+        (scope.type === 'department' && scope.id === 'tms.position') ||
         (['social_organization', 'social_org'].includes(scope.type) && scope.id === 'tms'),
     );
   const officer = grants.some(({ roleKey, scope }) =>

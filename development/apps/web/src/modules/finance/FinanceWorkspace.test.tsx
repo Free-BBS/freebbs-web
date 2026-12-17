@@ -142,6 +142,78 @@ function setup(data: FinanceTrackingPayload, page: 'budget' | 'claims' = 'budget
 }
 
 describe('FinanceWorkspace', () => {
+  const arts = 'student_union.arts_center';
+  const commonId = 'student_union.common';
+  const shared = {
+    ...project,
+    id: 'union-team',
+    code: '3-5',
+    name: '团建与部门建设',
+    departmentId: commonId,
+    teamApplicantDepartmentIds: [arts],
+    reimbursementCents: 1200000,
+    directPaymentCents: 0,
+    reimbursement: {
+      ...project.reimbursement,
+      allocatedCents: 1200000,
+      remainingCents: 650000,
+      departmentReviewCents: 400000,
+      schoolReviewCents: 0,
+      receivedCents: 150000,
+    },
+    directPayment: { ...project.directPayment, allocatedCents: 0, remainingCents: 0 },
+  };
+  const artsView = (): FinanceTrackingPayload =>
+    fixture({
+      departments: [
+        { id: arts, name: '文艺中心', portId: 'student_union' },
+        { id: commonId, name: '学生会公共预算', portId: 'student_union' },
+      ],
+      submittableDepartmentIds: [arts],
+      reimbursementDepartmentIds: [arts],
+      projects: [{ ...project, departmentId: arts }, shared],
+      claims: [],
+    });
+
+  it('shows the shared student union balance to arts without counting it as an arts allocation', async () => {
+    setup(artsView());
+    const metrics = await screen.findByLabelText('当前筛选范围预算汇总');
+    expect(metrics).toHaveTextContent('1,500.00');
+    expect(metrics).not.toHaveTextContent('13,500.00');
+    await userEvent.selectOptions(screen.getByLabelText('部门'), arts);
+    expect(screen.getByRole('table', { name: '团建与部门建设 分项余额' })).toHaveTextContent(
+      '6,500.00',
+    );
+    await userEvent.selectOptions(screen.getByLabelText('项目'), shared.id);
+    expect(screen.getByLabelText('部门')).toHaveValue(arts);
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    await userEvent.click(screen.getByRole('button', { name: '申请团建报销' }));
+    const editor = within(screen.getByRole('dialog', { name: '新增报销' }));
+    expect(editor.getByLabelText('所属部门')).toHaveValue(arts);
+    expect(editor.getByLabelText('预算项目')).toHaveValue(shared.id);
+    expect(editor.queryByRole('option', { name: '学生会公共预算' })).not.toBeInTheDocument();
+  });
+
+  it('keeps unified claims distinct when filtering and reviewing arts team applications', async () => {
+    const data = artsView();
+    data.reimbursementDepartmentIds = [arts, commonId];
+    data.officerPortIds = ['student_union'];
+    data.projects = [{ ...shared, teamApplicantDepartmentIds: [arts, commonId] }];
+    const unified = { ...claim, projectId: shared.id, departmentId: commonId };
+    data.claims = [unified, { ...unified, id: 'arts-only', teamApplicantDepartmentId: arts }];
+    setup(data, 'claims');
+    await screen.findAllByRole('article');
+    expect(screen.getByText(/全组织统一团建/)).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText('部门'), arts);
+    expect(screen.getByRole('article')).toHaveTextContent('文艺中心团建');
+    expect(screen.getByRole('article')).toHaveTextContent('学生会公共预算');
+    await userEvent.click(screen.getByRole('button', { name: '查看详情' }));
+    const detail = within(screen.getByRole('dialog'));
+    expect(detail.getByText('文艺中心团建')).toBeInTheDocument();
+    expect(detail.getByText('学生会公共预算')).toBeInTheDocument();
+    expect(detail.getByText('本工作口经费负责人')).toBeInTheDocument();
+  });
+
   it.each(['budget', 'claims'] as const)(
     'cascades authorized organization, department and project filters on the %s page and clears stale selections',
     async (page) => {

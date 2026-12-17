@@ -80,6 +80,8 @@ export type FinanceClaimAction =
   | 'confirm_received';
 export interface FinanceClaimInput {
   projectId: string;
+  /** Department requesting reimbursement from its organization's shared team budget. */
+  teamApplicantDepartmentId?: string;
   kind: FinancePaymentKind;
   items: { description: string; quantity: string }[];
   amountCents: number;
@@ -128,6 +130,7 @@ export interface FinanceChecklistItem {
 export function financeClaimChecklist(
   input: Pick<FinanceClaimInput, 'kind' | 'invoiceLines' | 'materialSituations'>,
   guide?: FinanceWorkflowGuide,
+  isOfficer = false,
 ): FinanceChecklistItem[] {
   const items: FinanceChecklistItem[] = [
     { key: 'payee_confirmed', label: '已核对收款人姓名及学号' },
@@ -141,7 +144,9 @@ export function financeClaimChecklist(
     });
     items.push({
       key: 'school_authorization_acknowledged',
-      label: '已按指引核对学校系统录入及授权经费负责人的操作',
+      label: isOfficer
+        ? '已核对学校系统中的报销信息，将由我作为本工作口经费负责人办理'
+        : '已按指引核对学校系统录入及授权经费负责人的操作',
     });
     if (input.invoiceLines?.some((line) => line.amountCents > 100000))
       items.push({
@@ -224,6 +229,8 @@ export interface FinanceChannelBalance {
   overBudget: boolean;
 }
 export interface FinanceBudgetSummary extends FinanceBudgetProject {
+  /** Departments the current user can represent when applying against this shared pool. */
+  teamApplicantDepartmentIds?: string[];
   reimbursement: FinanceChannelBalance;
   directPayment: FinanceChannelBalance;
   memberProjectIds?: string[];
@@ -244,6 +251,8 @@ export interface FinanceTrackingPayload {
   /** Established submission scope. Also the reimbursement scope on older APIs. */
   submittableDepartmentIds: string[];
   reimbursementDepartmentIds?: string[];
+  /** Actual finance appointments, independent of ordinary positions or review privileges. */
+  officerPortIds?: FinancePortId[];
   projects: FinanceBudgetSummary[];
   claims: FinanceClaimView[];
   settings: FinanceTrackingSettings | null;

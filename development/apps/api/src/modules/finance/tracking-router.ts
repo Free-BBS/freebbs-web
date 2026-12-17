@@ -50,6 +50,7 @@ const externalDate = z
 const claim = z
   .object({
     projectId: identifier,
+    teamApplicantDepartmentId: identifier.optional(),
     kind: z.enum(['reimbursement', 'direct_payment']),
     items: z
       .array(
