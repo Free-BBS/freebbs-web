@@ -5,6 +5,7 @@ import {
   FINANCE_INVOICE_CATEGORIES,
   financeClaimChecklist,
   financeClaimWarnings,
+  financeInvoiceSummaryComplete,
   isFinanceTeamBudget,
   type FinanceBudgetInput,
   type FinanceBudgetSummary,
@@ -155,6 +156,55 @@ function BalanceRow({ label, value }: { label: string; value: FinanceChannelBala
       <td>{money(value.departmentReviewCents + value.schoolReviewCents)}</td>
       <td>{money(value.receivedCents)}</td>
     </tr>
+  );
+}
+
+function ClaimItems({ claim }: { claim: FinanceClaimView }) {
+  if (claim.invoiceSummary) {
+    const { count, description } = claim.invoiceSummary;
+    return (
+      <>
+        <dt>发票汇总</dt>
+        <dd>
+          {count ? `共 ${count} 张` : '张数未填写'}，合计 {money(claim.amountCents)}
+        </dd>
+        <dt>报销内容</dt>
+        <dd>{description || '未填写'}</dd>
+      </>
+    );
+  }
+  return (
+    <>
+      <dt>
+        {claim.invoiceLines?.length
+          ? '发票信息'
+          : claim.kind === 'direct_payment' && claim.directPayment
+            ? '工作内容'
+            : '原始购买明细'}
+      </dt>
+      <dd>
+        {claim.invoiceLines?.length ? (
+          claim.invoiceLines.map((line, index) => (
+            <div key={index}>
+              {FINANCE_INVOICE_CATEGORIES.find((item) => item.id === line.category)?.name} ·{' '}
+              {money(line.amountCents)} × {line.repeatCount} 张
+              {line.description ? ` · ${line.description}` : ''}
+            </div>
+          ))
+        ) : claim.directPayment ? (
+          <>
+            <div>{claim.directPayment.workContent || '未填写'}</div>
+            <div>时薪 {money(claim.directPayment.hourlyRateCents)}</div>
+          </>
+        ) : (
+          claim.items.map((item, index) => (
+            <div key={index}>
+              {item.description} × {item.quantity}
+            </div>
+          ))
+        )}
+      </dd>
+    </>
   );
 }
 
@@ -773,6 +823,10 @@ export function FinanceWorkspace({ page, client, user: suppliedUser }: FinanceWo
                             </h3>
                             <p>
                               {project?.code} {project?.name}
+                              {claim.invoiceSummary &&
+                                (claim.invoiceSummary.count
+                                  ? ` · 汇总 ${claim.invoiceSummary.count} 张`
+                                  : ' · 汇总报销')}
                             </p>
                           </div>
                           <div className="ft-claim-amount">
@@ -1062,35 +1116,7 @@ export function FinanceWorkspace({ page, client, user: suppliedUser }: FinanceWo
               )}
               <dt>提交人</dt>
               <dd>{detail.submitterDisplayName}</dd>
-              <dt>
-                {detail.invoiceLines?.length
-                  ? '发票信息'
-                  : detail.kind === 'direct_payment' && detail.directPayment
-                    ? '工作内容'
-                    : '原始购买明细'}
-              </dt>
-              <dd>
-                {detail.invoiceLines?.length ? (
-                  detail.invoiceLines.map((line, index) => (
-                    <div key={index}>
-                      {FINANCE_INVOICE_CATEGORIES.find((item) => item.id === line.category)?.name} ·{' '}
-                      {money(line.amountCents)} × {line.repeatCount} 张
-                      {line.description ? ` · ${line.description}` : ''}
-                    </div>
-                  ))
-                ) : detail.directPayment ? (
-                  <>
-                    <div>{detail.directPayment.workContent || '未填写'}</div>
-                    <div>时薪 {money(detail.directPayment.hourlyRateCents)}</div>
-                  </>
-                ) : (
-                  detail.items.map((item, index) => (
-                    <div key={index}>
-                      {item.description} × {item.quantity}
-                    </div>
-                  ))
-                )}
-              </dd>
+              <ClaimItems claim={detail} />
               <dt>收款人 / 学号</dt>
               <dd>
                 {detail.payeeName || '未填写'} / {detail.payeeStudentId || '未填写'}
@@ -1440,11 +1466,16 @@ function ActionDialog({
       onClose={onClose}
       onSubmit={async () => {
         if (action === 'submit') {
+          if (claim.invoiceSummary && !financeInvoiceSummaryComplete(claim)) {
+            setLocalError('请先编辑草稿，补全发票总张数、总金额和报销内容');
+            return;
+          }
           if (
             !claim.payeeName.trim() ||
             !claim.payeeStudentId.trim() ||
             claim.amountCents <= 0 ||
             (claim.kind === 'reimbursement' &&
+              !claim.invoiceSummary &&
               (!claim.invoiceLines?.length ||
                 claim.invoiceLines.some((line) => line.amountCents <= 0))) ||
             (claim.kind === 'direct_payment' &&
@@ -1473,6 +1504,11 @@ function ActionDialog({
       }}
     >
       <div className="ft-form">
+        {claim.invoiceSummary && (
+          <dl className="ft-detail-list">
+            <ClaimItems claim={claim} />
+          </dl>
+        )}
         {claim.kind === 'reimbursement' && project && isFinanceTeamBudget(project) ? (
           <p className="ft-explanation">
             {claim.teamApplicantDepartmentId

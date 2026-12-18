@@ -5,6 +5,7 @@ import {
   FINANCE_PORTS,
   financeClaimChecklist,
   financeClaimWarnings,
+  financeInvoiceSummaryComplete,
   financeWorkflowPort,
   isFinanceTeamBudget,
   type FinanceClaimInput,
@@ -71,6 +72,7 @@ export function financeClaimInputOf(
     externalSubmittedAt: claim.externalSubmittedAt,
     notes: claim.notes,
     ...(claim.invoiceLines ? { invoiceLines: claim.invoiceLines } : {}),
+    ...(claim.invoiceSummary ? { invoiceSummary: claim.invoiceSummary } : {}),
     ...(claim.kind === 'reimbursement' && claim.materialSituations
       ? { materialSituations: claim.materialSituations }
       : {}),
@@ -85,6 +87,7 @@ export function financeClaimTitle(claim: FinanceClaimInput) {
       claim.items.map((item) => item.description).join('、') ||
       '代发草稿'
     );
+  if (claim.invoiceSummary) return claim.invoiceSummary.description || '汇总报销草稿';
   if (claim.invoiceLines?.length)
     return [
       ...new Set(
@@ -231,7 +234,7 @@ function ReimbursementMaterials() {
     ['发票项目含糊，不能体现单价、数量', '订单截图，金额须与发票金额完全一致'],
     ['单张发票超过 1000 元', '支付记录截图'],
     ['打印费', '打印店盖章明细扫描件'],
-    ['活动发放物资', '有同学签字的领用清单扫描件'],
+    ['发放物资或奖品', '领用单须由每位领取人手签。逐人写明物品和数量，完全相同时可统一列明'],
     ['单张超过 5000 元且不是场地费用', '先与团委辅导员确认开票及办理要求'],
     [
       '学校系统与 BBS 提交',
@@ -356,7 +359,18 @@ export function FinanceClaimEditor({
   const [payeeName, setPayeeName] = useState(claim?.payeeName ?? '');
   const [payeeStudentId, setPayeeStudentId] = useState(claim?.payeeStudentId ?? '');
   const [notes, setNotes] = useState(claim?.notes ?? '');
-  const [amount, setAmount] = useState(claim ? textAmount(claim.amountCents) : '');
+  const [amount, setAmount] = useState(
+    claim && (claim.kind === 'direct_payment' || claim.invoiceSummary)
+      ? textAmount(claim.amountCents)
+      : '',
+  );
+  const [summarized, setSummarized] = useState(!!claim?.invoiceSummary);
+  const [invoiceCount, setInvoiceCount] = useState(
+    claim?.invoiceSummary?.count ? String(claim.invoiceSummary.count) : '',
+  );
+  const [invoiceDescription, setInvoiceDescription] = useState(
+    claim?.invoiceSummary?.description ?? '',
+  );
   const [hourlyRate, setHourlyRate] = useState(
     textAmount(claim?.directPayment?.hourlyRateCents ?? 0),
   );
@@ -405,22 +419,31 @@ export function FinanceClaimEditor({
   const [externalSubmittedAt, setExternalSubmittedAt] = useState(
     claim?.externalSubmittedAt?.slice(0, 10) ?? '',
   );
+  const itemized = kind === 'reimbursement' && !summarized;
   const buildInput = (): FinanceClaimInput => {
-    const invoiceLines = invoices.map((line) => {
-      const repeatCount = Number(line.repeatCount || '1');
-      if (!Number.isSafeInteger(repeatCount) || repeatCount < 1 || repeatCount > 1000)
-        throw new Error('重复张数须为 1–1000 的整数');
-      return {
-        category: line.category,
-        amountCents: centsOf(line.amount),
-        repeatCount,
-        ...(line.description ? { description: line.description } : {}),
-      };
-    });
-    const total =
-      kind === 'reimbursement'
-        ? invoiceLines.reduce((sum, line) => sum + line.amountCents * line.repeatCount, 0)
-        : centsOf(amount);
+    const invoiceLines = itemized
+      ? invoices.map((line) => {
+          const repeatCount = Number(line.repeatCount || '1');
+          if (!Number.isSafeInteger(repeatCount) || repeatCount < 1 || repeatCount > 1000)
+            throw new Error('重复张数须为 1–1000 的整数');
+          return {
+            category: line.category,
+            amountCents: centsOf(line.amount),
+            repeatCount,
+            ...(line.description ? { description: line.description } : {}),
+          };
+        })
+      : undefined;
+    const count = Number(invoiceCount.trim());
+    if (
+      summarized &&
+      invoiceCount.trim() &&
+      (!/^\d+$/.test(invoiceCount.trim()) || !Number.isSafeInteger(count) || count < 1)
+    )
+      throw new Error('发票总张数须为正整数');
+    const total = invoiceLines
+      ? invoiceLines.reduce((sum, line) => sum + line.amountCents * line.repeatCount, 0)
+      : centsOf(amount);
     if (!Number.isSafeInteger(total)) throw new Error('报销总额超出可填写范围');
     return {
       projectId,
@@ -438,7 +461,14 @@ export function FinanceClaimEditor({
       notes,
       checklist,
       ...(kind === 'reimbursement'
-        ? { invoiceLines, materialSituations }
+        ? {
+            materialSituations,
+            ...(invoiceLines
+              ? { invoiceLines }
+              : {
+                  invoiceSummary: { count, description: invoiceDescription.trim() },
+                }),
+          }
         : { directPayment: { hourlyRateCents: centsOf(hourlyRate), workContent, proofFileIds } }),
     };
   };
@@ -458,11 +488,14 @@ export function FinanceClaimEditor({
       externalSubmittedAt,
       notes,
       ...(kind === 'reimbursement' ? { materialSituations } : {}),
-      invoiceLines: invoices.map((line) => ({
-        category: line.category,
-        amountCents: 0,
-        repeatCount: 1,
-      })),
+      invoiceSummary: summarized ? { count: 0, description: invoiceDescription } : undefined,
+      invoiceLines: itemized
+        ? invoices.map((line) => ({
+            category: line.category,
+            amountCents: 0,
+            repeatCount: 1,
+          }))
+        : undefined,
     };
   }
   const requirements = financeClaimChecklist(input, guide, isOfficer);
@@ -492,6 +525,8 @@ export function FinanceClaimEditor({
     try {
       if (!project) throw new Error('请选择预算项目');
       const input = buildInput();
+      if (prepareSubmit && input.invoiceSummary && !financeInvoiceSummaryComplete(input))
+        throw new Error('请补全发票总张数、总金额和报销内容');
       if (
         prepareSubmit &&
         (!input.payeeName.trim() ||
@@ -682,84 +717,148 @@ export function FinanceClaimEditor({
         {kind === 'reimbursement' ? (
           <fieldset className="ft-wide ft-invoice-list">
             <legend>发票信息表</legend>
-            {invoices.map((line, index) => (
-              <div className="ft-invoice-row" key={index}>
+            <div role="group" aria-label="发票填写方式" className="ft-invoice-mode">
+              {([false, true] as const).map((summary) => (
+                <button
+                  key={String(summary)}
+                  type="button"
+                  aria-pressed={summarized === summary}
+                  onClick={() => {
+                    if (summarized === summary) return;
+                    setSummarized(summary);
+                    setDirty(true);
+                    setChecklist([]);
+                    setLocalError(null);
+                  }}
+                >
+                  {summary ? '汇总填写' : '逐张填写'}
+                </button>
+              ))}
+            </div>
+            {summarized ? (
+              <div className="ft-form-grid" onChangeCapture={() => setChecklist([])}>
+                <p className="ft-wide ft-explanation">
+                  同一项目的多张发票只填一次合计。学校财务系统仍须提交全部发票。
+                </p>
                 <label>
-                  购买类别 {index + 1}
-                  <select
-                    value={line.category}
-                    onChange={(event) =>
-                      updateInvoice(index, {
-                        category: event.target.value as InvoiceDraft['category'],
-                      })
-                    }
-                  >
-                    {FINANCE_INVOICE_CATEGORIES.map((category) => (
-                      <option key={category.id} value={category.id}>
-                        {category.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  单张金额（元） {index + 1}
-                  <input
-                    inputMode="decimal"
-                    placeholder="整张发票总额"
-                    value={line.amount}
-                    onChange={(event) => updateInvoice(index, { amount: event.target.value })}
-                  />
-                </label>
-                <label>
-                  重复张数 {index + 1}
+                  发票总张数
                   <input
                     inputMode="numeric"
-                    value={line.repeatCount}
-                    onChange={(event) => updateInvoice(index, { repeatCount: event.target.value })}
+                    placeholder="例如 18"
+                    value={invoiceCount}
+                    onChange={(event) => setInvoiceCount(event.target.value)}
                   />
                 </label>
-                <div className="ft-actions">
-                  <button
-                    type="button"
-                    aria-label={`复制发票 ${index + 1}`}
-                    disabled={invoices.length >= 100}
-                    onClick={() =>
-                      changeInvoices((current) => [
-                        ...current.slice(0, index + 1),
-                        { ...line },
-                        ...current.slice(index + 1),
-                      ])
-                    }
-                  >
-                    复制
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`删除发票 ${index + 1}`}
-                    disabled={invoices.length === 1}
-                    onClick={() =>
-                      changeInvoices((current) =>
-                        current.filter((_, position) => position !== index),
-                      )
-                    }
-                  >
-                    删除
-                  </button>
-                </div>
+                <label>
+                  总金额（元）
+                  <input
+                    inputMode="decimal"
+                    placeholder="全部发票金额之和"
+                    value={amount}
+                    onChange={(event) => setAmount(event.target.value)}
+                  />
+                </label>
+                <label className="ft-wide">
+                  报销内容
+                  <textarea
+                    rows={2}
+                    maxLength={500}
+                    placeholder="例如迎新晚会抽奖奖品（耳机、保温杯和笔记本）"
+                    value={invoiceDescription}
+                    onChange={(event) => setInvoiceDescription(event.target.value)}
+                  />
+                </label>
               </div>
-            ))}
-            <button
-              type="button"
-              disabled={invoices.length >= 100}
-              onClick={() =>
-                changeInvoices((current) => [
-                  ...current,
-                  { category: 'activity_materials', amount: '', repeatCount: '1', description: '' },
-                ])
-              }
-            >
-              ＋ 添加发票
-            </button>
+            ) : (
+              <>
+                <p className="ft-explanation">奖品等发票较多、金额不一时，可切换到「汇总填写」。</p>
+                {invoices.map((line, index) => (
+                  <div className="ft-invoice-row" key={index}>
+                    <label>
+                      购买类别 {index + 1}
+                      <select
+                        value={line.category}
+                        onChange={(event) =>
+                          updateInvoice(index, {
+                            category: event.target.value as InvoiceDraft['category'],
+                          })
+                        }
+                      >
+                        {FINANCE_INVOICE_CATEGORIES.map((category) => (
+                          <option key={category.id} value={category.id}>
+                            {category.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      单张金额（元） {index + 1}
+                      <input
+                        inputMode="decimal"
+                        placeholder="整张发票总额"
+                        value={line.amount}
+                        onChange={(event) => updateInvoice(index, { amount: event.target.value })}
+                      />
+                    </label>
+                    <label>
+                      重复张数 {index + 1}
+                      <input
+                        inputMode="numeric"
+                        value={line.repeatCount}
+                        onChange={(event) =>
+                          updateInvoice(index, { repeatCount: event.target.value })
+                        }
+                      />
+                    </label>
+                    <div className="ft-actions">
+                      <button
+                        type="button"
+                        aria-label={`复制发票 ${index + 1}`}
+                        disabled={invoices.length >= 100}
+                        onClick={() =>
+                          changeInvoices((current) => [
+                            ...current.slice(0, index + 1),
+                            { ...line },
+                            ...current.slice(index + 1),
+                          ])
+                        }
+                      >
+                        复制
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`删除发票 ${index + 1}`}
+                        disabled={invoices.length === 1}
+                        onClick={() =>
+                          changeInvoices((current) =>
+                            current.filter((_, position) => position !== index),
+                          )
+                        }
+                      >
+                        删除
+                      </button>
+                    </div>
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  disabled={invoices.length >= 100}
+                  onClick={() =>
+                    changeInvoices((current) => [
+                      ...current,
+                      {
+                        category: 'activity_materials',
+                        amount: '',
+                        repeatCount: '1',
+                        description: '',
+                      },
+                    ])
+                  }
+                >
+                  ＋ 添加发票
+                </button>
+              </>
+            )}
             <p className="ft-invoice-total" aria-live="polite">
               报销合计 <strong>{money(input.amountCents)}</strong>
             </p>

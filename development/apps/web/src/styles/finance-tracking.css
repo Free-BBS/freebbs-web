@@ -588,6 +588,36 @@
 .ft-materials-table tbody th {
   font-weight: 600;
 }
+.ft-invoice-mode {
+  display: inline-flex;
+  justify-self: start;
+  padding: 4px;
+  max-width: 100%;
+  gap: 4px;
+  border-radius: 8px;
+  background: var(--color-paper-muted);
+}
+.ft-form .ft-invoice-mode button {
+  padding: 9px 14px;
+  font-size: 15px;
+  border: 0;
+  border-radius: 5px;
+  color: var(--color-text);
+  background: transparent;
+  cursor: pointer;
+}
+.ft-form .ft-invoice-mode button[aria-pressed='false']:hover {
+  background: var(--color-paper);
+  color: var(--color-text);
+}
+.ft-form .ft-invoice-mode button[aria-pressed='true'] {
+  color: var(--action-primary-text);
+  background: var(--action-primary);
+  font-weight: 700;
+}
+.ft-form .ft-invoice-list textarea {
+  min-height: 5em;
+}
 .ft-invoice-row {
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(80px, 0.7fr) auto;

@@ -21,6 +21,7 @@ import type {
 } from '@freebbs-development/contracts';
 import {
   financeClaimChecklist,
+  financeInvoiceSummaryComplete,
   financeBudgetPools,
   financeBudgetPoolOverlaps,
   financeBudgetPoolCode,
@@ -302,7 +303,23 @@ export class FinanceTrackingService {
           ).map(({ id }) => id)
         : undefined;
     if (input.kind === 'reimbursement') delete result.directPayment;
-    if (input.kind === 'reimbursement' && input.invoiceLines !== undefined) {
+    if (input.invoiceSummary !== undefined) {
+      if (input.kind !== 'reimbursement' || input.invoiceLines !== undefined)
+        fail(400, 'finance_invoice_mode_invalid', '发票汇总仅用于报销，不能同时填写逐张明细');
+      const { count, description } = input.invoiceSummary;
+      if (
+        !Number.isSafeInteger(count) ||
+        count < 0 ||
+        typeof description !== 'string' ||
+        description.trim().length > 500 ||
+        !Number.isSafeInteger(input.amountCents) ||
+        input.amountCents < 0
+      )
+        fail(400, 'finance_invoice_summary_invalid', '请检查发票总张数、总金额和报销内容');
+      result.invoiceSummary = { count, description: description.trim() };
+      // amountCents is already the grand total, never a per-invoice price.
+      result.items = [{ description: result.invoiceSummary.description, quantity: `${count} 张` }];
+    } else if (input.kind === 'reimbursement' && input.invoiceLines !== undefined) {
       if (input.invoiceLines.length > 100)
         fail(400, 'finance_invoice_limit', '发票信息最多填写100行');
       let amount = 0;
@@ -325,7 +342,6 @@ export class FinanceTrackingService {
           FINANCE_INVOICE_CATEGORIES.find(({ id }) => id === line.category)!.name,
         quantity: `${line.repeatCount} 张`,
       }));
-      delete result.directPayment;
     } else if (input.kind === 'direct_payment') {
       if (
         input.directPayment &&
@@ -362,7 +378,13 @@ export class FinanceTrackingService {
     )
       fail(400, 'finance_claim_incomplete', '请填写金额、收款人姓名和学号');
     if (claim.kind === 'reimbursement') {
-      if (!claim.invoiceLines?.length || claim.invoiceLines.some((line) => line.amountCents <= 0))
+      if (claim.invoiceSummary) {
+        if (!financeInvoiceSummaryComplete(claim))
+          fail(400, 'finance_invoice_summary_incomplete', '请填写发票总张数、总金额和报销内容');
+      } else if (
+        !claim.invoiceLines?.length ||
+        claim.invoiceLines.some((line) => line.amountCents <= 0)
+      )
         fail(400, 'finance_invoice_required', '请填写至少一张发票的类别、整张金额及重复张数');
     } else if (
       !claim.directPayment ||
@@ -1247,11 +1269,13 @@ export class FinanceTrackingService {
       const before = snapshot(claim);
       const at = new Date().toISOString();
       const situationsChanged =
+        Boolean(claim.invoiceSummary) !== Boolean(input.invoiceSummary) ||
         claim.teamApplicantDepartmentId !== input.teamApplicantDepartmentId ||
         claim.departmentId !== project.departmentId ||
         JSON.stringify([...(claim.materialSituations ?? [])].sort()) !==
           JSON.stringify([...(input.materialSituations ?? [])].sort());
       Object.assign(claim, snapshot(input), {
+        invoiceSummary: input.invoiceSummary,
         invoiceLines: input.kind === 'reimbursement' ? input.invoiceLines : undefined,
         directPayment: input.kind === 'direct_payment' ? input.directPayment : undefined,
         materialSituations: input.materialSituations,

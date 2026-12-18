@@ -7,7 +7,11 @@ import type {
   FinanceTrackingPayload,
 } from '@freebbs-development/contracts';
 import type { ApiClient } from '../../core/api/client.js';
-import { FinanceClaimEditor, financeClaimInputOf } from './FinanceClaimEditor.js';
+import {
+  FinanceClaimEditor,
+  financeClaimInputOf,
+  financeClaimTitle,
+} from './FinanceClaimEditor.js';
 import { FinanceWorkflowEditor } from './FinanceWorkflowEditor.js';
 
 const balance = {
@@ -287,6 +291,68 @@ describe('FinanceClaimEditor v2', () => {
       }),
     );
   });
+  it('records the full total once, ignores inactive rows and restores both modes while editing', async () => {
+    const { onSave } = setup();
+    const change = (label: string, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    change('单张金额（元） 1', '12.50');
+    change('重复张数 1', '4');
+    const confirmation = screen.getByLabelText('已核对收款人姓名及学号');
+    await userEvent.click(confirmation);
+    const summary = screen.getByRole('button', { name: '汇总填写' });
+    await userEvent.click(summary);
+    expect(summary).toHaveAttribute('aria-pressed', 'true');
+    expect(confirmation).not.toBeChecked();
+    expect(screen.queryByLabelText('单张金额（元） 1')).not.toBeInTheDocument();
+    change('发票总张数', '138');
+    change('总金额（元）', '6210.29');
+    change('报销内容', '  晚会奖品，含耳机、保温杯等  ');
+    expect(screen.getByText('¥6,210.29')).toBeInTheDocument();
+    expect(screen.getByText(/本笔超出/)).toHaveTextContent('¥6,210.29');
+    expect(screen.queryByText(/单张金额超过5,000元/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/每位领取人手签/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: '逐张填写' }));
+    expect(screen.getByText('¥50.00')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: '保存草稿' }));
+    expect(onSave.mock.calls[0][0]).not.toHaveProperty('invoiceSummary');
+    await userEvent.click(summary);
+    expect(screen.getByLabelText('发票总张数')).toHaveValue('138');
+    change('收款人姓名', '测试同学');
+    change('收款人学号', '2026000001');
+    await userEvent.click(screen.getByRole('button', { name: '核对材料并提交' }));
+    const [input, prepare] = onSave.mock.calls[1];
+    expect(prepare).toBe(true);
+    expect(input).toMatchObject({
+      amountCents: 621029,
+      invoiceSummary: { count: 138, description: '晚会奖品，含耳机、保温杯等' },
+    });
+    expect(input).not.toHaveProperty('invoiceLines');
+  });
+  it('allows partial summary drafts, validates whole counts and refuses incomplete submission', async () => {
+    const { onSave } = setup();
+    fireEvent.change(screen.getByLabelText('重复张数 1'), { target: { value: '2.5' } });
+    await userEvent.click(screen.getByRole('button', { name: '汇总填写' }));
+    const save = screen.getByRole('button', { name: '保存草稿' });
+    await userEvent.click(save);
+    expect(onSave.mock.calls[0][0]).toMatchObject({
+      invoiceSummary: { count: 0, description: '' },
+      amountCents: 0,
+    });
+    for (const value of ['-1', '0', '3.5', '1e2', '9007199254740992']) {
+      fireEvent.change(screen.getByLabelText('发票总张数'), { target: { value } });
+      await userEvent.click(save);
+      expect(screen.getByText('发票总张数须为正整数')).toBeInTheDocument();
+    }
+    fireEvent.change(screen.getByLabelText('发票总张数'), { target: { value: '5' } });
+    fireEvent.change(screen.getByLabelText('总金额（元）'), { target: { value: '10.001' } });
+    await userEvent.click(save);
+    expect(screen.getByText('金额最多保留两位小数')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('总金额（元）'), { target: { value: '10.01' } });
+    fireEvent.change(screen.getByLabelText('报销内容'), { target: { value: '   ' } });
+    await userEvent.click(screen.getByRole('button', { name: '核对材料并提交' }));
+    expect(screen.getByText('请补全发票总张数、总金额和报销内容')).toBeInTheDocument();
+    expect(onSave).toHaveBeenCalledTimes(1);
+  });
   it('warns above 5000 without blocking saving and exempts only venue from that warning', async () => {
     const { onSave } = setup();
     fireEvent.change(screen.getByLabelText('单张金额（元） 1'), { target: { value: '6000' } });
@@ -307,6 +373,7 @@ describe('FinanceClaimEditor v2', () => {
     expect(within(selector).getByRole('option', { name: /酬金/ })).toBeInTheDocument();
     expect(within(selector).queryByRole('option', { name: /活动物资/ })).not.toBeInTheDocument();
     expect(screen.queryByText('发票信息表')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '汇总填写' })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: '报销材料准备要求' })).not.toBeInTheDocument();
     expect(screen.queryByRole('group', { name: '本次适用情况' })).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('代发金额（元）'), { target: { value: '600' } });
@@ -394,6 +461,32 @@ describe('FinanceClaimEditor v2', () => {
     allowedActions: ['submit'],
     canEdit: true,
   };
+  it('round-trips the summary of a returned claim and clears checks when its invoice data changes', async () => {
+    const claim: FinanceClaimView = {
+      ...savedDraft,
+      invoiceLines: undefined,
+      status: 'returned',
+      invoiceSummary: { count: 18, description: '抽奖奖品' },
+      amountCents: 126850,
+    };
+    const { onSave } = setup('reimbursement', claim);
+    expect(financeClaimTitle(claim)).toBe('抽奖奖品');
+    expect(financeClaimInputOf(claim).invoiceSummary).toEqual(claim.invoiceSummary);
+    expect(screen.getByLabelText('发票总张数')).toHaveValue('18');
+    expect(screen.getByLabelText('总金额（元）')).toHaveValue('1268.50');
+    expect(screen.getByLabelText('报销内容')).toHaveValue('抽奖奖品');
+    const check = screen.getByLabelText('打印费已准备打印店盖章的明细扫描件');
+    expect(check).toBeChecked();
+    fireEvent.change(screen.getByLabelText('报销内容'), { target: { value: '迎新晚会奖品' } });
+    expect(check).not.toBeChecked();
+    await userEvent.click(screen.getByRole('button', { name: '核对材料并提交' }));
+    expect(onSave.mock.calls[0][0]).toMatchObject({
+      invoiceSummary: { count: 18, description: '迎新晚会奖品' },
+      amountCents: 126850,
+      materialSituations: ['printing'],
+      checklist: [],
+    });
+  });
   it('keeps the original applicant for a returned team claim and its checklist update', async () => {
     const claim: FinanceClaimView = {
       ...savedDraft,

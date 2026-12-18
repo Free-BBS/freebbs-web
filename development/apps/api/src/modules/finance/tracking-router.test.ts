@@ -115,6 +115,118 @@ async function fixture() {
 }
 
 describe('finance tracking HTTP boundary', () => {
+  it('reserves a summary total once, preserves it for review and releases it on return', async () => {
+    const { app, input } = await fixture();
+    const summary: FinanceClaimInput = {
+      ...input,
+      invoiceLines: undefined,
+      invoiceSummary: { count: 137, description: '  比赛奖品（书签、笔记本等）  ' },
+      amountCents: 12345,
+    };
+    const base = '/finance/tracking/claims';
+    await request(app)
+      .post(base)
+      .set('X-Test-User', 'viewer')
+      .send({ requestId: 'unauthorized', ...summary })
+      .expect(403);
+    const created = await request(app)
+      .post(base)
+      .set('X-Test-User', 'head')
+      .send({ requestId: 'summary', ...summary })
+      .expect(201);
+    const draft = created.body.data.claims[0];
+    expect(draft.invoiceLines).toBeUndefined();
+    expect(draft.items).toEqual([
+      { description: '比赛奖品（书签、笔记本等）', quantity: '137 张' },
+    ]);
+    expect(created.body.data.projects[0].reimbursement.remainingCents).toBe(10000);
+    const path = `${base}/${draft.id}`;
+    const act = (user: string, revision: number, action: string, note = '') =>
+      request(app)
+        .post(`${path}/actions`)
+        .set('X-Test-User', user)
+        .send({ revision, action, note });
+    // The standard line-by-line checklist doesn't confirm summary materials.
+    const blocked = await act('head', 1, 'submit').expect(400);
+    expect(blocked.body.data.error.code).toBe('finance_checklist_incomplete');
+    summary.checklist = financeClaimChecklist(summary).map(({ key }) => key);
+    await request(app)
+      .put(path)
+      .set('X-Test-User', 'head')
+      .send({ ...summary, revision: 1 })
+      .expect(200);
+    const submitted = await act('head', 2, 'submit').expect(200);
+    expect(submitted.body.data.projects[0].reimbursement).toMatchObject({
+      departmentReviewCents: 12345,
+      remainingCents: -2345,
+      overBudget: true,
+    });
+    const review = await request(app)
+      .get('/finance/tracking')
+      .set('X-Test-User', 'owner')
+      .expect(200);
+    expect(review.body.data.claims[0]).toMatchObject({
+      status: 'department_review',
+      invoiceSummary: { count: 137, description: '比赛奖品（书签、笔记本等）' },
+      amountCents: 12345,
+    });
+    await act('head', 3, 'approve').expect(403);
+    const returned = await act('owner', 3, 'return', '请核实总金额').expect(200);
+    expect(returned.body.data.projects[0].reimbursement.remainingCents).toBe(10000);
+    await request(app)
+      .put(path)
+      .set('X-Test-User', 'head')
+      .send({ ...summary, revision: 4, amountCents: 9234 })
+      .expect(200);
+    const corrected = await act('head', 5, 'submit').expect(200);
+    expect(corrected.body.data.projects[0].reimbursement.remainingCents).toBe(766);
+  });
+
+  it('allows unfinished summaries only as drafts and discards inactive fields on mode switches', async () => {
+    const { app, input } = await fixture();
+    const summary: FinanceClaimInput = {
+      ...input,
+      invoiceLines: undefined,
+      invoiceSummary: { count: 0, description: '奖品' },
+    };
+    summary.checklist = financeClaimChecklist(summary).map(({ key }) => key);
+    const created = await request(app)
+      .post('/finance/tracking/claims')
+      .set('X-Test-User', 'head')
+      .send({ requestId: 'partial', ...summary })
+      .expect(201);
+    const path = `/finance/tracking/claims/${created.body.data.claims[0].id}`;
+    const edit = (revision: number, draft: FinanceClaimInput) =>
+      request(app)
+        .put(path)
+        .set('X-Test-User', 'head')
+        .send({ revision, ...draft })
+        .expect(200);
+    const blocked = (revision: number) =>
+      request(app)
+        .post(`${path}/actions`)
+        .set('X-Test-User', 'head')
+        .send({ revision, action: 'submit' })
+        .expect(400);
+    expect((await blocked(1)).body.data.error.code).toBe('finance_invoice_summary_incomplete');
+    await edit(1, { ...summary, invoiceSummary: { count: 5, description: '  ' } });
+    expect((await blocked(2)).body.data.error.code).toBe('finance_invoice_summary_incomplete');
+    await edit(2, {
+      ...summary,
+      invoiceSummary: { count: 5, description: '奖品' },
+      amountCents: 0,
+    });
+    expect((await blocked(3)).body.data.error.code).toBe('finance_claim_incomplete');
+    const detailed = (await edit(3, input)).body.data.claims[0];
+    expect(detailed.invoiceLines).toEqual(input.invoiceLines);
+    expect(detailed.invoiceSummary).toBeUndefined();
+    expect(detailed.checklist).toEqual([]);
+    const switched = (await edit(4, summary)).body.data.claims[0];
+    expect(switched.invoiceSummary).toEqual(summary.invoiceSummary);
+    expect(switched.invoiceLines).toBeUndefined();
+    expect(switched.checklist).toEqual([]);
+  });
+
   it('persists applicable material situations, requires their checklist and resets confirmations after a change', async () => {
     const { app, input } = await fixture();
     const draft: FinanceClaimInput = {
@@ -266,6 +378,19 @@ describe('finance tracking HTTP boundary', () => {
       { externalSubmittedAt: '2026-02-31' },
       { externalSubmittedAt: 'tomorrow' },
       { invoiceLines: [{ category: 'other', amountCents: 3000, repeatCount: 0 }] },
+      { invoiceSummary: { count: 2, description: '不能混入逐张报销' } },
+      {
+        invoiceLines: undefined,
+        kind: 'direct_payment',
+        invoiceSummary: { count: 2, description: '代发' },
+      },
+      { invoiceLines: undefined, invoiceSummary: { count: -1, description: '奖品' } },
+      { invoiceLines: undefined, invoiceSummary: { count: 1.5, description: '奖品' } },
+      {
+        invoiceLines: undefined,
+        invoiceSummary: { count: Number.MAX_SAFE_INTEGER + 1, description: '奖品' },
+      },
+      { invoiceLines: undefined, invoiceSummary: { count: 2, description: '奖'.repeat(501) } },
       { materialSituations: 'printing' },
       { materialSituations: null },
       { materialSituations: { printing: true } },

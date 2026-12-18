@@ -69,6 +69,13 @@ const claim = z
     externalReference: z.string().trim().max(300),
     externalSubmittedAt: externalDate,
     notes: z.string().trim().max(4000),
+    invoiceSummary: z
+      .object({
+        count: z.number().int().safe().nonnegative(),
+        description: z.string().trim().max(500),
+      })
+      .strict()
+      .optional(),
     invoiceLines: z
       .array(
         z

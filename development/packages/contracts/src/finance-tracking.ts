@@ -92,6 +92,8 @@ export interface FinanceClaimInput {
   externalSubmittedAt: string;
   notes: string;
   invoiceLines?: FinanceInvoiceLine[];
+  /** Alternative to invoiceLines. amountCents already holds the full total. */
+  invoiceSummary?: { count: number; description: string };
   materialSituations?: FinanceMaterialSituation[];
   checklist?: string[];
   directPayment?: FinanceDirectPaymentDetails;
@@ -126,9 +128,23 @@ export interface FinanceChecklistItem {
   key: string;
   label: string;
 }
+export function financeInvoiceSummaryComplete({
+  invoiceSummary,
+  amountCents,
+}: Pick<FinanceClaimInput, 'invoiceSummary' | 'amountCents'>): boolean {
+  return (
+    !!invoiceSummary &&
+    Number.isSafeInteger(invoiceSummary.count) &&
+    invoiceSummary.count > 0 &&
+    Number.isSafeInteger(amountCents) &&
+    amountCents > 0 &&
+    !!invoiceSummary.description.trim() &&
+    invoiceSummary.description.trim().length <= 500
+  );
+}
 /** Completion means materials are ready and the upcoming route is understood, not future approvals. */
 export function financeClaimChecklist(
-  input: Pick<FinanceClaimInput, 'kind' | 'invoiceLines' | 'materialSituations'>,
+  input: Pick<FinanceClaimInput, 'kind' | 'invoiceLines' | 'invoiceSummary' | 'materialSituations'>,
   guide?: FinanceWorkflowGuide,
   isOfficer = false,
 ): FinanceChecklistItem[] {
@@ -137,7 +153,23 @@ export function financeClaimChecklist(
     { key: 'approval_route_acknowledged', label: '已了解本笔款项的办理与审批路线' },
   ];
   if (input.kind === 'reimbursement') {
-    items.push({ key: 'invoice_materials_ready', label: '已准备本次报销的发票及相关材料' });
+    if (input.invoiceSummary) {
+      // Neither the total nor the average can establish a single invoice's amount or category.
+      items.push(
+        {
+          key: 'invoice_summary_confirmed',
+          label:
+            '已核对发票总张数、总金额和用途。发放奖品或物资时，已备好写明领用明细、由每位领取人手签的领用单',
+        },
+        {
+          key: 'invoice_thresholds_confirmed',
+          label:
+            '已逐张核对金额。单张超过 1,000 元的已备好支付截图，非场地费单张超过 5,000 元的已与团委辅导员确认',
+        },
+      );
+    } else {
+      items.push({ key: 'invoice_materials_ready', label: '已准备本次报销的发票及相关材料' });
+    }
     items.push({
       key: 'material_situations_confirmed',
       label: '已核对本次是否涉及网约车、发票项目含糊或打印费，并如实选择适用情况',

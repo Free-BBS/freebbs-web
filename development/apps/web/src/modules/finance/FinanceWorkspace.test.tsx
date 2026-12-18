@@ -785,6 +785,86 @@ describe('FinanceWorkspace', () => {
     });
   });
 
+  const summaryClaim: FinanceClaimView = {
+    ...claim,
+    invoiceSummary: { count: 23, description: '迎新活动奖品，含帆布袋和水杯' },
+    amountCents: 125050,
+    items: [],
+    checklist: [],
+  };
+
+  it('keeps summary details searchable and shows the total only once per batch during review', async () => {
+    setup(
+      fixture({ claims: [claim, { ...summaryClaim, id: 'batch', allowedActions: ['approve'] }] }),
+      'claims',
+    );
+    await screen.findAllByRole('article');
+    await userEvent.type(screen.getByLabelText('查找款项'), '帆布袋');
+    const card = screen.getByRole('article');
+    expect(card).toHaveTextContent('汇总 23 张');
+    await userEvent.click(within(card).getByRole('button', { name: '详情与办理' }));
+    const details = screen.getByRole('dialog', { name: '款项详情与办理记录' });
+    expect(details).toHaveTextContent(/共 23 张，合计 .*1,250\.50/);
+    expect(details).toHaveTextContent('迎新活动奖品，含帆布袋和水杯');
+    expect(details).not.toHaveTextContent('原始购买明细');
+    await userEvent.click(within(details).getByRole('button', { name: '同意初审' }));
+    const review = screen.getByRole('dialog', { name: '同意初审' });
+    expect(review).toHaveTextContent(/共 23 张，合计 .*1,250\.50/);
+    expect(review).toHaveTextContent('迎新活动奖品，含帆布袋和水杯');
+  });
+
+  it('keeps the original count, total and description when submitting a returned summary', async () => {
+    const returned: FinanceClaimView = {
+      ...summaryClaim,
+      status: 'returned',
+      canEdit: true,
+      allowedActions: ['submit'],
+    };
+    const { request } = setup(fixture({ claims: [returned] }), 'claims');
+    await userEvent.click(await screen.findByRole('button', { name: '详情与办理' }));
+    await userEvent.click(screen.getByRole('button', { name: '提交辅导员审核' }));
+    const dialog = within(screen.getByRole('dialog', { name: '提交辅导员审核' }));
+    const requirements = financeClaimChecklist(returned);
+    for (const item of requirements) await userEvent.click(dialog.getByLabelText(item.label));
+    const checklist = requirements.map((item) => item.key);
+    request.mockResolvedValueOnce(fixture({ claims: [{ ...returned, checklist, revision: 4 }] }));
+    request.mockResolvedValueOnce(
+      fixture({ claims: [{ ...summaryClaim, checklist, revision: 5 }] }),
+    );
+    await userEvent.click(dialog.getByRole('button', { name: '提交辅导员审核' }));
+    await screen.findByText('办理进度已更新');
+    const saved = JSON.parse(request.mock.calls[1][1].body);
+    expect(saved).toMatchObject({
+      invoiceSummary: returned.invoiceSummary,
+      amountCents: 125050,
+      checklist,
+    });
+    expect(saved).not.toHaveProperty('invoiceLines');
+    expect(JSON.parse(request.mock.calls[2][1].body)).toMatchObject({
+      revision: 4,
+      action: 'submit',
+    });
+  });
+
+  it('blocks submitting an incomplete summary from the draft details', async () => {
+    const draft: FinanceClaimView = {
+      ...summaryClaim,
+      invoiceSummary: { count: 23, description: '' },
+      status: 'draft',
+      canEdit: true,
+      allowedActions: ['submit'],
+    };
+    const { request } = setup(fixture({ claims: [draft] }), 'claims');
+    await userEvent.click(await screen.findByRole('button', { name: '详情与办理' }));
+    await userEvent.click(screen.getByRole('button', { name: '提交辅导员审核' }));
+    const dialog = within(screen.getByRole('dialog', { name: '提交辅导员审核' }));
+    await userEvent.click(dialog.getByRole('button', { name: '提交辅导员审核' }));
+    expect(dialog.getByRole('alert')).toHaveTextContent(
+      '请先编辑草稿，补全发票总张数、总金额和报销内容',
+    );
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
   it('filters historical member claims through the combined pool and does not offer editing its summed allowance', async () => {
     const pool = {
       ...project,
