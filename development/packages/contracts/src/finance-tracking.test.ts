@@ -1,7 +1,32 @@
 import { describe, expect, it } from 'vitest';
-import { financeClaimChecklist, financeClaimWarnings } from './finance-tracking.js';
+import {
+  financeClaimChecklist,
+  financeClaimWarnings,
+  financeInvoiceSummaryComplete,
+} from './finance-tracking.js';
 
 describe('financial material requirements', () => {
+  it('requires summary confirmations without treating an aggregate as a single invoice', () => {
+    const summary = {
+      kind: 'reimbursement' as const,
+      invoiceSummary: { count: 125, description: '活动奖品' },
+      amountCents: 600099,
+    };
+    expect(financeInvoiceSummaryComplete(summary)).toBe(true);
+    expect(financeInvoiceSummaryComplete({ ...summary, amountCents: 0 })).toBe(false);
+    expect(financeClaimWarnings(summary)).toEqual([]);
+    const keys = financeClaimChecklist({ ...summary, materialSituations: ['printing'] }).map(
+      (i) => i.key,
+    );
+    expect(keys).toContain('invoice_summary_confirmed');
+    expect(keys).toContain('invoice_thresholds_confirmed');
+    expect(keys).toContain('printing_details_ready');
+    expect(keys).not.toContain('payment_screenshot_ready');
+    expect(keys).not.toContain('invoice_materials_ready');
+    expect(
+      financeClaimChecklist({ ...summary, kind: 'direct_payment' }).map((i) => i.key),
+    ).not.toContain('invoice_summary_confirmed');
+  });
   it('merges every applicable material once and keeps the individual-invoice thresholds', () => {
     const input = {
       kind: 'reimbursement' as const,
