@@ -88,4 +88,23 @@ async function redirect(location, response) {
   return true;
 }
 
-module.exports = { install, guardPublisher, target, redirect };
+// Unbound drafts retain the original owner/reviewer policy. Published files
+// follow the live post, including visibility changes after the snapshot.
+async function attachmentAccess(db, row, userId) {
+  if ((await phase(db)) !== 'ready') return null;
+  const [links] = await db.execute(
+    `SELECT p.deleted=0 AND p.hidden=0 AND b.is_active=1
+       AND (p.members=0 OR ? IS NOT NULL)
+       AND NOT EXISTS (SELECT 1 FROM mobile_user_blocks x
+         WHERE x.user_id=? AND x.blocked_user_id=p.user_id) AS visible
+     FROM max_forum_attachments a
+     JOIN max_forum_posts p ON p.pid=a.pid
+     JOIN discussion_boards b ON b.id=p.board_id
+     WHERE a.id=?`,
+    [userId, userId, row.id],
+  );
+  if (links.length) return Number(links[0].visible) === 1;
+  return row.published_id ? false : null;
+}
+
+module.exports = { install, guardPublisher, target, redirect, attachmentAccess };

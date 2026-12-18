@@ -48,3 +48,17 @@ test('switch only after the import commits', async (t) => {
   await redirect('https://dev.free-bbs.cn/discussion', response);
   assert.equal(response.status, 302);
 });
+
+test('published images use current visibility and never fall back to stale posts', async () => {
+  const { attachmentAccess } = require('./discussion-cutover');
+  const db = (links) => ({
+    async execute(sql) {
+      return sql.includes('max_forum_state') ? [[{ imported: 1 }]] : [links];
+    },
+  });
+  const image = { id: 'image', published_id: 7 };
+  assert.equal(await attachmentAccess(db([]), image, 1), false);
+  assert.equal(await attachmentAccess(db([]), { id: 'draft' }, 1), null);
+  assert.equal(await attachmentAccess(db([{ visible: 0 }]), image, null), false);
+  assert.equal(await attachmentAccess(db([{ visible: 1 }]), image, 1), true);
+});

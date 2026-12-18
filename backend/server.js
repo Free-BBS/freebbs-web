@@ -440,6 +440,7 @@ const moderationAutomatic = {
   },
 };
 const discussionModeration = createDiscussionModeration({
+  forumAttachmentAccess: discussionCutover.attachmentAccess,
   resolvePlatformAuthority: (uid) => developmentRuntime?.resolvePlatformAuthority?.(uid),
   requiredNoticeVersion: requiredNoticeVersion(config),
   pool,
