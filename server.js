@@ -1,4 +1,5 @@
 const http = require('http');
+const discussionCutover = require('./discussion-cutover');
 const fs = require('fs');
 const path = require('path');
 const { sendStatic } = require('./static-response');
@@ -203,12 +204,14 @@ function sendFile(filePath, response, options = {}) {
   });
 }
 
-const server = http.createServer((request, response) => {
+const server = http.createServer(async (request, response) => {
   if (blockPrivateDevelopmentUploads(request, response)) return;
   const requestUrl = new URL(
     request.url || '/',
     `http://${request.headers.host || `${host}:${port}`}`,
   );
+  const forum = discussionCutover.target(requestUrl);
+  if (forum && (await discussionCutover.redirect(forum, response))) return;
   if (servePausedCodeLab(request, response, requestUrl.pathname)) return;
   if (requestUrl.pathname.startsWith('/api/') || requestUrl.pathname.startsWith('/uploads/')) {
     const upstream = http.request(

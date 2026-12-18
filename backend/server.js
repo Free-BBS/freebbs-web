@@ -45,6 +45,7 @@ const {
 } = require('./discussion-interactions');
 const { ensureSurveyTables, createSurveyService, createSurveysRouter } = require('./surveys');
 const pool = require('./db');
+const discussionCutover = require('../discussion-cutover');
 const {
   policy: privacyPolicy,
   PRIVACY_POLICY_VERSION,
@@ -381,12 +382,13 @@ const notifications = createNotificationService({
   publicWebUrl: config.publicWebUrl,
   sendEmail: createNotificationEmailSender({ mailSettings, publicWebUrl: config.publicWebUrl }),
 });
-const moderationPublisher = createModerationPublisher({
+const legacyPublisher = createModerationPublisher({
   resolvePlatformAuthority: (uid) => developmentRuntime?.resolvePlatformAuthority?.(uid),
   createPostPid: createUniqueDiscussionPostPid,
   awardMagnetic,
   notifications,
 });
+const moderationPublisher = discussionCutover.guardPublisher(legacyPublisher);
 const moderationAutomaticEnabled = automationEnvironmentEnabled(config);
 const moderationAutomationStore = createModerationAutomationStore({
   resolvePlatformAuthority: (uid) => developmentRuntime?.resolvePlatformAuthority?.(uid),
@@ -438,6 +440,7 @@ const moderationAutomatic = {
   },
 };
 const discussionModeration = createDiscussionModeration({
+  forumAttachmentAccess: discussionCutover.attachmentAccess,
   resolvePlatformAuthority: (uid) => developmentRuntime?.resolvePlatformAuthority?.(uid),
   requiredNoticeVersion: requiredNoticeVersion(config),
   pool,
@@ -4290,6 +4293,8 @@ app.get('/api/leaderboard/heat', async (request, response) => {
     response.status(500).json({ message: '获取热力榜失败', detail: error.message });
   }
 });
+
+discussionCutover.install(app, pool);
 
 app.get('/api/discussion/boards', async (_request, response) => {
   try {

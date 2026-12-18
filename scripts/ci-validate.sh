@@ -26,7 +26,7 @@ node --check scripts/moderation-access-check.js
 node --test scripts/moderation-access-check.test.js
 node --check server.js
 node --check private-development-uploads.js
-node --test private-development-uploads.test.js
+node --test private-development-uploads.test.js discussion-cutover.test.js
 node --check public/page-transitions.js
 node --check public/publish.js
 node --check public/post-reader.js

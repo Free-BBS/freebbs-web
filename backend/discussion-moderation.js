@@ -201,6 +201,7 @@ function createDiscussionModeration({
   privateDir,
   publishSubmission,
   onPublished,
+  forumAttachmentAccess,
   automation,
   requiredNoticeVersion = null,
   resolvePlatformAuthority,
@@ -789,6 +790,11 @@ function createDiscussionModeration({
     );
     const row = rows[0];
     if (!row || row.purged_at) throw fail('图片不存在。', 404);
+    if (forumAttachmentAccess) {
+      const access = await forumAttachmentAccess(pool, row, userId);
+      if (access === true) return attachmentMetadata(row, 'published');
+      if (access === false) throw fail('图片不存在。', 404);
+    }
     if (row.published_id && row.submission_id) {
       const [posts] = await pool.execute(
         row.kind === 'post'
