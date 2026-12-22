@@ -146,6 +146,7 @@ test('the static admin page exposes an expanded whitelist entry before learning 
     (script) => new URL(script.src).pathname === '/registration-whitelist-model.js',
   );
   assert.ok(modelIndex > appIndex && modelIndex < whitelistIndex);
+  assert.equal(new URL(scripts[modelIndex].src).searchParams.get('v'), '20261222-lists-3');
   assert.equal(new URL(scripts[whitelistIndex].src).searchParams.get('v'), '20261222-lists-2');
 });
 
@@ -659,7 +660,13 @@ test('replacement transmits preview token and invalidates a preflight after a mo
   const h = await signedIn(t, (r) =>
     response(
       r.method === 'POST'
-        ? { token: 'preview-only', deactivate: 3, imported: 5, duplicates: 1 }
+        ? {
+            token: 'preview-only',
+            worksheetName: '本次名单',
+            deactivate: 3,
+            imported: 5,
+            duplicates: 1,
+          }
         : payload(),
     ),
   );
@@ -672,8 +679,12 @@ test('replacement transmits preview token and invalidates a preflight after a mo
     form.elements.mode.dispatchEvent(new h.window.Event('change', { bubbles: true }));
   };
   mode('replace');
+  assert.match(form.textContent, /仅导入 .xlsx 文件的第一张工作表/);
   await h.submit('.whitelist-upload-form');
-  assert.match(h.find('[data-whitelist-mode-help]').textContent, /3 条停用/);
+  assert.match(
+    h.find('[data-whitelist-mode-help]').textContent,
+    /第一张工作表“本次名单”，5 条新增，1 条重复，3 条停用/,
+  );
   mode('append');
   assert.equal(h.find('[data-whitelist-import]').hidden, true);
   mode('replace');

@@ -363,11 +363,14 @@ function createRegistrationWhitelistRouter({ pool, requireAdmin }) {
     ['/import', '/v2/import'],
     express.raw({ type: [XLSX_CONTENT_TYPE, 'application/octet-stream'], limit: MAX_FILE_BYTES }),
     json(async (request, type, actorId) => {
-      const { identities, rowNumbers } = await parseRegistrationWhitelist(request.body, type);
+      const { identities, rowNumbers, worksheetName } = await parseRegistrationWhitelist(
+        request.body,
+        type,
+      );
       const { mode, preview, token } = request.query;
       if (preview !== undefined && !['0', '1'].includes(preview))
         throw new RegistrationWhitelistError('无效的预检选项');
-      return importRegistrationWhitelist(pool, identities, {
+      const summary = await importRegistrationWhitelist(pool, identities, {
         identityType: type,
         mode,
         preview: preview === '1',
@@ -375,6 +378,7 @@ function createRegistrationWhitelistRouter({ pool, requireAdmin }) {
         rowNumbers,
         actorId,
       });
+      return summary.preview ? { ...summary, worksheetName } : summary;
     }),
   );
   router.patch(

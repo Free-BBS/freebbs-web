@@ -23,12 +23,18 @@ const {
 } = require('./registration-whitelist');
 
 // In-memory upload fixtures exercise the production Excel import interface.
-async function uploadFixture(rows, headers = ['学号', '姓名', '邮箱']) {
+async function workbookFixture(sheets) {
   const workbook = new ExcelJS.Workbook();
-  const sheet = workbook.addWorksheet('注册白名单');
-  sheet.addRow(headers);
-  sheet.addRows(rows);
+  sheets.forEach(({ name, rows, headers = ['学号', '姓名', '邮箱'] }) => {
+    const sheet = workbook.addWorksheet(name);
+    sheet.addRow(headers);
+    sheet.addRows(rows);
+  });
   return Buffer.from(await workbook.xlsx.writeBuffer());
+}
+
+function uploadFixture(rows, headers) {
+  return workbookFixture([{ name: '注册白名单', rows, headers }]);
 }
 
 const student = { studentId: '2026000001', fullName: '张同学', email: 'student@example.edu' };
@@ -209,6 +215,52 @@ test('per-list templates have blank text inputs, a separate guide, and round-tri
       parseRegistrationWhitelist(populated, type === 'student' ? 'external' : 'student'),
       /名单类别不符/,
     );
+  }
+});
+
+test('replacement preview retains entries from the first tab even when a later tab has a template name', async () => {
+  const current = {
+    name: '本次名单',
+    rows: [[student.studentId, student.fullName, student.email]],
+  };
+  const active = {
+    id: 1,
+    identity_type: 'student',
+    student_id: student.studentId,
+    full_name: student.fullName,
+    email: student.email,
+    status: 'active',
+  };
+  for (const name of ['本系学生白名单', '注册白名单']) {
+    const old = { name, rows: [['2026000002', '李同学', 'old@example.edu']] };
+    const { identities, rowNumbers } = await parseRegistrationWhitelist(
+      await workbookFixture([current, old]),
+    );
+    const input = policy.prepareImport(identities, {
+      mode: 'replace',
+      actorId: 51,
+      preview: true,
+      rowNumbers,
+    });
+    const plan = policy.planImport(input, [active], [{ id: active.id, revision: 1 }]);
+    assert.deepEqual(plan.removed, []);
+    assert.equal(plan.summary.deactivate, 0);
+    assert.equal(plan.summary.duplicates, 1);
+    assert.equal(plan.summary.imported, 0);
+  }
+});
+
+test('a later matching template cannot bypass category, header or data checks on the first tab', async () => {
+  const valid = {
+    name: '本系学生白名单',
+    rows: [[student.studentId, student.fullName, student.email]],
+  };
+  for (const [first, error] of [
+    [{ ...valid, name: '外系学生白名单' }, /名单类别不符/],
+    [{ name: '填写说明', headers: ['邮箱'], rows: [] }, /缺少必填表头/],
+    [{ name: '本次名单', rows: [] }, /没有白名单记录/],
+  ]) {
+    await assert.rejects(parseRegistrationWhitelist(await workbookFixture([first, valid])), error);
   }
 });
 
@@ -729,6 +781,19 @@ test(
     assert.equal((await api('?search=%25')).total, 0);
 
     const replace = '/v2/import?identityType=external&mode=replace';
+    const rowFor = (record) => [record.studentId, record.fullName, record.email];
+    const multiSheet = await workbookFixture([
+      { name: '本次名单', rows: [rowFor(other(1))] },
+      { name: '外系学生白名单', rows: [rowFor(other(5))] },
+    ]);
+    const retained = await api(`${replace}&preview=1`, 'POST', multiSheet);
+    assert.equal(retained.deactivate, 0);
+    assert.equal(retained.duplicates, 1);
+    assert.equal(retained.imported, 0);
+    assert.equal(retained.worksheetName, '本次名单');
+    await api(`${replace}&token=${retained.token}`, 'POST', multiSheet);
+    assert.equal((await find(other(1))).status, 'active');
+    assert.equal(await find(other(5)), undefined);
     const next = await uploadFixture([[other(5).studentId, other(5).fullName, other(5).email]]);
     const impact = await api(`${replace}&preview=1`, 'POST', next);
     assert.equal(impact.deactivate, 1);

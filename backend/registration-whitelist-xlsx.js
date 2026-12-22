@@ -324,18 +324,22 @@ async function parseRegistrationWhitelist(buffer, type = 'student') {
     throw new RegistrationWhitelistError('无法读取工作簿，请重新保存为 Excel .xlsx 格式');
   }
 
-  const sheet =
-    workbook.getWorksheet(`${types[type]}白名单`) ||
-    workbook.getWorksheet('注册白名单') ||
-    workbook.worksheets[0];
-  if (!sheet || sheet.rowCount > MAX_ROWS + 1 || sheet.columnCount > 30) {
+  // Tab order is authoritative. A later copy may still have the template name.
+  const [sheet] = workbook.worksheets;
+  if (!sheet) throw new RegistrationWhitelistError('工作簿中没有工作表，请使用白名单模板');
+  if (sheet.rowCount > MAX_ROWS + 1 || sheet.columnCount > 30) {
     throw new RegistrationWhitelistError(`白名单最多 ${MAX_ROWS} 行，工作表最多 30 列`);
   }
   if (
-    Object.values(types).some((label) => sheet.name === `${label}白名单` && label !== types[type])
+    Object.values(types).some(
+      (label) => sheet.name.trim() === `${label}白名单` && label !== types[type],
+    )
   )
-    throw new RegistrationWhitelistError('文件与当前名单类别不符，请切换到相应名单');
-  return workbookEntries(type, worksheetRows(sheet, worksheetColumns(type, sheet)));
+    throw new RegistrationWhitelistError('第一张工作表与当前名单类别不符，请切换到相应名单');
+  return {
+    worksheetName: sheet.name,
+    ...workbookEntries(type, worksheetRows(sheet, worksheetColumns(type, sheet))),
+  };
 }
 
 module.exports = {

@@ -445,12 +445,13 @@
   }
 
   function importSummary(result) {
-    return `${result.imported} 条新增，${result.duplicates} 条重复，${result.deactivate ?? 0} 条停用`;
+    const sheet = result.worksheetName ? `第一张工作表“${result.worksheetName}”，` : '';
+    return `${sheet}${result.imported} 条新增，${result.duplicates} 条重复，${result.deactivate ?? 0} 条停用`;
   }
   function uploadView({ type, dialog: { mode, preview } }) {
     const replace = mode === 'replace';
     const help = replace
-      ? `仅替换${names[type]}白名单。未列入文件的生效资格会停用，已有账号和注册记录保留。`
+      ? `仅替换${names[type]}白名单。未列入第一张工作表的生效资格会停用，已有账号和注册记录保留。`
       : '新记录先进入待核实列表，核实后方可注册。';
     return {
       title: `${names[type]} · 批量导入`,
