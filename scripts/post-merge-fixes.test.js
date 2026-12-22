@@ -120,6 +120,7 @@ test('production login requires valid credentials and current policy acknowledge
       },
     },
     verifyPasswordAsync,
+    registration: require('../backend/registration-account'),
     projectMainSiteAuthority,
     developmentRuntime: null,
     privacyPolicyService: unconfirmedPrivacyPolicyService(),
@@ -225,6 +226,7 @@ test('login rejects repeated guesses before password verification and accepts lo
       return password === 'correct';
     },
     privacyPolicyService: unconfirmedPrivacyPolicyService(),
+    registration: require('../backend/registration-account'),
     projectMainSiteAuthority,
     developmentRuntime: null,
     toUserProfile: (row) => ({ username: row.username }),

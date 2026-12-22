@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash VARCHAR(255) NOT NULL,
     email_verified_at DATETIME NULL,
     role ENUM('student', 'ta', 'teacher', 'admin', 'enterprise') DEFAULT 'student',
+    identity_type ENUM('student','external','teacher','alumni') NULL,
     is_admin TINYINT(1) NOT NULL DEFAULT 0,
     electrons BIGINT NOT NULL DEFAULT 0,
     manetrons BIGINT NOT NULL DEFAULT 0,

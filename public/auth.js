@@ -9,35 +9,17 @@ const STORAGE_KEY = 'free_bbs_auth_token';
 const THEME_STORAGE_KEY = 'free_bbs_theme_mode';
 
 const authForm = document.getElementById('auth-page-form');
-const teacherLogin = window.location.pathname === '/teacher-login';
-if (teacherLogin) {
-  document.title = 'FREE BBS · 教师登录';
-  document.getElementById('auth-page-title').textContent = '教师登录';
-  document.getElementById('teacher-brand').hidden = false;
-  document.getElementById('student-register').hidden = true;
-  const switchLink = document.getElementById('teacher-switch');
-  switchLink.href = '/login';
-  switchLink.textContent = '返回普通登录';
-  document.getElementById('auth-identifier').placeholder = '教师账号或已绑定邮箱';
-  document.getElementById('auth-password').placeholder = '首次登录使用邮件中的初始密码';
-  document.body.classList.add('teacher-login');
-}
-const trainingInvite =
-  authForm?.dataset.authMode === 'register'
-    ? (new URLSearchParams(window.location.hash?.slice(1)).get('training-invite') ?? undefined)
-    : undefined;
-if (trainingInvite !== undefined) {
-  const notice = document.getElementById('registration-eligibility-note');
-  if (notice) {
-    notice.textContent =
-      '这是学培部专属注册链接。请填写名单上的姓名和本人学号，并验证邮箱。注册成功后将自动获得学培身份。';
-  }
-}
+const authMode = authForm?.dataset.authMode;
+const model = window.freeBbsAuthIdentity;
+const requestToggle = document.getElementById('auth-request-toggle');
+// This adapter owns the current immutable page value and the browser controls.
+const { pathname, search, hash } = window.location;
+let authState = model.fromLocation(authMode, { pathname, search, hash });
+const { identityFields, registrationFields } = model.describe(authState);
 
 const authMessage = document.getElementById('auth-message');
 const authSubmit = document.getElementById('auth-submit');
 const sendEmailCodeButton = document.getElementById('send-email-code');
-const authMajorFixed = document.getElementById('auth-major-fixed');
 const EMAIL_CODE_RESEND_SECONDS = 60;
 let emailCodeCountdownTimer = null;
 let emailCodeCountdownUntil = 0;
@@ -117,20 +99,81 @@ function setMessage(message) {
   authMessage.textContent = message || '';
 }
 
-const registrationFields = [
-  'auth-username',
-  'auth-full-name',
-  'auth-student-id',
-  'auth-email',
-  'auth-email-code',
-  'auth-password',
-  'auth-password-confirm',
-  'auth-community-agreement',
-];
+function renderEligibilityNote(hint = '') {
+  const note = document.getElementById('registration-eligibility-note');
+  note.dataset.mismatch = String(Boolean(hint));
+  note.textContent = hint || model.describe(authState).eligibility;
+  if (hint) note.scrollIntoView?.({ block: 'center' });
+}
+
+function renderIdentityPage(state) {
+  const view = model.describe(state);
+  document.title = `FREE BBS · ${view.title}`;
+  document.getElementById('auth-page-title').textContent = view.title;
+  if (state.mode === 'login') {
+    document.getElementById('auth-login-note').textContent = view.login;
+    document.getElementById('auth-identifier').placeholder = view.loginPlaceholder;
+    return;
+  }
+
+  for (const { id, active, required } of view.optionalFields) {
+    document.getElementById(`${id}-field`).hidden = !active;
+    const input = document.getElementById(id);
+    input.disabled = !active;
+    input.required = required;
+  }
+  document.getElementById('auth-full-name-label').textContent = view.nameLabel;
+  document.getElementById('auth-email-label').textContent = view.emailLabel;
+  document.getElementById('auth-email').placeholder = view.emailPlaceholder;
+  document.getElementById('auth-student-id-label').textContent = view.numberLabel;
+  document.getElementById('auth-student-id').placeholder = view.numberPlaceholder;
+  document.getElementById('auth-identity-title').textContent = view.sectionTitle;
+  for (const id of ['auth-privacy-after', 'auth-code-field', 'auth-account-fields']) {
+    document.getElementById(id).hidden = state.requesting;
+  }
+  for (const id of ['auth-email-code', 'auth-username', 'auth-password', 'auth-password-confirm']) {
+    document.getElementById(id).disabled = state.requesting;
+  }
+  requestToggle.textContent = view.toggle;
+  requestToggle.setAttribute('aria-pressed', String(state.requesting));
+  authSubmit.textContent = view.submit;
+  renderEligibilityNote();
+}
+
+function initializeIdentityPage() {
+  if (!['login', 'register'].includes(authMode)) return;
+  for (const link of document.querySelectorAll('.auth-identities a')) {
+    if (link.dataset.identity === authState.type) {
+      link.setAttribute('aria-current', 'page');
+      link.addEventListener('click', (event) => event.preventDefault());
+    }
+  }
+  renderIdentityPage(authState);
+  requestToggle?.addEventListener('click', () => {
+    if (authSubmit.disabled || emailCodeSending) return;
+    authState = model.toggleApplication(authState);
+    renderIdentityPage(authState);
+    initializeAuthReturnLinks();
+    if (window.history?.replaceState) {
+      const href = model.authLink(authState, {
+        href: window.location.href,
+        origin: window.location.origin,
+        next: activityReturnPath(),
+      });
+      window.history.replaceState(window.history.state, '', href);
+    }
+    for (const id of registrationFields) clearRegistrationFieldError(id);
+    document.getElementById('auth-community-agreement').checked = false;
+    setEmailCodeStatus('');
+    document.getElementById('auth-full-name').focus();
+  });
+}
+
 const registrationErrorGroups = new Map();
 
 function clearRegistrationFieldError(id) {
   const group = registrationErrorGroups.get(id) || [id];
+  if (group.length > 1 && identityFields.includes(id)) renderEligibilityNote();
   for (const fieldId of group) {
     const input = document.getElementById(fieldId);
     const message = document.getElementById(`${fieldId}-error`);
@@ -165,71 +208,26 @@ function registrationSnapshot() {
   );
 }
 
-function validateRegistrationFields(ids = registrationFields) {
-  for (const id of ids) clearRegistrationFieldError(id);
-  const value = (id) => String(document.getElementById(id)?.value || '');
-  const errors = {
-    'auth-username': /^[A-Za-z0-9_]{3,64}$/.test(value('auth-username').trim())
-      ? ''
-      : '用户名须为 3 至 64 位英文字母、数字或下划线',
-    'auth-full-name':
-      value('auth-full-name').trim() && value('auth-full-name').trim().length <= 64
-        ? ''
-        : '请输入姓名，且长度不超过 64 个字符',
-    'auth-student-id': /^20\d{8}$/.test(value('auth-student-id').trim())
-      ? ''
-      : '学号必须是 20 开头的 10 位数字',
-    'auth-email':
-      value('auth-email').trim().length <= 128 &&
-      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value('auth-email').trim())
-        ? ''
-        : '请输入有效邮箱地址，且长度不超过 128 个字符',
-    'auth-email-code': /^\d{6}$/.test(value('auth-email-code').trim())
-      ? ''
-      : '请输入 6 位邮箱验证码',
-    'auth-password': value('auth-password').length >= 6 ? '' : '密码长度至少为 6 位',
-    'auth-password-confirm':
-      value('auth-password-confirm') && value('auth-password') === value('auth-password-confirm')
-        ? ''
-        : '两次输入的密码不一致',
-    'auth-community-agreement': document.getElementById('auth-community-agreement')?.checked
-      ? ''
-      : '请先阅读并同意社区公约',
-  };
-  const invalid = ids.filter((id) => errors[id]);
-  for (const id of invalid) setRegistrationFieldError(id, errors[id]);
-  if (invalid.length) document.getElementById(invalid[0])?.focus();
-  return !invalid.length;
+function prepareRegistration(values, mail = false) {
+  const plan = model.registrationPlan(authState, values, {
+    mail,
+    agreementVersion: document.getElementById('auth-community-agreement').dataset.version,
+  });
+  for (const id of plan.fields) clearRegistrationFieldError(id);
+  const invalid = Object.entries(plan.errors);
+  for (const [id, message] of invalid) setRegistrationFieldError(id, message);
+  if (invalid.length) document.getElementById(invalid[0][0])?.focus();
+  return invalid.length ? null : plan;
 }
 
 function showRegistrationError(error, snapshot) {
-  if (authForm?.dataset.authMode !== 'register') return false;
-  if (!Number.isInteger(error.status) || error.status >= 500) return false;
-  const message = String(error.message || '请求失败');
-  let fields;
-  if (/^community_agreement_/.test(error.code || '')) fields = ['auth-community-agreement'];
-  else if (['registration_not_whitelisted', 'registration_identity_claimed'].includes(error.code))
-    fields = ['auth-full-name', 'auth-student-id', 'auth-email'];
-  else if (/用户名、学号或邮箱已存在/.test(message))
-    fields = ['auth-username', 'auth-student-id', 'auth-email'];
-  else if (/邮箱验证码/.test(message)) fields = ['auth-email-code'];
-  else if (/用户名/.test(message)) fields = ['auth-username'];
-  else if (/学号/.test(message)) fields = ['auth-student-id'];
-  else if (/姓名/.test(message)) fields = ['auth-full-name'];
-  else if (/邮箱/.test(message)) fields = ['auth-email'];
-  else if (/密码/.test(message)) fields = ['auth-password'];
-  else if (/社区公约/.test(message)) fields = ['auth-community-agreement'];
-  else if (error.status === 429) fields = ['auth-email-code'];
-  if (!fields) return false;
-  // A late response belongs to the submitted identity, not to a newly edited one.
-  const current = registrationSnapshot();
-  if (snapshot && fields.some((id) => snapshot[id] !== current[id])) {
-    setMessage('');
-    return true;
-  }
-  setRegistrationFieldError(fields, message);
+  if (authMode !== 'register') return false;
+  const feedback = model.registrationError(authState, error, snapshot, registrationSnapshot());
+  if (!feedback) return false;
+  setRegistrationFieldError(feedback.fields, feedback.message);
   setMessage('');
-  document.getElementById(fields[0])?.focus();
+  document.getElementById(feedback.fields[0])?.focus();
+  if (feedback.hint) renderEligibilityNote(feedback.hint);
   return true;
 }
 
@@ -250,7 +248,10 @@ if (authForm?.dataset.authMode === 'register') {
     const clear = () => {
       clearRegistrationFieldError(id);
       if (id === 'auth-password') clearRegistrationFieldError('auth-password-confirm');
-      if (['auth-full-name', 'auth-student-id', 'auth-email'].includes(id)) setEmailCodeStatus('');
+      if (identityFields.includes(id)) {
+        document.getElementById('auth-email-code').value = '';
+        setEmailCodeStatus('');
+      }
     };
     input?.addEventListener('input', clear);
     input?.addEventListener('change', clear);
@@ -350,39 +351,77 @@ document.getElementById('auth-reset-method')?.addEventListener('change', (event)
   studentId.required = !username;
 });
 
+function post(path, body) {
+  return callApi(path, { method: 'POST', body: JSON.stringify(body) });
+}
+
+async function submitRegistration(state, { path, body }) {
+  // A code issued before a reload has no in-memory challenge setting.
+  const options =
+    model.registrationStep(state) === 'lookup'
+      ? await callApi('/auth/registration-options', { method: 'GET', cache: 'no-store' })
+      : undefined;
+  if (model.registrationStep(state, options) === 'submit') return post(path, body);
+  if (!window.freeBbsAuthChallenge) throw new Error('注册验证未加载，请刷新页面后重试');
+  setMessage('请在弹窗中完成实验验证');
+  return window.freeBbsAuthChallenge.run({
+    mode: 'register',
+    identity: body.email,
+    agreementVersion: body.communityAgreementVersion,
+    request: callApi,
+    submit: (captcha) => post(path, { ...body, captcha }),
+  });
+}
+
+async function submitLogin(state) {
+  if (!window.freeBbsPrivacy) throw new Error('隐私政策未加载，请刷新后重试');
+  const setup = document.getElementById('teacher-setup');
+  const changing = setup && !setup.hidden && setup.dataset?.active === 'yes';
+  const newPassword = changing ? document.getElementById('teacher-new').value : undefined;
+  if (changing && newPassword !== document.getElementById('teacher-confirm').value)
+    throw new Error('两次输入的个人密码不一致');
+  const credentials = {
+    identifier: document.getElementById('auth-identifier').value,
+    password: document.getElementById('auth-password').value,
+    newPassword,
+  };
+  return post(
+    '/auth/login',
+    model.loginBody(state, credentials, await window.freeBbsPrivacy.loginAcknowledgement()),
+  );
+}
+
 async function handleAuthSubmit(event) {
   event.preventDefault();
-
-  const mode = authForm.dataset.authMode;
   if (authSubmit.disabled) return;
-  if (mode === 'register' && !validateRegistrationFields()) {
+  const state = authState;
+  const { mode } = state;
+  const submittedFields = mode === 'register' ? registrationSnapshot() : null;
+  const plan = submittedFields && prepareRegistration(submittedFields);
+  if (submittedFields && !plan) {
     setMessage('');
     return;
   }
-  const submittedFields = mode === 'register' ? registrationSnapshot() : null;
   authSubmit.disabled = true;
-  setMessage(
-    mode === 'login' ? '正在登录...' : mode === 'remake' ? '正在重设密码...' : '正在注册...',
-  );
+  if (requestToggle) requestToggle.disabled = true;
+  setMessage(model.describe(state).pending);
 
   try {
+    if (mode === 'register' && model.registrationStep(state) === 'apply') {
+      const result = await post(plan.path, plan.body);
+      setMessage(result.message || '白名单申请已提交，核实通过后请返回注册。');
+      return;
+    }
     const initialAuthToken = localStorage.getItem(STORAGE_KEY);
-    if (mode === 'register' || mode === 'remake') {
+    if (mode === 'remake') {
       const studentId = document.getElementById('auth-student-id').value.trim();
       const password = document.getElementById('auth-password').value;
       const passwordConfirm = document.getElementById('auth-password-confirm').value;
 
-      if (
-        mode === 'remake' &&
-        Object.hasOwn(resetIdentity(), 'identifier') &&
-        !resetIdentity().identifier
-      ) {
+      if (Object.hasOwn(resetIdentity(), 'identifier') && !resetIdentity().identifier) {
         throw new Error('请输入登录用户名');
       }
-      if (
-        (mode === 'register' || !Object.hasOwn(resetIdentity(), 'identifier')) &&
-        !/^20\d{8}$/.test(studentId)
-      ) {
+      if (!Object.hasOwn(resetIdentity(), 'identifier') && !/^20\d{8}$/.test(studentId)) {
         throw new Error('学号必须是 20 开头的 10 位数字');
       }
 
@@ -391,68 +430,18 @@ async function handleAuthSubmit(event) {
       }
     }
 
-    let payload;
-
-    if (mode === 'login') {
-      if (!window.freeBbsPrivacy) throw new Error('隐私政策未加载，请刷新后重试');
-      const credentials = {
-        identifier: document.getElementById('auth-identifier').value.trim(),
-        password: document.getElementById('auth-password').value,
-        ...(await window.freeBbsPrivacy.loginAcknowledgement()),
-      };
-      if (teacherLogin) credentials.teacherLogin = true;
-      const setup = document.getElementById('teacher-setup');
-      if (setup && !setup.hidden && setup.dataset?.active === 'yes') {
-        credentials.newPassword = document.getElementById('teacher-new').value;
-        if (credentials.newPassword !== document.getElementById('teacher-confirm').value)
-          throw new Error('两次输入的个人密码不一致');
-      }
-      payload = await callApi('/auth/login', {
-        method: 'POST',
-        body: JSON.stringify(credentials),
-      });
-    } else if (mode === 'remake') {
-      payload = await callApi('/auth/reset-password', {
-        method: 'POST',
-        body: JSON.stringify({
+    const submit = {
+      login: () => submitLogin(state),
+      register: () => submitRegistration(state, plan),
+      remake: () =>
+        post('/auth/reset-password', {
           ...resetIdentity(),
           email: document.getElementById('auth-email').value.trim(),
           emailCode: document.getElementById('auth-email-code').value.trim(),
           password: document.getElementById('auth-password').value,
         }),
-      });
-    } else {
-      const agreement = document.getElementById('auth-community-agreement');
-      if (!agreement?.checked) {
-        throw new Error('请先阅读并同意社区公约');
-      }
-      if (!window.freeBbsAuthChallenge) {
-        throw new Error('注册验证未加载，请刷新页面后重试');
-      }
-      const registration = {
-        username: document.getElementById('auth-username').value.trim(),
-        fullName: document.getElementById('auth-full-name').value.trim(),
-        studentId: document.getElementById('auth-student-id').value.trim(),
-        email: document.getElementById('auth-email').value.trim(),
-        emailCode: document.getElementById('auth-email-code').value.trim(),
-        password: document.getElementById('auth-password').value,
-        trainingInvite,
-        communityAgreementAccepted: true,
-        communityAgreementVersion: agreement.dataset.version,
-      };
-      setMessage('请在弹窗中完成实验验证');
-      payload = await window.freeBbsAuthChallenge.run({
-        mode: 'register',
-        identity: registration.email,
-        agreementVersion: registration.communityAgreementVersion,
-        request: callApi,
-        submit: (captcha) =>
-          callApi('/auth/register', {
-            method: 'POST',
-            body: JSON.stringify({ ...registration, captcha }),
-          }),
-      });
-    }
+    };
+    const payload = await submit[mode]();
 
     if (!payload) {
       setMessage('已取消验证，填写内容已保留。');
@@ -494,6 +483,7 @@ async function handleAuthSubmit(event) {
     if (!showRegistrationError(error, submittedFields)) setMessage(error.message);
   } finally {
     authSubmit.disabled = false;
+    if (requestToggle) requestToggle.disabled = emailCodeSending;
   }
 }
 
@@ -502,17 +492,20 @@ async function handleSendEmailCode() {
   const studentIdInput = document.getElementById('auth-student-id');
   const mode = authForm.dataset.authMode;
 
-  if (emailCodeSending || emailCodeCountdownUntil > Date.now()) {
-    return;
-  }
   if (
-    mode === 'register' &&
-    !validateRegistrationFields(['auth-full-name', 'auth-student-id', 'auth-email'])
+    authSubmit.disabled ||
+    authState.requesting ||
+    emailCodeSending ||
+    emailCodeCountdownUntil > Date.now()
   ) {
-    setEmailCodeStatus('');
     return;
   }
   const submittedFields = mode === 'register' ? registrationSnapshot() : null;
+  const plan = submittedFields && prepareRegistration(submittedFields, true);
+  if (submittedFields && !plan) {
+    setEmailCodeStatus('');
+    return;
+  }
   if (mode === 'register') clearRegistrationFieldError('auth-email-code');
 
   if (!emailInput || !emailInput.value.trim()) {
@@ -538,36 +531,22 @@ async function handleSendEmailCode() {
   }
 
   emailCodeSending = true;
+  if (requestToggle) requestToggle.disabled = true;
   sendEmailCodeButton.disabled = true;
   setEmailCodeStatus('正在发送验证码...');
 
   try {
-    const payload = await callApi(
-      mode === 'remake' ? '/auth/send-reset-code' : '/auth/send-email-code',
-      {
-        method: 'POST',
-        body: JSON.stringify({
-          email: emailInput.value.trim(),
-          studentId: studentIdInput?.value.trim() || '',
-          ...(mode === 'remake' ? resetIdentity() : {}),
-          ...(mode === 'register'
-            ? {
-                fullName: document.getElementById('auth-full-name').value.trim(),
-                trainingInvite,
-              }
-            : {}),
-        }),
-      },
-    );
-
-    const current = mode === 'register' ? registrationSnapshot() : null;
-    const identityChanged =
-      submittedFields &&
-      ['auth-full-name', 'auth-student-id', 'auth-email'].some(
-        (id) => submittedFields[id] !== current[id],
-      );
+    const payload = plan
+      ? await post(plan.path, plan.body)
+      : await post('/auth/send-reset-code', { email: emailInput.value.trim(), ...resetIdentity() });
+    if (plan) authState = model.withChallenge(authState, payload.registrationChallengeRequired);
     setEmailCodeStatus(
-      identityChanged ? '身份信息已更改，请重新获取验证码' : payload.message || '验证码已发送',
+      model.mailStatus(
+        authState,
+        submittedFields,
+        plan ? registrationSnapshot() : null,
+        payload.message,
+      ),
     );
     setEmailCodeButtonCountdown(EMAIL_CODE_RESEND_SECONDS);
   } catch (error) {
@@ -581,6 +560,7 @@ async function handleSendEmailCode() {
     }
   } finally {
     emailCodeSending = false;
+    if (requestToggle) requestToggle.disabled = authSubmit.disabled;
     refreshEmailCodeCountdown();
   }
 }
@@ -607,23 +587,20 @@ function activityReturnPath() {
 }
 function initializeAuthReturnLinks() {
   const next = activityReturnPath();
-  if (!next) return;
-  document.querySelectorAll('.auth-page-switch a').forEach((link) => {
-    const destination = new URL(link.getAttribute('href'), window.location.origin);
-    if (
-      destination.origin === window.location.origin &&
-      ['/login', '/register', '/remake'].includes(destination.pathname)
-    ) {
-      destination.searchParams.set('next', next);
-      link.href = `${destination.pathname}${destination.search}`;
-    }
-  });
+  const switchLinks = document.querySelectorAll('.auth-page-switch a');
+  const identityLinks = document.querySelectorAll('.auth-identities a');
+  if (window.location.protocol === 'file:') return;
+  for (const link of [...switchLinks, ...identityLinks]) {
+    link.href = model.authLink(authState, {
+      href: link.getAttribute('href'),
+      origin: window.location.origin,
+      next,
+    });
+  }
 }
+initializeIdentityPage();
 initializeAuthReturnLinks();
 authForm?.addEventListener('submit', handleAuthSubmit);
 sendEmailCodeButton?.addEventListener('click', handleSendEmailCode);
 initializeEmailCodeCountdown();
-authMajorFixed?.addEventListener('click', () => {
-  window.alert('目前只开放给电子系同学');
-});
 initializeThemeMode();

@@ -25,5 +25,54 @@
     "no-use-before-define": "off",
     "no-unused-vars": "warn",
     "prefer-destructuring": "warn"
-  }
+  },
+  "overrides": [
+    {
+      "files": [
+        "backend/registration-account.js",
+        "backend/registration-whitelist-identity.js",
+        "backend/registration-whitelist-policy.js",
+        "public/auth-identity-model.js",
+        "public/registration-whitelist-model.js"
+      ],
+      "rules": {
+        "no-param-reassign": [
+          "error",
+          {
+            "props": true
+          }
+        ],
+        "no-restricted-globals": [
+          "error",
+          "fetch",
+          "document",
+          "localStorage",
+          "sessionStorage",
+          "process",
+          "Date",
+          "setTimeout",
+          "setInterval"
+        ],
+        "no-restricted-syntax": [
+          "error",
+          {
+            "selector": "VariableDeclaration[kind!='const'], UpdateExpression, ForStatement, ForOfStatement, ForInStatement, WhileStatement, DoWhileStatement",
+            "message": "Use immutable values and map/filter/reduce in registration rules."
+          },
+          {
+            "selector": "AssignmentExpression:not([left.object.name='module']):not([left.object.name='window']):not([left.object.type='ThisExpression']), UnaryExpression[operator='delete']",
+            "message": "Return a new value instead of mutating state."
+          },
+          {
+            "selector": "AwaitExpression, CallExpression[callee.property.name=/^(random|randomInt|randomUUID|push|pop|shift|unshift|splice|sort|reverse|set|add|delete|clear|assign)$/]",
+            "message": "Keep effects and mutable operations outside registration rules."
+          },
+          {
+            "selector": "MemberExpression[object.name='window']:not([property.name=/^(freeBbsAuthIdentity|registrationWhitelistModel)$/])",
+            "message": "Pass browser values into registration rules explicitly."
+          }
+        ]
+      }
+    }
+  ]
 }

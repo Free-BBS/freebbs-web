@@ -314,6 +314,12 @@ test('isolated suite selection preserves the default and rejects ambiguous subse
   assert.deepEqual(selected.testFiles, TEST_FILES);
   assert.deepEqual(selected.requiredTests, REQUIRED_MYSQL_TESTS);
   assert.notEqual(selected.testFiles, TEST_FILES);
+  const auth = selectMysqlTests(['--auth-only']);
+  assert.equal(auth.testFiles.length, 6);
+  assert.equal(auth.requiredTests.length, 6);
+  assert.ok(auth.testFiles.includes('backend/registration-whitelist.test.js'));
+  assert.ok(auth.testFiles.includes('backend/community.integration.test.js'));
+  assert.throws(() => selectMysqlTests(['--auth-only', '--research-only']), /choose only one/);
   const workbench = selectMysqlTests(['--workbench-only']);
   assert.equal(workbench.testFiles.length, 3);
   assert.ok(

@@ -148,13 +148,27 @@ const REQUIRED_MYSQL_TESTS = [
 ];
 
 function selectMysqlTests(args = []) {
+  const authOnly = args.includes('--auth-only');
   const workbenchOnly = args.includes('--workbench-only');
   const moderationOnly = args.includes('--moderation-only');
   const researchOnly = args.includes('--research-only');
   assert.ok(
-    [workbenchOnly, moderationOnly, researchOnly].filter(Boolean).length <= 1,
+    [workbenchOnly, moderationOnly, researchOnly, authOnly].filter(Boolean).length <= 1,
     'choose only one isolated MySQL test subset',
   );
+  if (authOnly)
+    return {
+      testFiles: TEST_FILES.filter((file) =>
+        /registration-whitelist|community\.integration|user-certifications|teacher-accounts|login-rate-limit|privacy-policy/.test(
+          file,
+        ),
+      ),
+      requiredTests: REQUIRED_MYSQL_TESTS.filter((name) =>
+        /privacy consent|community features|transactions preserve claims|limits accounts|verifies teacher accounts|verified identities/.test(
+          name,
+        ),
+      ),
+    };
   if (moderationOnly)
     return {
       testFiles: [

@@ -1,10 +1,10 @@
 const express = require('express');
-const { createFeedbackHandler } = require('./max-feedback');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { StringDecoder } = require('node:string_decoder');
 const sharp = require('sharp');
+const { createFeedbackHandler } = require('./max-feedback');
 const { guardPrivateDevelopmentUploads } = require('../private-development-uploads');
 const { createLearningAchievementProvider } = require('./achievement-source');
 const { createRanchWorldRouter, ensureRanchWorldTables } = require('./ranch-world');
@@ -182,7 +182,6 @@ const {
 } = require('./user-certifications');
 const { sign, verify } = require('./token');
 const {
-  USERNAME_MESSAGE,
   isValidUsername,
   enforceUsername,
   createUsernameRouter,
@@ -239,16 +238,15 @@ const { createCourseUploadRouter, ensureCourseUploadTables } = require('./course
 const {
   createRegistrationWhitelistRouter,
   ensureRegistrationWhitelistTables,
-  assertRegistrationWhitelisted,
-  claimRegistrationWhitelist,
+  submitWhitelistRequest,
 } = require('./registration-whitelist');
+const registration = require('./registration-account');
+const registrationStore = require('./registration-store');
 const {
-  assertCommunityAgreement,
   ensureRegistrationGuardTables,
   issueRegistrationChallenge,
   issueLoginChallenge,
   consumeRegistrationChallenge,
-  recordCommunityAgreement,
 } = require('./registration-guard');
 const { mountModelProfiles } = require('./max-model-profiles');
 const { createMailSettingsStore, mountMailSettingsRoutes } = require('./mail-settings');
@@ -259,13 +257,7 @@ const {
   ensureNotificationTables,
 } = require('./notifications');
 const { createWorkbenchRouter, ensureWorkbenchTables } = require('./workbench');
-const {
-  claimTrainingRoster,
-  createTrainingRouter,
-  ensureTrainingTables,
-  findTrainingRosterInvitation,
-  setTrainingUserAccess,
-} = require('./training');
+const { createTrainingRouter, ensureTrainingTables, setTrainingUserAccess } = require('./training');
 const { createSchedulePlannerRouter } = require('./workbench-schedule-planner');
 const { createCampusConnectorBroker } = require('./tsinghua-connectors/broker');
 const { createTsinghuaCasAdapter } = require('./tsinghua-connectors/cas-adapter');
@@ -298,6 +290,11 @@ const app = express();
 let developmentRuntime = null;
 app.set('trust proxy', 'loopback');
 const loginRateLimiter = createLoginRateLimiter({ pool });
+const requestRateLimiter = createLoginRateLimiter({
+  pool,
+  ipScope: 'whitelist-requests',
+  ipAttempts: 30,
+});
 const internalApp = express();
 const applyCampusConnectorCors = createCampusConnectorCorsPolicy(config.publicWebUrl);
 const tsinghuaConnectorRuntimeConfig = loadTsinghuaConnectorRuntimeConfig();
@@ -1773,6 +1770,7 @@ function toUserProfile(row) {
     fullName: row.full_name,
     requiresUsernameChange: !isValidUsername(row.username),
     studentId: row.student_id,
+    identityType: registration.identityOf(row),
     email: row.email,
     emailVerifiedAt: row.email_verified_at,
     role: row.role,
@@ -2947,7 +2945,7 @@ function issueToken(user) {
 
 async function getUserById(id) {
   const [rows] = await pool.execute(
-    `SELECT u.id, u.uid, u.username, u.full_name, u.student_id, u.email, u.email_verified_at,
+    `SELECT u.id, u.uid, u.username, u.full_name, u.student_id, u.email, u.email_verified_at, u.identity_type,
             u.role, u.is_admin, u.electrons, u.manetrons, u.heat, u.grade, u.major,
             u.avatar_path, u.bio, u.website_url, u.created_at,
             COALESCE(g.expires_at_ms, 0) AS golden_name_expires_at_ms
@@ -2962,7 +2960,7 @@ async function getUserById(id) {
 
 async function getUserByIdFromUsername(username) {
   const [rows] = await pool.execute(
-    `SELECT u.id, u.uid, u.username, u.full_name, u.student_id, u.email, u.email_verified_at,
+    `SELECT u.id, u.uid, u.username, u.full_name, u.student_id, u.email, u.email_verified_at, u.identity_type,
             u.role, u.is_admin, u.electrons, u.manetrons, u.heat, u.grade, u.major,
             u.avatar_path, u.bio, u.website_url, u.created_at,
             COALESCE(g.expires_at_ms, 0) AS golden_name_expires_at_ms
@@ -5687,16 +5685,41 @@ app.delete('/api/admin/discussion/posts/:id', async (request, response) => {
   }
 });
 
+app.get('/api/auth/registration-options', (_request, response) => {
+  response.set('Cache-Control', 'no-store').json(registration.registrationOptions(config));
+});
+
+function sendRegistrationResult(response, { status, body }) {
+  return response.status(status).json(body);
+}
+
+app.post('/api/auth/whitelist-request', async (request, response) => {
+  response.set('Cache-Control', 'no-store');
+  try {
+    const identity = registration.applicationIdentity(request.body);
+    const budget = await requestRateLimiter.consumeIp(request);
+    if (!budget.allowed) {
+      response.set('Retry-After', String(budget.retryAfterSeconds));
+      return response.status(429).json({ message: '申请过于频繁，请稍后再试' });
+    }
+    await submitWhitelistRequest(pool, identity);
+    return response.status(202).json({ message: '已收到申请，请在身份核实后返回本入口注册。' });
+  } catch (error) {
+    return sendRegistrationResult(
+      response,
+      registration.registrationFailure(error, '暂时无法提交申请，请稍后再试'),
+    );
+  }
+});
+
 app.post('/api/auth/registration-challenge', async (request, response) => {
   response.setHeader('Cache-Control', 'no-store');
+  const plan = registration.challengePlan(request.body, registration.registrationOptions(config));
+  if (!plan.value) return sendRegistrationResult(response, plan);
   try {
-    const challenge = await issueRegistrationChallenge(pool, {
-      email: request.body?.email,
-      type: request.body?.type,
-    });
-    response.json(challenge);
+    return response.json(await issueRegistrationChallenge(pool, plan.value));
   } catch (error) {
-    response.status(error.status || 503).json({
+    return response.status(error.status || 503).json({
       message: error.status ? error.message : '暂时无法生成互动验证，请稍后重试',
       code: error.status ? error.code : 'registration_captcha_unavailable',
     });
@@ -5704,179 +5727,48 @@ app.post('/api/auth/registration-challenge', async (request, response) => {
 });
 
 app.post('/api/auth/register', async (request, response) => {
-  const username = String(request.body.username || '').trim();
-  const fullName = String(request.body.fullName || '').trim();
-  const studentId = String(request.body.studentId || '').trim();
-  const email = String(request.body.email || '')
-    .trim()
-    .toLowerCase();
-  const password = String(request.body.password || '');
-  const emailCode = String(request.body.emailCode || '').trim();
-
-  if (!isValidUsername(username)) {
-    response.status(400).json({ message: USERNAME_MESSAGE });
-    return;
-  }
-
-  if (!fullName || fullName.length > 64) {
-    response.status(400).json({ message: '请输入姓名，且长度不超过 64 个字符' });
-    return;
-  }
-
-  if (!/^20\d{8}$/.test(studentId)) {
-    response.status(400).json({ message: '学号必须是 20 开头的 10 位数字' });
-    return;
-  }
-
-  if (!password || password.length < 6) {
-    response.status(400).json({ message: '密码长度至少为 6 位' });
-    return;
-  }
-
-  if (!email || email.length > 128 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    response.status(400).json({ message: '请输入有效邮箱地址，且长度不超过 128 个字符' });
-    return;
-  }
-
-  if (!/^\d{6}$/.test(emailCode)) {
-    response.status(400).json({ message: '请输入 6 位邮箱验证码' });
-    return;
-  }
-
   try {
-    assertCommunityAgreement(request.body);
-    const registration = await withDatabaseTransaction(async (connection) => {
-      const challengeError = await consumeRegistrationChallenge(
-        connection,
-        email,
-        request.body.captcha,
-      );
-      if (challengeError) return { challengeError };
-      const identity = { studentId, fullName, email };
-      const invitation = await findTrainingRosterInvitation(
-        connection,
-        request.body.trainingInvite,
-        fullName,
-        { lock: true },
-      );
-      if (!invitation) {
-        await assertRegistrationWhitelisted(connection, identity, { lock: true });
-      }
-      const [codeRows] = await connection.execute(
-        `SELECT id FROM email_verification_codes
-         WHERE email = ? AND code_hash = ? AND used_at IS NULL AND expires_at > NOW()
-         ORDER BY id DESC LIMIT 1 FOR UPDATE`,
-        [email, hashCode(email, emailCode)],
-      );
-      if (!codeRows[0]) {
-        const error = new Error('邮箱验证码错误或已过期');
-        error.status = 400;
-        throw error;
-      }
-      const [result] = await connection.execute(
-        `INSERT INTO users (uid, username, full_name, student_id, email, password_hash, role, grade, major, email_verified_at)
-         VALUES (?, ?, ?, ?, ?, ?, 'student', ?, ?, NOW())`,
-        [
-          await createUniqueUserUid(connection),
-          username,
-          fullName,
-          studentId,
-          email,
-          hashPassword(password),
-          studentId.slice(0, 4),
-          '电子信息科学与技术',
-        ],
-      );
-      if (invitation) {
-        await claimTrainingRoster(connection, invitation, result.insertId);
-      } else {
-        await claimRegistrationWhitelist(connection, identity, result.insertId);
-      }
-      await connection.execute('UPDATE email_verification_codes SET used_at = NOW() WHERE id = ?', [
-        codeRows[0].id,
-      ]);
-      await recordCommunityAgreement(connection, result.insertId);
-      return { createdUserId: result.insertId };
-    });
-    if (registration.challengeError) throw registration.challengeError;
-    const user = toUserProfile(await getUserById(registration.createdUserId));
-
-    response.status(201).json({
+    const plan = registration.registrationPlan(
+      request.body,
+      registration.registrationOptions(config),
+    );
+    if (!plan.value) return sendRegistrationResult(response, plan);
+    const result = await withDatabaseTransaction((connection) =>
+      registrationStore.createRegisteredAccount(connection, plan.value, {
+        consumeRegistrationChallenge,
+        createUniqueUserUid,
+        hashPassword,
+      }),
+    );
+    if (result.challengeError) throw result.challengeError;
+    const user = toUserProfile(await getUserById(result.createdUserId));
+    return response.status(201).json({
       token: issueToken(user),
       user,
       privacyPolicy: await privacyPolicyService.status(user.id),
     });
   } catch (error) {
-    if (error && error.code === 'ER_DUP_ENTRY') {
-      response.status(409).json({ message: '用户名、学号或邮箱已存在' });
-      return;
-    }
-
-    response.status(error.status || 500).json({
-      message: error.status ? error.message : '注册失败',
-      code: error.status ? error.code : undefined,
-    });
+    return sendRegistrationResult(response, registration.registrationFailure(error, '注册失败'));
   }
 });
 
 app.post('/api/auth/send-email-code', async (request, response) => {
-  const email = String(request.body.email || '')
-    .trim()
-    .toLowerCase();
-
-  if (!email || email.length > 128 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    response.status(400).json({ message: '请输入有效邮箱地址，且长度不超过 128 个字符' });
-    return;
-  }
-
   try {
-    const { studentId, fullName, trainingInvite } = request.body;
-    const invitation = await findTrainingRosterInvitation(pool, trainingInvite, fullName);
-    if (!invitation) await assertRegistrationWhitelisted(pool, { studentId, fullName, email });
-    const [existingUsers] = await pool.execute(`SELECT id FROM users WHERE email = ? LIMIT 1`, [
-      email,
-    ]);
-
-    if (existingUsers[0]) {
-      response.status(409).json({ message: '该邮箱已被注册' });
-      return;
-    }
-
-    const [recentCodes] = await pool.execute(
-      `SELECT id
-       FROM email_verification_codes
-       WHERE email = ?
-         AND created_at > (NOW() - INTERVAL 60 SECOND)
-       ORDER BY id DESC
-       LIMIT 1`,
-      [email],
+    const input = registration.emailRequest(request.body);
+    const result = await withDatabaseTransaction((connection) =>
+      registrationStore.storeEmailCode(connection, input, { generateEmailCode, buildExpiryDate }),
     );
-
-    if (recentCodes[0]) {
-      response.status(429).json({ message: '发送过于频繁，请稍后再试' });
-      return;
-    }
-
-    const code = generateEmailCode();
-
-    await pool.execute(`DELETE FROM email_verification_codes WHERE email = ?`, [email]);
-    await pool.execute(
-      `INSERT INTO email_verification_codes (email, code_hash, expires_at)
-       VALUES (?, ?, ?)`,
-      [email, hashCode(email, code), buildExpiryDate()],
-    );
-
-    await sendVerificationCode(email, code);
-
-    response.json({
+    if (!result.value) return sendRegistrationResult(response, result);
+    await sendVerificationCode(result.value.email, result.value.code);
+    return response.json({
+      ...registration.registrationOptions(config),
       message: `验证码已发送，${CODE_TTL_MINUTES} 分钟内有效`,
     });
   } catch (error) {
-    response.status(error.status || 500).json({
-      message: error.status ? error.message : '发送验证码失败',
-      code: error.code,
-      ...(error.status ? {} : { detail: error.message }),
-    });
+    return sendRegistrationResult(
+      response,
+      registration.registrationFailure(error, '发送验证码失败'),
+    );
   }
 });
 
@@ -5980,7 +5872,7 @@ app.post('/api/auth/login', async (request, response) => {
       return;
     }
     const [rows] = await pool.execute(
-      `SELECT id, uid, username, full_name, student_id, email, email_verified_at, password_hash, role, is_admin, electrons, manetrons, heat, grade, major, avatar_path, bio, website_url, created_at,
+      `SELECT id, uid, username, full_name, student_id, email, email_verified_at, password_hash, role, identity_type, is_admin, electrons, manetrons, heat, grade, major, avatar_path, bio, website_url, created_at,
               COALESCE((SELECT expires_at_ms FROM user_golden_names WHERE user_id = users.id LIMIT 1), 0) AS golden_name_expires_at_ms
        FROM users
        WHERE username = ? OR email = ?
@@ -6000,8 +5892,7 @@ app.post('/api/auth/login', async (request, response) => {
     }
     const initial = row?.role === 'teacher' && row.password_hash === teacherObservers.PENDING;
     if (
-      !row ||
-      (request.body.teacherLogin === true && row.role !== 'teacher') ||
+      !registration.matchesLoginIdentity(row, request.body) ||
       (!initial && !(await verifyPasswordAsync(password, row.password_hash)))
     ) {
       response.status(401).json({ message: '用户名/邮箱或密码错误' });
@@ -6474,7 +6365,7 @@ app.get('/api/admin/users', async (request, response) => {
     await ensureDiscussionTables();
     await ensureCourseMapTables(pool);
     const [rows] = await pool.execute(
-      `SELECT u.id, u.uid, u.username, u.full_name, u.student_id, u.email, u.email_verified_at,
+      `SELECT u.id, u.uid, u.username, u.full_name, u.student_id, u.email, u.email_verified_at, u.identity_type,
               u.role, u.is_admin, u.electrons, u.manetrons, u.heat, u.grade, u.major, u.avatar_path,
               u.bio, u.website_url, u.created_at, training.staff_role AS training_staff_role,
               training.viewing_revoked AS training_viewing_revoked
@@ -7038,6 +6929,7 @@ async function start() {
   await ensureRanchDesignTables(pool);
   await ensureRanchWorldTables(pool);
   await ensureEconomyPolicy(pool);
+  await registrationStore.ensureRegistrationIdentity(pool);
   await ensureRegistrationWhitelistTables(pool);
   await ensureRegistrationGuardTables(pool);
   await ensureNotificationTables(pool);

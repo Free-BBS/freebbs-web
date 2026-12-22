@@ -210,6 +210,10 @@ test('dynamic DOM roles remain explicit and do not appropriate business data-act
 
 test('legacy paint adapters keep their old fallbacks and cannot move ordinary role targets', () => {
   const actions = read('public/actions.css');
+  assert.match(
+    read('public/ui-system.css'),
+    /transform:\s*var\(--action-target-transform, scale\(0\.98\)\)/,
+  );
   assert.match(actions, /--action-target-transform:\s*none;/);
   assert.match(
     actions,

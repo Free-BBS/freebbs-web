@@ -157,7 +157,7 @@ function createMysqlAvatarStore({ pool, createUserUid }) {
           [uid, avatarPath, userId],
         );
         const [updatedRows] = await connection.execute(
-          `SELECT id, uid, username, full_name, student_id, email, email_verified_at,
+          `SELECT id, uid, username, full_name, student_id, email, email_verified_at, identity_type,
                   role, is_admin, electrons, manetrons, heat, grade, major, avatar_path,
                   bio, website_url, created_at
            FROM users WHERE id = ? LIMIT 1`,

@@ -80,6 +80,7 @@ const userState = {
   username: '',
   fullName: '',
   studentId: '',
+  identityType: '',
   avatarPath: '',
   bio: '',
   websiteUrl: '',
@@ -3230,7 +3231,7 @@ function renderUser() {
   if (userRole) {
     userRole.textContent = userState.isAdmin
       ? '管理员'
-      : USER_ROLE_LABELS[userState.role] || '学生';
+      : getAccountRoleLabel(userState.role, userState.identityType);
   }
   userSettingsButton?.classList.remove('hidden');
   userLogoutButton?.classList.remove('hidden');
@@ -3542,23 +3543,7 @@ function openModal(mode = 'login') {
 }
 
 function saveSession(token, user) {
-  if (userState.uid !== (user.uid || '')) userState.cosmetics = {};
-  userState.isLoggedIn = true;
-  userState.token = token;
-  userState.uid = user.uid || '';
-  userState.username = user.username;
-  userState.fullName = user.fullName || '';
-  userState.studentId = user.studentId || '';
-  userState.role = user.role || 'student';
-  userState.isAdmin = Boolean(user.isAdmin || user.role === 'admin');
-  userState.avatarPath = user.avatarPath || '';
-  userState.cosmetics = user.cosmetics || userState.cosmetics || {};
-  userState.bio = user.bio || '';
-  userState.websiteUrl = user.websiteUrl || '';
-  userState.goldenName = user.goldenName || null;
-  userState.electrons = user.electrons ?? 0;
-  userState.manetrons = user.manetrons ?? 0;
-  userState.heat = user.heat ?? 0;
+  Object.assign(userState, sessionFields(userState, token, user));
   if (localStorage.getItem(STORAGE_KEY) !== token) {
     try {
       sessionStorage.removeItem('freebbs_activity_receipts_v2');
@@ -3580,23 +3565,33 @@ function saveSession(token, user) {
   renderAdminSection();
 }
 
+function sessionFields(previous, token, user) {
+  const current = user || {};
+  const uid = current.uid || '';
+  const sameAccount = uid && uid === previous.uid;
+  return {
+    isLoggedIn: Boolean(user),
+    token,
+    uid,
+    username: current.username || '',
+    fullName: current.fullName || '',
+    studentId: current.studentId || '',
+    identityType: current.identityType || (sameAccount && previous.identityType) || '',
+    role: user ? current.role || 'student' : '',
+    isAdmin: Boolean(current.isAdmin || current.role === 'admin'),
+    avatarPath: current.avatarPath || '',
+    cosmetics: current.cosmetics || (sameAccount && previous.cosmetics) || {},
+    bio: current.bio || '',
+    websiteUrl: current.websiteUrl || '',
+    goldenName: current.goldenName || null,
+    electrons: current.electrons ?? 0,
+    manetrons: current.manetrons ?? 0,
+    heat: current.heat ?? 0,
+  };
+}
+
 function clearSession() {
-  userState.cosmetics = {};
-  userState.isLoggedIn = false;
-  userState.token = '';
-  userState.uid = '';
-  userState.username = '';
-  userState.fullName = '';
-  userState.studentId = '';
-  userState.role = '';
-  userState.isAdmin = false;
-  userState.avatarPath = '';
-  userState.bio = '';
-  userState.websiteUrl = '';
-  userState.goldenName = null;
-  userState.electrons = 0;
-  userState.manetrons = 0;
-  userState.heat = 0;
+  Object.assign(userState, sessionFields(userState, '', null));
   try {
     sessionStorage.removeItem('freebbs_activity_receipts_v2');
   } catch {
@@ -8449,8 +8444,14 @@ function normalizeAdminRole(role) {
   return ADMIN_ROLE_OPTIONS.some(([value]) => value === role) ? role : 'student';
 }
 
-function getAdminRoleLabel(role) {
-  return USER_ROLE_LABELS[normalizeAdminRole(role)] || USER_ROLE_LABELS.student;
+function getAccountRoleLabel(role, identityType) {
+  if (role === 'student') {
+    if (identityType === 'alumni') return '系友';
+    if (identityType === 'external') return '外系学生';
+    if (identityType === 'student') return '本系学生';
+    if (identityType === 'teacher') return '普通成员';
+  }
+  return USER_ROLE_LABELS[role] || USER_ROLE_LABELS.student;
 }
 
 function getAdminCertifiedCompanyName(user) {
@@ -8467,11 +8468,11 @@ function getAdminUserInitial(user) {
     .toUpperCase();
 }
 
-function renderAdminRoleOptions(selectedRole = 'student') {
+function renderAdminRoleOptions(selectedRole = 'student', identityType = '') {
   const normalizedRole = normalizeAdminRole(selectedRole);
   return ADMIN_ROLE_OPTIONS.map(
-    ([role, label]) =>
-      `<option value="${role}" ${normalizedRole === role ? 'selected' : ''}>${label}</option>`,
+    ([role]) =>
+      `<option value="${role}" ${normalizedRole === role ? 'selected' : ''}>${getAccountRoleLabel(role, identityType)}</option>`,
   ).join('');
 }
 
@@ -8609,7 +8610,7 @@ function renderAdminUserEditor(user, permissionCatalog) {
           <label class="admin-user-field">
             <span>身份</span>
             <select data-field="role" aria-label="${escapeHtml(ownerLabel)}的身份">
-              ${renderAdminRoleOptions(user.role)}
+              ${renderAdminRoleOptions(user.role, user.identityType)}
             </select>
           </label>
           <label class="admin-admin-toggle">
@@ -8737,6 +8738,7 @@ function renderAdminUserCard(user, permissionCatalog) {
       class="admin-user-row"
       data-user-id="${user.id}"
       data-role="${escapeHtml(normalizedRole)}"
+      data-identity-type="${escapeHtml(user.identityType || '')}"
       data-saved-role="${escapeHtml(normalizedRole)}"
       data-is-admin="${user.isAdmin ? 'true' : 'false'}"
       data-board-count="${boardCount}"
@@ -8766,7 +8768,7 @@ function renderAdminUserCard(user, permissionCatalog) {
             >
           </span>
           <span class="admin-user-role-badge" data-admin-summary-role>
-            ${escapeHtml(getAdminRoleLabel(normalizedRole))}
+            ${escapeHtml(getAccountRoleLabel(normalizedRole, user.identityType))}
           </span>
           <span class="admin-user-summary-scopes" data-admin-summary-scopes>
             ${renderAdminScopeBadges(boardCount, courseCount, user.isAdmin)}
@@ -8804,25 +8806,17 @@ function updateAdminUserListFilters() {
   const cards = Array.from(
     adminUsers.querySelectorAll('.admin-user-row:not(.admin-user-row-draft)'),
   );
-  let visibleCount = 0;
-
-  cards.forEach((card) => {
-    const boardCount = Number(card.dataset.boardCount || 0);
-    const courseCount = Number(card.dataset.courseCount || 0);
-    const matchesQuery = !query || String(card.dataset.searchIndex || '').includes(query);
-    const matchesRole =
-      roleFilter === 'all' ||
-      (roleFilter === 'admin' ? card.dataset.isAdmin === 'true' : card.dataset.role === roleFilter);
-    const matchesScope =
-      scopeFilter === 'all' ||
-      (scopeFilter === 'board' && boardCount > 0) ||
-      (scopeFilter === 'course' && courseCount > 0) ||
-      (scopeFilter === 'none' && boardCount === 0 && courseCount === 0);
-    const keepVisible =
-      card.classList.contains('is-expanded') || card.classList.contains('is-dirty');
-    const visible = keepVisible || (matchesQuery && matchesRole && matchesScope);
+  const filters = { query, roleFilter, scopeFilter };
+  const results = cards.map((card) => ({
+    card,
+    visible:
+      card.classList.contains('is-expanded') ||
+      card.classList.contains('is-dirty') ||
+      matchesAdminUser({ ...card.dataset }, filters),
+  }));
+  const visibleCount = results.filter(({ visible }) => visible).length;
+  results.forEach(({ card, visible }) => {
     card.hidden = !visible;
-    visibleCount += visible ? 1 : 0;
   });
 
   if (adminUserVisibleCount) {
@@ -8846,6 +8840,30 @@ function updateAdminUserListFilters() {
       visibleCount > 0 || adminUsers.querySelector('.admin-user-row-draft') ? 'ready' : 'empty',
     );
   }
+}
+
+function matchesAdminRole({ isAdmin, identityType, role }, filter) {
+  if (filter === 'all') return true;
+  if (filter === 'admin') return isAdmin === 'true';
+  if (['student', 'external', 'alumni'].includes(filter)) {
+    return role === 'student' && (identityType || role) === filter;
+  }
+  return role === filter;
+}
+
+function matchesAdminUser(account, { query, roleFilter, scopeFilter }) {
+  const boards = Number(account.boardCount || 0);
+  const courses = Number(account.courseCount || 0);
+  const matchesScope =
+    scopeFilter === 'all' ||
+    (scopeFilter === 'board' && boards > 0) ||
+    (scopeFilter === 'course' && courses > 0) ||
+    (scopeFilter === 'none' && boards === 0 && courses === 0);
+  return (
+    matchesScope &&
+    matchesAdminRole(account, roleFilter) &&
+    (!query || String(account.searchIndex || '').includes(query))
+  );
 }
 
 function renderAdminUsers(users, permissionCatalog = adminPermissionCatalog) {
@@ -9122,7 +9140,7 @@ function refreshAdminUserCardSummary(card) {
     summaryName.textContent = values.fullName || username;
   }
   if (summaryRole) {
-    summaryRole.textContent = getAdminRoleLabel(normalizedRole);
+    summaryRole.textContent = getAccountRoleLabel(normalizedRole, card.dataset.identityType);
   }
   if (summaryScopes) {
     summaryScopes.innerHTML = renderAdminScopeBadges(boardCount, courseCount, values.isAdmin);

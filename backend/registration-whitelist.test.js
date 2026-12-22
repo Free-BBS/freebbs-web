@@ -7,89 +7,358 @@ const express = require('express');
 const ExcelJS = require('exceljs');
 const JSZip = require('jszip');
 const mysql = require('mysql2/promise');
+const policy = require('./registration-whitelist-policy');
 const {
   assertRegistrationWhitelisted,
   claimRegistrationWhitelist,
   createRegistrationWhitelistRouter,
+  createWhitelistTemplate,
+  fingerprintIdentity,
+  submitWhitelistRequest,
+  validateIdentity,
+  validateRegistrationIdentity,
   ensureRegistrationWhitelistTables,
-  importRegistrationWhitelist,
   parseRegistrationWhitelist,
   validateXlsxArchive,
 } = require('./registration-whitelist');
 
 // In-memory upload fixtures exercise the production Excel import interface.
-async function uploadFixture(rows, headers = ['学号', '姓名', '邮箱']) {
+async function workbookFixture(sheets) {
   const workbook = new ExcelJS.Workbook();
-  const sheet = workbook.addWorksheet('注册白名单');
-  sheet.addRow(headers);
-  sheet.addRows(rows);
+  sheets.forEach(({ name, rows, headers = ['学号', '姓名', '邮箱'] }) => {
+    const sheet = workbook.addWorksheet(name);
+    sheet.addRow(headers);
+    sheet.addRows(rows);
+  });
   return Buffer.from(await workbook.xlsx.writeBuffer());
 }
 
-test('Excel template has a blank input sheet with text identifiers and separate examples', async () => {
+function uploadFixture(rows, headers) {
+  return workbookFixture([{ name: '注册白名单', rows, headers }]);
+}
+
+const student = { studentId: '2026000001', fullName: '张同学', email: 'student@example.edu' };
+const teacher = {
+  identityType: 'teacher',
+  fullName: '老师',
+  email: 'teacher@example.edu',
+  teacherType: 'teaching',
+  department: '电子系',
+};
+const alumni = {
+  identityType: 'alumni',
+  fullName: '系友',
+  email: 'alumni@example.edu',
+  entryYear: '2018',
+  educationLevel: 'master',
+};
+
+function frozen(value) {
+  if (!value || typeof value !== 'object') return value;
+  const entries = Object.entries(value).map(([name, item]) => [name, frozen(item)]);
+  return Object.freeze(
+    Array.isArray(value) ? entries.map(([, item]) => item) : Object.fromEntries(entries),
+  );
+}
+
+test('pure teacher application, review and matching decisions leave frozen records unchanged', () => {
+  const input = frozen({ ...teacher, teacherType: 'other', role: 'admin' });
+  const request = policy.prepareApplication(input);
+  assert.deepEqual(request, policy.prepareApplication(input));
+  assert.equal(request.status, 'incomplete');
+  assert.equal(input.teacherType, 'other');
+  assert.ok(!Object.hasOwn(request.data, 'teacherType'));
+  const row = frozen({
+    id: 9,
+    identity_type: 'teacher',
+    source: 'application',
+    status: 'incomplete',
+    revision: 1,
+    email: teacher.email,
+    full_name: teacher.fullName,
+    department: teacher.department,
+  });
+  const edit = frozen({ action: 'edit', teacherType: 'management', revision: 1 });
+  const change = policy.planChange(row, edit);
+  assert.deepEqual(change, policy.planChange(row, edit));
+  assert.equal(change.data.teacherType, 'management');
+  assert.equal(change.status, 'pending');
+  assert.equal(row.status, 'incomplete');
+  assert.equal(row.teacher_type, undefined);
+  assert.equal(policy.changeOwner(change, row, frozen([row])), null);
+  assert.throws(() => policy.planChange(row, { action: 'verify', revision: 1 }), /不支持/);
+  assert.throws(() => policy.planChange(row, { ...edit, revision: 2 }), /已更新/);
+  const pending = frozen({ ...row, status: 'pending', teacher_type: 'management', revision: 2 });
+  assert.equal(
+    policy.planChange(pending, frozen({ action: 'verify', revision: 2 })).status,
+    'active',
+  );
+  assert.throws(() => policy.matchedEntry('teacher', [pending]), /不在可注册白名单/);
+  const verified = frozen({ ...pending, status: 'active', active: 1 });
+  assert.equal(policy.matchedEntry('teacher', [verified]).teacherType, 'management');
+  assert.throws(() => policy.matchedEntry('teacher', [verified, verified]), /不在可注册白名单/);
+  assert.deepEqual(policy.registrationMatch(input).params, [
+    'teacher',
+    teacher.email,
+    teacher.fullName,
+    teacher.department,
+  ]);
+});
+
+test('pure import planning preserves claim history and detects duplicate, stale and conflicting rows', () => {
+  const followup = { ...student, email: 'second@example.test', studentId: '2026111000' };
+  const identities = frozen([student, followup]);
+  const options = frozen({ mode: 'replace', actorId: 51, preview: true, rowNumbers: [2, 6] });
+  const existing = frozen([
+    {
+      id: 1,
+      source: 'admin',
+      identity_type: 'student',
+      student_id: student.studentId,
+      full_name: student.fullName,
+      email: student.email,
+      status: 'active',
+      claimed_user_id: 17,
+    },
+    { id: 17, student_id: student.studentId, email: student.email, full_name: student.fullName },
+  ]);
+  const current = frozen([
+    { id: 1, revision: 3 },
+    { id: 2, revision: 9 },
+  ]);
+  const input = frozen(policy.prepareImport(identities, options));
+  const preview = policy.planImport(input, existing, current);
+  assert.deepEqual(preview, policy.planImport(input, existing, current));
+  assert.deepEqual(preview.removed, [2]);
+  assert.equal(preview.summary.duplicates, 1);
+  assert.equal(preview.inserts[0].data.studentId, followup.studentId);
+  const commit = frozen({ ...input, preview: false, token: preview.summary.token });
+  assert.deepEqual(policy.planImport(commit, existing, current).removed, [2]);
+  assert.throws(() => policy.planImport(commit, existing, current.slice(0, 1)), /预检/);
+  const collision = frozen([
+    ...existing,
+    { id: 18, student_id: followup.studentId, email: 'someone@example.test' },
+  ]);
+  assert.throws(
+    () => policy.planImport(input, collision, current),
+    (error) => error.errors[0].row === 6,
+  );
+  assert.throws(
+    () =>
+      policy.planImport(
+        policy.prepareImport(frozen([student, student]), options),
+        existing,
+        current,
+      ),
+    (error) => error.errors[0].row === 6 && error.errors[0].message.includes('重复'),
+  );
+  assert.equal(existing[0].claimed_user_id, 17);
+});
+
+test('immutable filters, sorting, pagination and counts keep list totals separate', () => {
+  const filters = frozen({
+    status: 'review',
+    registered: 'no',
+    year: '2025',
+    category: 'doctor',
+    search: '张%',
+    page: '3',
+    pageSize: '20',
+    order: 'desc',
+  });
+  const query = policy.listQuery('student', filters);
+  assert.deepEqual(query, policy.listQuery('student', filters));
+  assert.equal(query.offset, 40);
+  assert.match(query.order, /student_id DESC/);
+  assert.match(query.where, /status IN \('pending','incomplete'\)/);
+  assert.deepEqual(query.params, [
+    'student',
+    '2025',
+    'doctor',
+    '%张!%%',
+    '%张!%%',
+    '%张!%%',
+    '%张!%%',
+  ]);
+  const counts = frozen({ total: '2', claimed: '0', available: '0' });
+  const stats = frozen({ total: '10', claimed: '2', available: '3' });
+  const payload = policy.listResult(
+    frozen(query),
+    frozen([]),
+    counts,
+    stats,
+    frozen([{ entry_year: '2025' }]),
+  );
+  assert.equal(payload.total, 2);
+  assert.equal(payload.stats.total, 10);
+  assert.equal(counts.total, '2');
+  assert.equal(filters.page, '3');
+  assert.throws(() => policy.listQuery('teacher', { category: 'doctor' }), /无效/);
+});
+
+test('per-list templates have blank text inputs, a separate guide, and round-trip examples', async () => {
+  for (const type of ['student', 'external', 'teacher', 'alumni']) {
+    const buffer = await createWhitelistTemplate(type);
+    validateXlsxArchive(buffer);
+    await assert.rejects(parseRegistrationWhitelist(buffer, type), /没有白名单记录/);
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(buffer);
+    const sheet = workbook.worksheets[0];
+    assert.equal(sheet.views[0].state, 'frozen');
+    assert.equal(sheet.getColumn(2).numFmt, '@');
+    sheet.addRow(workbook.getWorksheet('填写说明').getRow(7).values);
+    const populated = Buffer.from(await workbook.xlsx.writeBuffer());
+    const { identities } = await parseRegistrationWhitelist(populated, type);
+    assert.equal(identities.length, 1);
+    assert.equal(identities[0].identityType, type);
+    await assert.rejects(
+      parseRegistrationWhitelist(populated, type === 'student' ? 'external' : 'student'),
+      /名单类别不符/,
+    );
+  }
+});
+
+test('replacement preview retains entries from the first tab even when a later tab has a template name', async () => {
+  const current = {
+    name: '本次名单',
+    rows: [[student.studentId, student.fullName, student.email]],
+  };
+  const active = {
+    id: 1,
+    identity_type: 'student',
+    student_id: student.studentId,
+    full_name: student.fullName,
+    email: student.email,
+    status: 'active',
+  };
+  for (const name of ['本系学生白名单', '注册白名单']) {
+    const old = { name, rows: [['2026000002', '李同学', 'old@example.edu']] };
+    const { identities, rowNumbers } = await parseRegistrationWhitelist(
+      await workbookFixture([current, old]),
+    );
+    const input = policy.prepareImport(identities, {
+      mode: 'replace',
+      actorId: 51,
+      preview: true,
+      rowNumbers,
+    });
+    const plan = policy.planImport(input, [active], [{ id: active.id, revision: 1 }]);
+    assert.deepEqual(plan.removed, []);
+    assert.equal(plan.summary.deactivate, 0);
+    assert.equal(plan.summary.duplicates, 1);
+    assert.equal(plan.summary.imported, 0);
+  }
+});
+
+test('a later matching template cannot bypass category, header or data checks on the first tab', async () => {
+  const valid = {
+    name: '本系学生白名单',
+    rows: [[student.studentId, student.fullName, student.email]],
+  };
+  for (const [first, error] of [
+    [{ ...valid, name: '外系学生白名单' }, /名单类别不符/],
+    [{ name: '填写说明', headers: ['邮箱'], rows: [] }, /缺少必填表头/],
+    [{ name: '本次名单', rows: [] }, /没有白名单记录/],
+  ]) {
+    await assert.rejects(parseRegistrationWhitelist(await workbookFixture([first, valid])), error);
+  }
+});
+
+test('supports prefixed legacy Excel files without allowing partial records', async () => {
   const buffer = await fs.readFile(
     path.join(__dirname, 'assets', 'registration-whitelist-template.xlsx'),
   );
   validateXlsxArchive(buffer);
   const archive = await JSZip.loadAsync(buffer);
   const sheet = await archive.file('xl/worksheets/sheet1.xml').async('string');
-  const styles = await archive.file('xl/styles.xml').async('string');
-  assert.match(sheet, /学号/);
-  assert.match(sheet, /姓名/);
-  assert.match(sheet, /邮箱/);
-  assert.match(styles, /formatCode="@"/);
-  assert.match(sheet, /state="frozen"/);
-  assert.match(await archive.file('xl/workbook.xml').async('string'), /填写说明/);
-  await assert.rejects(parseRegistrationWhitelist(buffer), /没有白名单记录/);
-  const populated = sheet.replace(
-    /<x:c r="C2"[^>]*\/>/,
-    '<x:c r="C2" t="inlineStr"><x:is><x:t>template@example.edu</x:t></x:is></x:c>',
+  archive.file(
+    'xl/worksheets/sheet1.xml',
+    sheet.replace(
+      /<x:c r="C2"[^>]*\/>/,
+      '<x:c r="C2" t="inlineStr"><x:is><x:t>template@example.edu</x:t></x:is></x:c>',
+    ),
   );
-  assert.notEqual(populated, sheet);
-  archive.file('xl/worksheets/sheet1.xml', populated);
-  const parsed = await parseRegistrationWhitelist(
-    await archive.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }),
+  await assert.rejects(
+    parseRegistrationWhitelist(
+      await archive.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }),
+    ),
+    (error) => error.errors[0].row === 2 && /姓名、学号/.test(error.errors[0].message),
   );
-  assert.deepEqual(parsed.identities, [
-    { studentId: '', fullName: '', email: 'template@example.edu' },
-  ]);
 });
 
-test('imports normalized AND conditions, partial restrictions, deduplicates identities, skips blank rows', async () => {
-  const { identities, duplicates } = await parseRegistrationWhitelist(
-    await uploadFixture([
-      [2026000001, ' 张同学 ', ' Student@Example.edu '],
-      ['2026000001', '张同学', 'student@example.edu'],
-      [],
-      ['2026000002'],
-      [null, '姓名限定'],
-      [null, null, 'guest@example.edu'],
-    ]),
-  );
-  assert.equal(duplicates, 1);
-  assert.deepEqual(identities, [
-    { studentId: '2026000001', fullName: '张同学', email: 'student@example.edu' },
-    { studentId: '2026000002', fullName: '', email: '' },
-    { studentId: '', fullName: '姓名限定', email: '' },
-    { studentId: '', fullName: '', email: 'guest@example.edu' },
-  ]);
-  const partial = await parseRegistrationWhitelist(
-    await uploadFixture([['Alice@Example.edu']], ['email']),
-  );
-  assert.deepEqual(partial.identities, [
-    { studentId: '', fullName: '', email: 'alice@example.edu' },
-  ]);
+test('both student lists require all three normalized fields and reject duplicate identifiers', async () => {
+  for (const type of ['student', 'external']) {
+    const row = [2026000001, ' 张同学 ', ' Student@Example.edu '];
+    const { identities } = await parseRegistrationWhitelist(await uploadFixture([row, []]), type);
+    assert.deepEqual(identities, [validateIdentity({ ...student, identityType: type })]);
+    const invalid = await uploadFixture([
+      row,
+      ['', '张同学', 'other@example.edu'],
+      ['2026000002', '  ', 'other@example.edu'],
+      ['2026000003', '李同学', ''],
+      [2026000001, '李同学', 'other@example.edu'],
+      ['2026000004', '赵同学', 'student@example.edu'],
+    ]);
+    await assert.rejects(parseRegistrationWhitelist(invalid, type), (error) => {
+      assert.deepEqual(
+        error.errors.map((issue) => issue.row),
+        [3, 4, 5, 6, 7],
+      );
+      return true;
+    });
+    await assert.rejects(
+      parseRegistrationWhitelist(await uploadFixture([['student@example.edu']], ['邮箱']), type),
+      /缺少必填表头/,
+    );
+  }
+});
+
+test('pre-existing student fingerprints are stable, other lists require their own verified evidence', () => {
+  const legacy = crypto
+    .createHash('sha256')
+    .update(JSON.stringify(['2026000001', '张同学', 'student@example.edu']))
+    .digest('hex');
+  assert.equal(fingerprintIdentity(student), legacy);
+  assert.notEqual(fingerprintIdentity({ ...student, identityType: 'external' }), legacy);
+  for (const [data, keys] of [
+    [student, ['fullName', 'studentId', 'email']],
+    [teacher, ['fullName', 'email', 'teacherType', 'department']],
+    [alumni, ['fullName', 'email', 'entryYear', 'educationLevel']],
+  ]) {
+    for (const key of keys) assert.throws(() => validateIdentity({ ...data, [key]: ' ' }), /缺少/);
+  }
+  assert.throws(() => validateIdentity({ ...student, identityType: 'invalid' }), /白名单类别/);
+  assert.throws(() => validateIdentity({ ...teacher, teacherType: 'admin' }), /教师类别/);
+  assert.throws(() => validateIdentity({ ...alumni, entryYear: '2020级' }), /年份/);
+  assert.throws(() => validateIdentity({ ...alumni, educationLevel: 'staff' }), /培养阶段/);
+  assert.equal(validateIdentity(alumni).studentId, '');
+  assert.equal(validateIdentity({ ...alumni, studentId: '012345' }).studentId, '012345');
+});
+test('public teacher identity checks name, department and work email only, category is administrative', () => {
+  const { identityType, fullName, email, department } = teacher;
+  for (const field of ['fullName', 'department', 'email'])
+    assert.throws(() => validateRegistrationIdentity({ ...teacher, [field]: ' ' }), /缺少/);
+  const evidence = { identityType, fullName, department, email };
+  for (const teacherType of [undefined, 'management', 'other', 'anything', { role: 'admin' }]) {
+    const posted = { ...evidence, email: ' TEACHER@example.edu ', teacherType, role: 'admin' };
+    assert.deepEqual(validateRegistrationIdentity(posted), evidence);
+  }
+  assert.throws(() => validateIdentity(evidence), /教师类别/);
+  assert.throws(() => validateRegistrationIdentity({ ...teacher, email: 'teacher' }), /邮箱格式/);
+  assert.deepEqual(validateRegistrationIdentity(student), validateIdentity(student));
 });
 
 test('accepts 128-character email addresses and rejects 129 before they exceed account storage', async () => {
   const longestEmail = `${'a'.repeat(60)}@${'b'.repeat(63)}.edu`;
   assert.equal(longestEmail.length, 128);
   const { identities } = await parseRegistrationWhitelist(
-    await uploadFixture([[longestEmail]], ['邮箱']),
+    await uploadFixture([[student.studentId, student.fullName, longestEmail]]),
   );
   assert.equal(identities[0].email, longestEmail);
   await assert.rejects(
-    parseRegistrationWhitelist(await uploadFixture([[`a${longestEmail}`]], ['邮箱'])),
+    parseRegistrationWhitelist(
+      await uploadFixture([[student.studentId, student.fullName, `a${longestEmail}`]]),
+    ),
     (error) => {
       assert.equal(error.status, 400);
       assert.deepEqual(error.errors, [{ row: 2, message: '邮箱格式不正确或超过 128 个字符' }]);
@@ -159,32 +428,35 @@ test('rejects excess rows and zip archives with invalid or oversized expansion m
   assert.throws(() => validateXlsxArchive(dishonest), /有效的 Excel/);
 });
 
-test('eligibility fails closed and uses normalized parameters with every field required', async () => {
-  let captured;
-  const database = {
-    execute: async (sql, parameters) => {
-      captured = { sql, parameters };
-      return [[]];
-    },
-  };
-  await assert.rejects(
-    assertRegistrationWhitelisted(database, {
-      studentId: ' 2026000001 ',
-      fullName: ' 张同学 ',
-      email: ' USER@EXAMPLE.EDU ',
-    }),
-    (error) => error.status === 403 && error.code === 'registration_not_whitelisted',
-  );
-  assert.deepEqual(captured.parameters, ['2026000001', '张同学', 'user@example.edu']);
-  assert.match(captured.sql, /student_id IS NULL OR BINARY student_id = BINARY \?/);
-  assert.match(captured.sql, /AND \(full_name IS NULL OR BINARY full_name = BINARY \?\)/);
-  assert.match(captured.sql, /AND \(email IS NULL OR BINARY email = BINARY \?\)/);
-  await assert.rejects(
-    assertRegistrationWhitelisted({ execute: async () => [[{ id: 1, claimed_user_id: 7 }]] }, {}),
-    /不在可注册白名单/,
-  );
+test('strict eligibility queries use one active unclaimed row with all matching identity fields', async () => {
+  for (const data of [student, { ...student, identityType: 'external' }, teacher, alumni]) {
+    let captured;
+    const db = {
+      execute: async (sql, params) => {
+        captured = { sql, params };
+        return [[]];
+      },
+    };
+    await assert.rejects(
+      assertRegistrationWhitelisted(db, data),
+      (err) => err.status === 403 && err.code === 'registration_not_whitelisted',
+    );
+    assert.equal(captured.params[0], data.identityType || 'student');
+    assert.match(captured.sql, /identity_type = \? AND email = \? AND full_name = \?/);
+    assert.match(captured.sql, /status = 'active' AND active = 1 AND claimed_user_id IS NULL/);
+    if (data.studentId) assert.match(captured.sql, /AND student_id = \?/);
+    if (data.teacherType) {
+      assert.match(captured.sql, /department = \? AND teacher_type IN/);
+      assert.deepEqual(captured.params, [
+        'teacher',
+        teacher.email,
+        teacher.fullName,
+        teacher.department,
+      ]);
+    }
+    if (data.educationLevel) assert.match(captured.sql, /education_level = \? AND entry_year = \?/);
+  }
 });
-
 test('all admin whitelist endpoints authenticate before accessing files or database', async (context) => {
   const app = express();
   app.use(
@@ -212,7 +484,14 @@ test('all admin whitelist endpoints authenticate before accessing files or datab
     ['GET', ''],
     ['GET', '/template'],
     ['POST', '/import'],
+    ['POST', ''],
+    ['PATCH', '/1'],
     ['DELETE', '/1'],
+    ['GET', '/v2'],
+    ['GET', '/v2/template'],
+    ['POST', '/v2/import'],
+    ['POST', '/v2'],
+    ['PATCH', '/v2/1'],
   ]) {
     assert.equal((await fetch(`${base}${suffix}`, { method })).status, 403);
   }
@@ -252,69 +531,42 @@ test(
       await control.query(`DROP DATABASE ${database}`);
       await control.end();
     });
-    await pool.execute(`CREATE TABLE users (id BIGINT UNSIGNED PRIMARY KEY,
-    student_id VARCHAR(10), full_name VARCHAR(64), email VARCHAR(255))`);
-    await ensureRegistrationWhitelistTables(pool);
-    const identity = { studentId: '2026000001', fullName: '张同学', email: 'student@example.edu' };
-    await importRegistrationWhitelist(pool, [identity, { studentId: identity.studentId }], {
-      actorId: 1,
-    });
-    for (const mismatch of [
-      { ...identity, fullName: '别人' },
-      { ...identity, studentId: '2026000009' },
-    ]) {
-      // The student-only row allows another name on the same student number.
-      if (mismatch.studentId === identity.studentId)
-        assert.equal((await assertRegistrationWhitelisted(pool, mismatch)).length, 1);
-      else await assert.rejects(assertRegistrationWhitelisted(pool, mismatch), /不在可注册白名单/);
-    }
-    const first = await pool.getConnection();
-    const second = await pool.getConnection();
-    try {
-      await first.beginTransaction();
-      await assertRegistrationWhitelisted(first, identity, { lock: true });
-      await second.beginTransaction();
-      const contested = assert.rejects(
-        assertRegistrationWhitelisted(second, identity, { lock: true }),
-        /不在可注册白名单/,
-      );
-      await claimRegistrationWhitelist(first, identity, 88);
-      await first.commit();
-      await contested;
-      await second.rollback();
-    } finally {
-      first.release();
-      second.release();
-    }
-    const [claimed] = await pool.execute('SELECT claimed_user_id FROM registration_whitelist');
-    assert.deepEqual(
-      claimed.map((row) => Number(row.claimed_user_id)),
-      [88, 88],
-    );
-    await importRegistrationWhitelist(pool, [{ email: 'new@example.edu' }], { mode: 'replace' });
-    await importRegistrationWhitelist(pool, [identity], { mode: 'replace' });
-    await assert.rejects(assertRegistrationWhitelisted(pool, identity), /不在可注册白名单/);
-    const [before] = await pool.execute(
-      'SELECT id, active, claimed_user_id FROM registration_whitelist ORDER BY id',
-    );
-    await assert.rejects(
-      importRegistrationWhitelist(pool, [{ studentId: 'wrong-length' }], { mode: 'replace' }),
-    );
-    const [after] = await pool.execute(
-      'SELECT id, active, claimed_user_id FROM registration_whitelist ORDER BY id',
-    );
-    assert.deepEqual(after, before);
-    await pool.execute('INSERT INTO users VALUES (99, ?, ?, ?)', [
-      '2026000099',
-      '已有账户',
-      'existing@example.edu',
-    ]);
-    await importRegistrationWhitelist(pool, [{ email: 'existing@example.edu' }]);
-    await assert.rejects(
-      assertRegistrationWhitelisted(pool, { email: 'existing@example.edu' }),
-      /不在可注册白名单/,
-    );
 
+    await pool.execute(`CREATE TABLE users (id BIGINT UNSIGNED PRIMARY KEY,
+      student_id VARCHAR(10), full_name VARCHAR(64), email VARCHAR(255), username VARCHAR(64))`);
+    const old = await fs.readFile(
+      path.join(__dirname, '..', 'database', 'migrations', '025_registration_whitelist.sql'),
+      'utf8',
+    );
+    for (const statement of old.split(';').filter((s) => s.trim())) await pool.query(statement);
+    const temp = { studentId: '2025999999', fullName: '已有账号', email: 'temp@example.edu' };
+    const legacy = { studentId: '2025999990', fullName: '原同学', email: 'old@example.edu' };
+    for (const [id, data] of [
+      [88, temp],
+      [89, legacy],
+    ]) {
+      await pool.execute('INSERT INTO users VALUES (?,?,?,?,?)', [
+        id,
+        data.studentId,
+        data.fullName,
+        data.email,
+        `temp${id}`,
+      ]);
+      const record = id === 88 ? data : { ...data, email: null };
+      await pool.execute(
+        'INSERT INTO registration_whitelist (fingerprint,student_id,full_name,email,claimed_user_id) VALUES (?,?,?,?,?)',
+        [
+          fingerprintIdentity(record),
+          record.studentId,
+          record.fullName,
+          record.email,
+          id === 88 ? null : id,
+        ],
+      );
+    }
+    const [originalUsers] = await pool.query('SELECT * FROM users ORDER BY id');
+    await ensureRegistrationWhitelistTables(pool);
+    await ensureRegistrationWhitelistTables({ getConnection: () => pool.getConnection() });
     const app = express();
     app.use(
       '/whitelist',
@@ -331,37 +583,317 @@ test(
         }),
     );
     const base = `http://127.0.0.1:${server.address().port}/whitelist`;
-    for (const search of ['张同', identity.studentId, identity.email]) {
-      const response = await fetch(`${base}?search=${encodeURIComponent(search)}`);
-      assert.equal(response.status, 200, `search for ${search}`);
+    async function api(route = '', method = 'GET', input = undefined, status = 200) {
+      const binary = Buffer.isBuffer(input);
+      const response = await fetch(base + route, {
+        method,
+        headers: { 'Content-Type': binary ? 'application/octet-stream' : 'application/json' },
+        body: binary ? input : JSON.stringify(input),
+      });
       const result = await response.json();
-      assert.equal(result.total, 1);
-      assert.deepEqual(
-        result.entries.map((entry) => entry.fullName),
-        [identity.fullName],
+      assert.equal(response.status, status, route + JSON.stringify(result));
+      return result;
+    }
+    async function find(data) {
+      const type = data.identityType || 'student';
+      const result = await api(`?identityType=${type}&search=${encodeURIComponent(data.email)}`);
+      return result.entries.find((e) => e.fullName === data.fullName);
+    }
+    async function change(record, action, status = 200, fields = {}) {
+      return api(
+        `/${record.id}?identityType=${record.identityType}`,
+        'PATCH',
+        { action, revision: record.revision, ...fields },
+        status,
       );
     }
-    const template = await fetch(`${base}/template`);
+
+    const before = await api('?registered=yes');
+    assert.deepEqual(await api('/v2?identityType=student&registered=yes'), before);
+    assert.equal(before.total, 2);
+    assert.equal(before.stats.available, 0);
+    assert.equal((await find(temp)).claimed, true);
+    const partial = before.entries.find((e) => e.status === 'incomplete');
+    assert.ok(partial.claimed);
+    await change(partial, 'verify', 409);
+    await change(partial, 'edit', 409, { ...legacy, fullName: '其他人' });
+    await change(partial, 'edit', 200, legacy);
+    assert.equal((await find(legacy)).status, 'pending');
+    await change(await find(legacy), 'verify');
+    await assert.rejects(assertRegistrationWhitelisted(pool, legacy), /不在可注册白名单/);
+
+    assert.equal((await api('?registered=yes&year=unknown')).total, 2);
+    const original = await find(temp);
+    await change(original, 'edit', 409, { email: 'change@example.test', entryYear: '2024' });
+    await change(original, 'edit', 200, { entryYear: '2024', educationLevel: 'master' });
+    const yearList = await api('?registered=yes&year=2024&category=master');
+    assert.equal(yearList.total, 1);
+    assert.equal(yearList.entries[0].status, 'active');
+    assert.equal(yearList.entries[0].claimed, true);
+    assert.equal(yearList.entries[0].email, temp.email);
+    await change(yearList.entries[0], 'edit', 409, { entryYear: '2021' });
+    await assert.rejects(assertRegistrationWhitelisted(pool, temp), /不在可注册白名单/);
+    const sample = await uploadFixture([[student.studentId, student.fullName, student.email]]);
+    const template = await fetch(`${base}/v2/template?identityType=teacher`);
     assert.equal(template.status, 200);
-    assert.match(template.headers.get('content-disposition'), /attachment/);
     validateXlsxArchive(Buffer.from(await template.arrayBuffer()));
-    const imported = await fetch(`${base}/import`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/octet-stream' },
-      body: await uploadFixture([[null, null, 'newperson@example.edu']]),
+    assert.match(template.headers.get('content-disposition'), /attachment/);
+    await api('/import?mode=replace', 'POST', sample, 409);
+    assert.equal((await find(temp)).status, 'active');
+    const preview = await api('/v2/import?preview=1', 'POST', sample);
+    assert.equal(preview.imported, 1);
+    assert.equal(await find(student), undefined);
+    await submitWhitelistRequest(pool, { ...student, fullName: '不同姓名' });
+    await submitWhitelistRequest(pool, student);
+    await submitWhitelistRequest(pool, student);
+    assert.equal((await api('?source=application')).total, 2);
+    await assert.rejects(assertRegistrationWhitelisted(pool, student), /不在可注册白名单/);
+    await api('/import', 'POST', sample);
+    const pending = await find(student);
+    assert.equal(pending.status, 'pending');
+    assert.equal(pending.source, 'admin');
+    await change(pending, 'verify');
+    await change(pending, 'disable', 409);
+    await change(await find({ ...student, fullName: '不同姓名' }), 'verify', 409);
+    for (const changed of [
+      { fullName: '别人' },
+      { studentId: '2026000009' },
+      { email: 'new@example.edu' },
+      { identityType: 'external' },
+    ]) {
+      await assert.rejects(
+        assertRegistrationWhitelisted(pool, { ...student, ...changed }),
+        /不在可注册白名单/,
+      );
+    }
+    const valid = await assertRegistrationWhitelisted(pool, student);
+    assert.equal(valid.id, pending.id);
+    assert.equal(valid.revision, pending.revision + 1);
+    const first = await pool.getConnection();
+    const second = await pool.getConnection();
+    try {
+      await first.beginTransaction();
+      await assertRegistrationWhitelisted(first, student, { lock: true });
+      await second.beginTransaction();
+      const contested = assert.rejects(
+        assertRegistrationWhitelisted(second, student, { lock: true }),
+        /不在可注册白名单/,
+      );
+      await claimRegistrationWhitelist(first, student, 123);
+      await first.commit();
+      await contested;
+      await second.rollback();
+    } finally {
+      first.release();
+      second.release();
+    }
+    assert.equal((await find(student)).claimed, true);
+    const duplicate = await api('/import', 'POST', sample);
+    assert.equal(duplicate.duplicates, 1);
+    assert.equal((await find(student)).claimed, true);
+
+    for (const data of [teacher, alumni]) {
+      await submitWhitelistRequest(pool, data);
+      const submitted = await find(data);
+      assert.equal(submitted.source, 'application');
+      if (data === teacher) {
+        assert.equal(submitted.status, 'incomplete');
+        assert.equal(submitted.teacherType, '');
+        await submitWhitelistRequest(pool, { ...teacher, teacherType: 'other' });
+        const requests = await api('?identityType=teacher&status=review&source=application');
+        assert.equal(requests.total, 1);
+        await change(submitted, 'verify', 409);
+        await change(submitted, 'edit', 409, {
+          teacherType: 'teaching',
+          email: 'another@example.edu',
+        });
+        await change(submitted, 'edit', 400, { teacherType: '' });
+        await change(submitted, 'edit', 200, { teacherType: 'management' });
+        assert.equal((await find(teacher)).status, 'pending');
+        await assert.rejects(assertRegistrationWhitelisted(pool, teacher), /不在可注册白名单/);
+      }
+      const complete = await find(data);
+      assert.equal(complete.status, 'pending');
+      await change(complete, 'verify');
+      if (data === teacher) {
+        const proof = {
+          fullName: teacher.fullName,
+          identityType: 'teacher',
+          department: teacher.department,
+          email: teacher.email,
+        };
+        assert.equal((await assertRegistrationWhitelisted(pool, proof)).teacherType, 'management');
+        assert.equal(
+          (await assertRegistrationWhitelisted(pool, teacher)).teacherType,
+          'management',
+        );
+        await assert.rejects(
+          assertRegistrationWhitelisted(pool, { ...teacher, fullName: '其他人' }),
+          /不在可注册白名单/,
+        );
+      }
+      assert.equal(
+        (await assertRegistrationWhitelisted(pool, data)).identityType,
+        data.identityType,
+      );
+      const mismatch = data === teacher ? { department: '其他系' } : { entryYear: '2019' };
+      await assert.rejects(
+        assertRegistrationWhitelisted(pool, { ...data, ...mismatch }),
+        /不在可注册白名单/,
+      );
+    }
+    await api('?identityType=external', 'POST', { ...student, identityType: 'external' }, 409);
+    const other = (i) => ({
+      identityType: 'external',
+      studentId: `202500000${i}`,
+      fullName: `外系${i}`,
+      email: `s${i}@example.edu`,
+      entryYear: '2025',
+      educationLevel: 'doctor',
+      department: '物理系',
     });
-    assert.equal(imported.status, 200);
-    const listed = await (await fetch(`${base}?search=newperson`)).json();
-    assert.equal(listed.total, 1);
-    assert.equal(listed.entries[0].claimed, false);
-    assert.equal(
-      (await fetch(`${base}/${listed.entries[0].id}`, { method: 'DELETE' })).status,
-      200,
+    for (const i of [3, 1, 4, 2]) await api('/v2?identityType=external', 'POST', other(i));
+    const ext = await find(other(1));
+    await api(
+      `/${ext.id}?identityType=teacher`,
+      'PATCH',
+      { action: 'verify', revision: ext.revision },
+      404,
     );
-    await assert.rejects(
-      assertRegistrationWhitelisted(pool, { email: 'newperson@example.edu' }),
-      /不在可注册白名单/,
+    await api(`/v2/${ext.id}?identityType=external`, 'PATCH', {
+      action: 'verify',
+      revision: ext.revision,
+    });
+    const filter =
+      '?identityType=external&registered=no&year=2025&category=doctor&search=物理&pageSize=2';
+    assert.deepEqual(
+      (await api(filter)).entries.map((e) => e.studentId),
+      [other(1).studentId, other(2).studentId],
     );
-    assert.equal((await fetch(`${base}?search=%25`)).status, 200);
+    assert.deepEqual(
+      (await api(`${filter}&order=desc&page=2`)).entries.map((e) => e.studentId),
+      [other(2).studentId, other(1).studentId],
+    );
+    const active = await api(`${filter}&status=active`);
+    assert.deepEqual(active.stats, { total: 4, claimed: 0, available: 1 });
+    assert.deepEqual(active.filtered, { total: 1, claimed: 0, available: 1 });
+    assert.deepEqual(active.years, ['2025']);
+    assert.equal((await api('?search=%25')).total, 0);
+
+    const replace = '/v2/import?identityType=external&mode=replace';
+    const rowFor = (record) => [record.studentId, record.fullName, record.email];
+    const multiSheet = await workbookFixture([
+      { name: '本次名单', rows: [rowFor(other(1))] },
+      { name: '外系学生白名单', rows: [rowFor(other(5))] },
+    ]);
+    const retained = await api(`${replace}&preview=1`, 'POST', multiSheet);
+    assert.equal(retained.deactivate, 0);
+    assert.equal(retained.duplicates, 1);
+    assert.equal(retained.imported, 0);
+    assert.equal(retained.worksheetName, '本次名单');
+    await api(`${replace}&token=${retained.token}`, 'POST', multiSheet);
+    assert.equal((await find(other(1))).status, 'active');
+    assert.equal(await find(other(5)), undefined);
+    const next = await uploadFixture([[other(5).studentId, other(5).fullName, other(5).email]]);
+    const impact = await api(`${replace}&preview=1`, 'POST', next);
+    assert.equal(impact.deactivate, 1);
+    await api(replace, 'POST', next, 409);
+    await change(await find(other(2)), 'verify');
+    await api(`${replace}&token=${impact.token}`, 'POST', next, 409);
+    const current = await api(`${replace}&preview=1`, 'POST', next);
+    assert.equal(current.deactivate, 2);
+    await api(`${replace}&token=${current.token}`, 'POST', next);
+    assert.equal((await find(other(1))).status, 'disabled');
+    assert.equal((await find(other(5))).status, 'pending');
+    assert.equal((await find(student)).claimed, true);
+    assert.equal((await find(teacher)).status, 'active');
+    await change(await find(other(1)), 'recheck');
+    await assert.rejects(assertRegistrationWhitelisted(pool, other(1)), /不在可注册白名单/);
+    await change(await find(other(1)), 'verify');
+    await assertRegistrationWhitelisted(pool, other(1));
+    const conflictFile = await uploadFixture([
+      [other(6).studentId, other(6).fullName, other(6).email],
+      [other(7).studentId, other(7).fullName, teacher.email],
+    ]);
+    const rejected = await api('/import?identityType=external', 'POST', conflictFile, 409);
+    assert.equal(rejected.errors[0].row, 3);
+    assert.equal(await find(other(6)), undefined);
+    await api(`/${valid.id}`, 'DELETE');
+    assert.equal((await find(student)).claimed, true);
+    assert.deepEqual((await pool.query('SELECT * FROM users ORDER BY id'))[0], originalUsers);
+
+    // A pending application cannot reserve the credentials needed to fix an
+    // existing list entry. The administrator still has to explicitly verify it.
+    const draft = other(8);
+    const corrected = { ...draft, email: 'corrected@example.edu' };
+    await api('?identityType=external', 'POST', draft);
+    await submitWhitelistRequest(pool, corrected);
+    await change(await find(draft), 'edit', 200, corrected);
+    const adminCopy = (await api('?identityType=external&search=corrected&source=admin'))
+      .entries[0];
+    const publicCopy = (await api('?identityType=external&search=corrected&source=application'))
+      .entries[0];
+    await change(adminCopy, 'verify');
+    await change(publicCopy, 'verify', 409);
+    assert.equal((await assertRegistrationWhitelisted(pool, corrected)).id, adminCopy.id);
+
+    // A full roster upload can include a previously registered teacher.
+    const registration = await pool.getConnection();
+    try {
+      await registration.beginTransaction();
+      await assertRegistrationWhitelisted(registration, teacher, { lock: true });
+      await registration.execute('INSERT INTO users VALUES (90,NULL,?,?,?)', [
+        teacher.fullName,
+        teacher.email,
+        'teacher90',
+      ]);
+      await claimRegistrationWhitelist(registration, teacher, 90);
+      await registration.commit();
+    } finally {
+      registration.release();
+    }
+    const externalTeacher = {
+      ...teacher,
+      fullName: '外系教师',
+      email: 'other@example.edu',
+      department: '物理系',
+    };
+    await submitWhitelistRequest(pool, externalTeacher);
+    const otherRequest = await find(externalTeacher);
+    assert.equal(otherRequest.status, 'incomplete');
+    assert.equal(otherRequest.teacherType, '');
+    const facultyWorkbook = await uploadFixture(
+      [
+        [teacher.fullName, teacher.email, teacher.department, '本系管理教师'],
+        ['管理教师', 'manager@example.edu', '电子系', '本系管理'],
+        ['外系教师', 'other@example.edu', '物理系', '其他院系教师'],
+      ],
+      ['姓名', '工作邮箱', '所属院系', '教师类别'],
+    );
+    const facultyUpload = await api('/import?identityType=teacher', 'POST', facultyWorkbook);
+    assert.equal(facultyUpload.duplicates, 1);
+    assert.equal(facultyUpload.imported, 2);
+    const resumed = await find(externalTeacher);
+    assert.equal(resumed.id, otherRequest.id);
+    assert.equal(resumed.status, 'pending');
+    assert.equal(resumed.teacherType, 'other');
+    await change(resumed, 'verify');
+    assert.equal((await assertRegistrationWhitelisted(pool, externalTeacher)).teacherType, 'other');
+    const direct = { ...teacher, fullName: '课程教师', email: 'tutor@example.edu' };
+    await submitWhitelistRequest(pool, direct);
+    const directRequest = await find(direct);
+    await api('?identityType=teacher', 'POST', { ...direct, teacherType: '' }, 400);
+    await api('?identityType=teacher', 'POST', direct);
+    assert.equal((await find(direct)).id, directRequest.id);
+    assert.equal((await find(direct)).status, 'pending');
+    await pool.execute(
+      "UPDATE registration_whitelist SET status='active',active=1,teacher_type=NULL WHERE id=?",
+      [directRequest.id],
+    );
+    await assert.rejects(assertRegistrationWhitelisted(pool, direct), /不在可注册白名单/);
+    await ensureRegistrationWhitelistTables({ getConnection: () => pool.getConnection() });
+    assert.equal((await find(direct)).status, 'incomplete');
+    assert.equal((await find(teacher)).claimed, true);
+    await assert.rejects(assertRegistrationWhitelisted(pool, teacher), /不在可注册白名单/);
   },
 );

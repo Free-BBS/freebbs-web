@@ -23,12 +23,13 @@ const definitions = [
   {
     id: 'registration',
     label: '注册资格核对资料',
-    purpose: '核验院系提供的注册资格',
-    retention: '限院系授权用途所需期间，不因尚未注册而无限保存',
+    purpose: '核验院系名单和本人提交的注册资格申请',
+    retention: '限注册核验和资格管理所需期间，不因尚未注册而无限保存',
     startPoint: '授权用途结束或核对资料不再必要时进行人工核查',
     executionStatus: '需人工确认用途是否结束',
     proposed: false,
-    notes: '仅涉及本站持有的核对副本；停用不等于删除，当前没有可自动判定用途结束的时间字段。',
+    notes:
+      '包括本站核对副本、本人申请及经办记录。停用不等于删除，当前没有可自动判定用途结束的时间字段。',
     sources: [{ table: 'registration_whitelist', date: 'created_at', rule: 'none' }],
   },
   {

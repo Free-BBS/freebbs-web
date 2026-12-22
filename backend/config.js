@@ -12,6 +12,7 @@ function readBooleanEnvironmentVariable(name, defaultValue = false) {
 }
 
 module.exports = {
+  registrationChallengeRequired: readBooleanEnvironmentVariable('REGISTRATION_CHALLENGE_ENABLED'),
   apiHost: process.env.API_HOST || '127.0.0.1',
   apiPort: Number(process.env.API_PORT || 3001),
   publicWebUrl: process.env.PUBLIC_WEB_URL || 'http://127.0.0.1:3000',
