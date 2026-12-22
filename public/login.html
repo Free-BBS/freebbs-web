@@ -22,14 +22,44 @@
     <link rel="stylesheet" href="/privacy-policy.css" />
     <link rel="stylesheet" href="/teacher.css" />
     <link rel="stylesheet" href="/ui-system.css" />
+    <link rel="stylesheet" href="/auth-identity.css" />
   </head>
-  <body class="auth-page-body">
+  <body class="auth-page-body auth-portal">
     <main class="auth-page-shell">
       <section class="auth-page-panel" aria-labelledby="auth-page-title">
-        <div id="teacher-brand" hidden>
-          <img src="/assets/favicon-v2-64.png" width="44" height="44" alt="" /> FREE BBS
+        <div class="auth-heading">
+          <img src="/assets/favicon-v2-64.png" width="44" height="44" alt="FREE BBS" />
+          <h1 class="auth-page-title" id="auth-page-title">本系学生登录</h1>
         </div>
-        <h1 class="auth-page-title" id="auth-page-title">登录</h1>
+        <nav class="auth-identities" aria-label="选择登录身份">
+          <a href="/login?identity=student" data-identity="student">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M2 8.5 12 4l10 4.5L12 13 2 8.5Zm4 2V16c3 3.6 9 3.6 12 0v-5.5M22 9v6" />
+            </svg>
+            本系学生
+          </a>
+          <a href="/login?identity=external" data-identity="external">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M2 8 12 3l10 5v1H2V8Zm3 4v6m4.7-6v6m4.6-6v6m4.7-6v6M2 21h20" />
+            </svg>
+            外系学生
+          </a>
+          <a href="/login?identity=teacher" data-identity="teacher">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M3 10V4h18v12h-7M6 21v-2m0-2a3 3 0 1 0 0-6 3 3 0 1 0 0 6Zm-4 4v-1a3 3 0 0 1 3-3h3l6-6"
+              />
+            </svg>
+            教师
+          </a>
+          <a href="/login?identity=alumni" data-identity="alumni">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M2 11 12 3l10 8M5 9v11h14V9m-10 5 2 2 4-4" />
+            </svg>
+            系友
+          </a>
+        </nav>
+        <p class="auth-intro" id="auth-login-note">已有本系学生账号可直接登录。</p>
         <form class="auth-form auth-form-login" id="auth-page-form" data-auth-mode="login">
           <label class="auth-field">
             <span class="auth-label">
@@ -105,11 +135,10 @@
             登录
           </button>
         </form>
-        <p class="auth-page-switch">忘记密码？<a href="/remake">点我找回</a></p>
-        <p class="auth-page-switch" id="student-register">
-          还没账号？<a href="/register">去注册</a>
-        </p>
-        <p class="auth-page-switch"><a id="teacher-switch" href="/teacher-login">教师登录</a></p>
+        <div class="auth-links auth-page-switch">
+          <a href="/remake">忘记密码？</a>
+          <span>还没有账号？<a href="/register" id="student-register">去注册</a></span>
+        </div>
       </section>
     </main>
     <footer class="site-footer">
@@ -135,6 +164,7 @@
     <script src="/typography.js"></script>
     <script src="/username-guard.js"></script>
     <script src="/privacy-consent.js"></script>
-    <script src="/auth.js?v=20261215-teacher"></script>
+    <script src="/auth-identity-model.js?v=20261222-identities"></script>
+    <script src="/auth.js?v=20261222-identity-model"></script>
   </body>
 </html>

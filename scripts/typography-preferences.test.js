@@ -148,6 +148,9 @@ function createHarness({ raw, storage = new Map(), failReads = false, failWrites
     window,
     localStorage,
     async fetch(url, options) {
+      if (url.endsWith('/auth/registration-options')) {
+        return { ok: true, json: async () => ({ registrationChallengeRequired: false }) };
+      }
       requests.push({ url, options });
       return {
         ok: false,
@@ -493,7 +496,14 @@ for (const [file, mode, endpoint] of [
       };
     }
     for (const { src } of pageScripts(page)) {
-      if (['typography-preferences.js', 'typography.js', 'auth.js'].includes(src)) {
+      if (
+        [
+          'typography-preferences.js',
+          'typography.js',
+          'auth-identity-model.js',
+          'auth.js',
+        ].includes(src)
+      ) {
         vm.runInContext(readPublic(src), harness.context, { filename: src });
       }
     }

@@ -3,7 +3,7 @@ const crypto = require('crypto');
 const CODE_TTL_MINUTES = 10;
 
 function generateEmailCode() {
-  return String(Math.floor(100000 + Math.random() * 900000));
+  return String(crypto.randomInt(100000, 1000000));
 }
 
 function hashCode(email, code) {
@@ -11,6 +11,14 @@ function hashCode(email, code) {
     .createHash('sha256')
     .update(`${String(email).toLowerCase()}::${code}`)
     .digest('hex');
+}
+
+// Do not accept an email reset code or a code for a different/changed roster entry.
+function registrationCodeHash(entry, code) {
+  return hashCode(
+    `register:${entry.identityType}:${entry.id}:${entry.revision}:${entry.email}`,
+    code,
+  );
 }
 
 function buildExpiryDate() {
@@ -24,4 +32,5 @@ module.exports = {
   buildExpiryDate,
   generateEmailCode,
   hashCode,
+  registrationCodeHash,
 };

@@ -1,247 +1,345 @@
 (() => {
-  let controller = null;
-  let activeSession = '';
-  let sessionBlocked = false;
+  // This adapter owns DOM nodes, transport credentials and the single model snapshot.
+  const model = window.registrationWhitelistModel;
+  const section = document.getElementById('registration-whitelist-panel');
+  if (!section) return;
+  const find = (selector) => section.querySelector(selector);
+  const all = (selector) => section.querySelectorAll(selector);
+  const item = (key) => find(`[data-whitelist-${key}]`);
+  const message = find('.whitelist-message');
+  const search = find('.whitelist-search-form');
+  const dialog = find('dialog');
+  const upload = find('.whitelist-upload-form');
+  const record = find('.whitelist-record-form');
+  const table = find('tbody');
+  const control = (tag, properties = {}) => Object.assign(document.createElement(tag), properties);
+  const fillOptions = (select, choices) =>
+    select.replaceChildren(...choices.map(([value, label]) => new Option(label, value)));
+  let state = model.initialState();
+  let connection;
 
-  function initRegistrationWhitelist({ apiBaseUrl, getToken }) {
-    const section = document.getElementById('registration-whitelist-panel');
-    if (!section || controller) return controller;
-    const message = section.querySelector('.whitelist-message');
-    const uploadForm = section.querySelector('.whitelist-upload-form');
-    const searchForm = section.querySelector('.whitelist-search-form');
-    let page = 1;
-    let query = '';
-    let loadGeneration = 0;
-    const endpoint = `${apiBaseUrl.replace(/\/$/, '')}/admin/registration-whitelist`;
+  async function request(spec) {
+    const { apiBaseUrl, getToken } = connection;
+    const { session } = state;
+    const token = getToken();
+    if (state.blocked || !token || !window.freeBbsApp?.userState?.isAdmin)
+      throw new Error('请使用管理员账号登录后重试。');
+    // Legacy servers treat /import preflight as a live import. Never fall back to that path.
+    const url = `${apiBaseUrl.replace(/\/$/, '')}/admin/registration-whitelist/v2${spec.path}?${new URLSearchParams(spec.params)}`;
+    const response = await fetch(url, {
+      method: spec.method,
+      redirect: 'error',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(spec.body ? { 'Content-Type': spec.contentType || 'application/json' } : {}),
+      },
+      body: spec.contentType ? spec.body : JSON.stringify(spec.body),
+    });
+    const payload =
+      response.ok && spec.download
+        ? await response.blob()
+        : await response.json().catch(() => null);
+    if (
+      state.blocked ||
+      session !== state.session ||
+      token !== getToken() ||
+      !window.freeBbsApp?.userState?.isAdmin
+    )
+      throw new Error('登录状态已变化，请重新操作。');
+    if (!response.ok || !payload) throw new Error(model.errorMessage(payload, response.status));
+    return payload;
+  }
 
-    function showMessage(text, failed = false) {
-      message.textContent = text;
-      message.classList.toggle('is-error', failed);
+  function showMessage(text, failed = false) {
+    message.textContent = text;
+    message.classList.toggle('is-error', failed);
+  }
+  function link(text, handler) {
+    const button = control('button', {
+      type: 'button',
+      className: 'whitelist-link',
+      textContent: text,
+    });
+    button.addEventListener('click', handler);
+    return button;
+  }
+
+  function configure(view) {
+    all('[data-type]').forEach((button) =>
+      button.setAttribute('aria-pressed', button.dataset.type === state.type),
+    );
+    item('rule').textContent = view.rule;
+    search.elements.search.placeholder = view.search;
+    item('year').hidden = !view.showYear;
+    item('year').querySelector('span').textContent = view.year;
+    item('category').textContent = view.category;
+    fillOptions(search.elements.status, view.statuses);
+    fillOptions(search.elements.category, view.categories);
+    const heading = control('tr');
+    heading.append(
+      ...view.headings.map(({ label, sortable }) => {
+        const cell = control('th', { scope: 'col' });
+        if (!sortable) return Object.assign(cell, { textContent: label });
+        const sort = link(label, () => dispatch({ kind: 'sort' }));
+        sort.disabled = !state.session;
+        sort.dataset.sort = label;
+        cell.append(sort);
+        return cell;
+      }),
+    );
+    find('thead').replaceChildren(heading);
+  }
+
+  function renderRow({ cells, action, aria, entry }) {
+    const row = control('tr');
+    row.append(
+      ...cells.map(({ key, label, text, status }) => {
+        const cell = control('td', { textContent: text });
+        Object.assign(cell.dataset, { field: key, label, ...(status ? { status } : {}) });
+        return cell;
+      }),
+    );
+    const button = link(action, () => dispatch({ kind: 'record', entry }));
+    button.setAttribute('aria-label', aria);
+    row.insertCell().append(button);
+    return row;
+  }
+
+  function renderList(previous) {
+    const fresh =
+      previous.session !== state.session || previous.type !== state.type || !find('[data-sort]');
+    const header = model.header(state);
+    const view = model.listView(state);
+    if (fresh) configure(header);
+    if (fresh || state.payload) {
+      fillOptions(search.elements.year, view.years);
+      search.elements.year.value = state.filters.year;
     }
-
-    async function request(suffix = '', options = {}) {
-      const token = getToken();
-      if (sessionBlocked || !token || !window.freeBbsApp?.userState?.isAdmin)
-        throw new Error('请使用管理员账号登录后重试。');
-      const response = await fetch(`${endpoint}${suffix}`, {
-        ...options,
-        headers: { Authorization: `Bearer ${token}`, ...options.headers },
+    if (fresh || state.filters !== previous.filters)
+      Object.entries(state.filters).forEach(([key, value]) => {
+        search.elements[key].value = value;
       });
-      if (sessionBlocked || token !== getToken() || !window.freeBbsApp?.userState?.isAdmin)
-        throw new Error('登录状态已变化，请重新操作。');
-      if (!response.ok) {
-        const payload = await response.json().catch(() => ({}));
-        const errors = (payload.errors || []).map(
-          (error) => `第 ${error.row} 行：${error.message}`,
-        );
-        throw new Error([payload.message || '白名单操作失败', ...errors].join('\n'));
-      }
-      return response;
+    const sort = find('[data-sort]');
+    sort.parentElement.setAttribute('aria-sort', header.direction);
+    sort.textContent = header.sortLabel;
+    item('size').value = String(state.pageSize);
+    item('count').textContent = state.session ? view.count : '等待加载';
+    item('result').textContent = view.result;
+    item('page').textContent = view.pageLabel;
+    item('prev').disabled = !view.prev;
+    item('next').disabled = !view.next;
+    view.totals.forEach(({ key, pressed, value }) => {
+      const button = find(`[data-stat="${key}"]`);
+      button.querySelector('strong').textContent = value;
+      button.disabled = view.loading;
+      button.setAttribute('aria-pressed', pressed);
+    });
+    table.replaceChildren(...view.rows.map(renderRow));
+    if (!view.loading && !view.rows.length) {
+      const cell = table.insertRow().insertCell();
+      cell.colSpan = header.headings.length;
+      cell.className = 'whitelist-empty';
+      cell.textContent = view.empty;
     }
+    showMessage(
+      state.error || state.notice || (state.session && view.loading ? '正在加载白名单…' : ''),
+      !!state.error,
+    );
+  }
 
-    async function load({ preserveMessage = false } = {}) {
-      loadGeneration += 1;
-      const generation = loadGeneration;
-      if (!preserveMessage) showMessage('正在加载白名单…');
-      try {
-        const response = await request(`?page=${page}&search=${encodeURIComponent(query)}`);
-        const payload = await response.json();
-        if (generation !== loadGeneration) return;
-        if (!preserveMessage) showMessage('');
-        const totalPages = Math.max(1, Math.ceil(payload.total / payload.pageSize));
-        if (page > totalPages) {
-          page = totalPages;
-          await load({ preserveMessage });
-          return;
-        }
-        section.querySelector('[data-whitelist-count]').textContent =
-          `${payload.stats.total} 条 · ${payload.stats.total - payload.stats.claimed} 条可注册`;
-        section.querySelector('[data-whitelist-page]').textContent =
-          `第 ${page} / ${totalPages} 页`;
-        section.querySelector('[data-whitelist-prev]').disabled = page <= 1;
-        section.querySelector('[data-whitelist-next]').disabled = page >= totalPages;
-        const body = section.querySelector('tbody');
-        body.replaceChildren();
-        payload.entries.forEach((entry) => {
-          const row = document.createElement('tr');
-          [
-            entry.studentId || '不限',
-            entry.fullName || '不限',
-            entry.email || '不限',
-            entry.claimed ? '已注册' : '可注册',
-          ].forEach((value) => {
-            const cell = document.createElement('td');
-            cell.textContent = value;
-            row.append(cell);
-          });
-          const action = document.createElement('td');
-          const button = document.createElement('button');
-          button.type = 'button';
-          button.className = 'admin-button admin-button-secondary';
-          button.textContent = '移除';
-          button.setAttribute(
-            'aria-label',
-            `移除白名单 ${entry.studentId || entry.fullName || entry.email}`,
-          );
-          button.addEventListener('click', async () => {
-            button.disabled = true;
-            try {
-              await request(`/${entry.id}`, { method: 'DELETE' });
-              showMessage('白名单记录已移除，已有账户不受影响。');
-              await load({ preserveMessage: true });
-            } catch (error) {
-              showMessage(error.message, true);
-              button.disabled = false;
-            }
-          });
-          action.append(button);
-          row.append(action);
-          body.append(row);
-        });
-        if (!payload.entries.length) {
-          const row = document.createElement('tr');
-          const cell = document.createElement('td');
-          cell.colSpan = 5;
-          cell.className = 'whitelist-empty';
-          cell.textContent = query
-            ? '没有匹配的白名单记录'
-            : '白名单为空，当前不允许新用户注册。请上传填写好的模板。';
-          row.append(cell);
-          body.append(row);
-        }
-      } catch (error) {
-        if (generation !== loadGeneration) return;
-        section.querySelector('[data-whitelist-count]').textContent = '加载失败';
-        showMessage(error.message, true);
-      }
+  function fieldControl(field) {
+    const wrapper = control('label', { textContent: field.label });
+    const input = field.options ? control('select') : control('input', field.input);
+    if (field.options) fillOptions(input, field.options);
+    const { name, required, value, disabled } = field;
+    wrapper.append(Object.assign(input, { name, required, value, disabled }));
+    return wrapper;
+  }
+
+  function renderRecord(view) {
+    find('h3').textContent = view.title;
+    item('summary').textContent = view.summary;
+    find('.whitelist-fields').replaceChildren(...view.fields.map(fieldControl));
+    item('tip').textContent = view.tip;
+    record.elements.confirmed.required = view.confirm;
+    find('.whitelist-confirm').hidden = !view.confirm;
+    const submitButton = record.querySelector('[type="submit"]');
+    submitButton.textContent = view.submit;
+    submitButton.classList.toggle('whitelist-danger', view.danger);
+    submitButton.hidden = !view.submit;
+    item('edit').hidden = !view.canEdit;
+    item('edit').textContent = view.editLabel;
+    item('disable').hidden = !view.canDisable;
+  }
+
+  function renderUpload(view) {
+    find('h3').textContent = view.title;
+    item('upload-rule').textContent = view.rule;
+    item('mode-help').textContent = view.help;
+    item('import').hidden = !view.ready;
+    item('import').textContent = view.label;
+    item('import').classList.toggle('whitelist-danger', view.danger);
+    upload.querySelector('[type="submit"]').hidden = view.ready;
+  }
+  function renderDialog(previous) {
+    const { action, version, busy, error } = state.dialog;
+    const fresh = version !== previous.dialog.version;
+    if (fresh) {
+      record.reset();
+      upload.reset();
+      find('.whitelist-fields').replaceChildren();
+      item('summary').textContent = '';
+      item('mode-help').textContent = '';
     }
+    dialog.inert = busy;
+    dialog.setAttribute('aria-busy', busy);
+    find('.whitelist-feedback').textContent = error;
+    upload.hidden = action !== 'upload';
+    record.hidden = !action || !upload.hidden;
+    if (!action) {
+      if (dialog.open) dialog.close();
+      return;
+    }
+    if (!upload.hidden) renderUpload(model.uploadView(state));
+    else if (fresh) renderRecord(model.recordView(state));
+    if (!dialog.open) dialog.showModal();
+  }
+  // Rendering and fetching are consequences of a transition. Neither mutates model state.
+  function dispatch(event) {
+    const previous = state;
+    state = model.reduce(state, event);
+    if (previous === state) return;
+    if (previous.session !== state.session)
+      all('input,select,button').forEach((node) =>
+        node.toggleAttribute('disabled', !state.session),
+      );
+    if (previous.dialog !== state.dialog) renderDialog(previous);
+    const reload = previous.generation !== state.generation;
+    if (reload || previous.payload !== state.payload || previous.error !== state.error)
+      renderList(previous);
+    if (!reload || !state.session) return;
+    const { generation } = state;
+    return request(model.listRequest(state)).then(
+      (payload) => dispatch({ kind: 'loaded', generation, payload }),
+      (error) => dispatch({ kind: 'failed', generation, message: error.message }),
+    );
+  }
 
-    uploadForm.elements.mode.addEventListener('change', () => {
-      section.querySelector('[data-whitelist-mode-help]').textContent =
-        uploadForm.elements.mode.value === 'replace'
-          ? '替换后，仅本次文件中的身份可注册。已有账户和已使用的注册记录会保留。'
-          : '支持 .xlsx 文件，最多 10,000 行、5 MB。导入错误时整份文件均不会生效。';
-    });
-    uploadForm.addEventListener('submit', async (event) => {
+  async function submit(spec) {
+    if (!spec || !dialog.open) return;
+    const { version } = state.dialog;
+    if (spec.error) return dispatch({ kind: 'rejected', version, message: spec.error });
+    dispatch({ kind: 'submit' });
+    try {
+      const result = await request(spec);
+      if (spec.params.preview)
+        return dispatch({
+          kind: 'preview',
+          version,
+          mode: spec.params.mode,
+          file: spec.body,
+          result,
+        });
+      return dispatch({ kind: 'saved', version, result, request: spec });
+    } catch (error) {
+      return dispatch({ kind: 'rejected', version, message: error.message });
+    }
+  }
+
+  async function downloadTemplate() {
+    const { session } = state;
+    const button = item('template');
+    const spec = model.templateRequest(state.type);
+    button.disabled = true;
+    try {
+      const file = await request(spec);
+      if (session !== state.session) return;
+      const url = URL.createObjectURL(file);
+      const anchor = control('a', { href: url, download: spec.download });
+      document.body.append(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      if (session === state.session) showMessage(error.message, true);
+    } finally {
+      if (session === state.session) button.disabled = false;
+    }
+  }
+
+  const onSubmit = (form, handler) =>
+    form.addEventListener('submit', (event) => {
       event.preventDefault();
-      const file = uploadForm.elements.file.files[0];
-      if (!file || !/\.xlsx$/i.test(file.name) || file.size > 5 * 1024 * 1024) {
-        showMessage('请选择不超过 5 MB 的 .xlsx 文件。', true);
-        return;
-      }
-      const button = uploadForm.querySelector('[type="submit"]');
-      button.disabled = true;
-      showMessage('正在校验并导入白名单…');
-      try {
-        const response = await request(`/import?mode=${uploadForm.elements.mode.value}`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-          },
-          body: file,
-        });
-        const result = await response.json();
-        showMessage(
-          `已导入 ${result.imported} 条白名单${result.duplicates ? `，忽略 ${result.duplicates} 条重复记录` : ''}。`,
-        );
-        uploadForm.elements.file.value = '';
-        page = 1;
-        await load({ preserveMessage: true });
-      } catch (error) {
-        showMessage(error.message, true);
-      } finally {
-        button.disabled = false;
-      }
+      handler();
     });
-    section.querySelector('[data-whitelist-template]').addEventListener('click', async (event) => {
-      const button = event.currentTarget;
-      button.disabled = true;
-      try {
-        const response = await request('/template');
-        const url = URL.createObjectURL(await response.blob());
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = 'registration-whitelist-template.xlsx';
-        document.body.append(link);
-        link.click();
-        link.remove();
-        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      } catch (error) {
-        showMessage(error.message, true);
-      } finally {
-        button.disabled = false;
-      }
-    });
-    searchForm.addEventListener('submit', (event) => {
-      event.preventDefault();
-      page = 1;
-      query = searchForm.elements.search.value.trim();
-      load();
-    });
-    section.querySelector('[data-whitelist-prev]').addEventListener('click', () => {
-      page -= 1;
-      load();
-    });
-    section.querySelector('[data-whitelist-next]').addEventListener('click', () => {
-      page += 1;
-      load();
-    });
-    section.querySelector('[data-whitelist-retry]').addEventListener('click', () => load());
-    controller = {
-      refresh() {
-        section.querySelectorAll('input, select, button').forEach((element) => {
-          element.removeAttribute('disabled');
-        });
-        return load();
-      },
-      reset() {
-        loadGeneration += 1;
-        page = 1;
-        query = '';
-        searchForm.reset();
-        uploadForm.reset();
-        section.querySelector('tbody').replaceChildren();
-        section.querySelector('[data-whitelist-count]').textContent = '等待加载';
-        section.querySelector('[data-whitelist-page]').textContent = '';
-        showMessage('');
-        section.querySelectorAll('input, select, button').forEach((element) => {
-          element.setAttribute('disabled', '');
-        });
-      },
-    };
-    controller.refresh();
+  const readFilters = () => Object.fromEntries(new FormData(search));
+  const runSearch = () =>
+    dispatch({ kind: 'search', filters: readFilters(), pageSize: Number(item('size').value) });
+  const sheet = (commit) =>
+    submit(
+      model.uploadRequest(state, {
+        commit,
+        mode: upload.elements.mode.value,
+        file: upload.elements.file.files[0],
+      }),
+    );
+
+  onSubmit(search, runSearch);
+  search
+    .querySelectorAll('select')
+    .forEach((select) => select.addEventListener('change', runSearch));
+  item('size').addEventListener('change', runSearch);
+  all('[data-stat]').forEach((button) =>
+    button.addEventListener('click', () =>
+      dispatch({ kind: 'metric', key: button.dataset.stat, filters: readFilters() }),
+    ),
+  );
+  all('[data-type]').forEach((button) =>
+    button.addEventListener('click', () => dispatch({ kind: 'select', list: button.dataset.type })),
+  );
+  ['clear', 'inbox', 'close', 'disable', 'edit', 'upload'].forEach((kind) =>
+    item(kind).addEventListener('click', () => dispatch({ kind })),
+  );
+  item('prev').addEventListener('click', () => dispatch({ kind: 'move', delta: -1 }));
+  item('next').addEventListener('click', () => dispatch({ kind: 'move', delta: 1 }));
+  item('retry').addEventListener('click', runSearch);
+  item('template').addEventListener('click', downloadTemplate);
+  item('add').addEventListener('click', () => dispatch({ kind: 'record', entry: null }));
+  item('import').addEventListener('click', () => sheet(true));
+  dialog.addEventListener('cancel', (event) => {
+    event.preventDefault();
+    dispatch({ kind: 'close' });
+  });
+  upload.addEventListener('change', () =>
+    dispatch({ kind: 'mode', mode: upload.elements.mode.value }),
+  );
+  onSubmit(upload, () => sheet(false));
+  onSubmit(record, () => {
+    if (record.reportValidity())
+      submit(
+        model.recordRequest(state, {
+          ...Object.fromEntries(new FormData(record)),
+          confirmed: record.elements.confirmed.checked,
+        }),
+      );
+  });
+
+  const controller = {
+    refresh: () => dispatch({ kind: 'refresh' }),
+    reset: () => dispatch({ kind: 'reset' }),
+  };
+  function syncSession(options) {
+    const app = window.freeBbsApp;
+    const session = model.sessionKey(app?.userState);
+    if (session && session !== state.session)
+      connection = options || { apiBaseUrl: app.apiBaseUrl, getToken: () => app.userState.token };
+    dispatch({ kind: 'session', session });
     return controller;
   }
-  window.initRegistrationWhitelist = initRegistrationWhitelist;
-
-  function syncSession() {
-    if (sessionBlocked) return;
-    const app = window.freeBbsApp;
-    const user = app?.userState;
-    const session =
-      user?.isLoggedIn && user.isAdmin && user.token ? `${user.uid || ''}:${user.token}` : '';
-    if (session === activeSession) return;
-    activeSession = session;
-    const previous = controller;
-    previous?.reset();
-    if (!session) return;
-    const current = initRegistrationWhitelist({
-      apiBaseUrl: app.apiBaseUrl,
-      getToken: () => app.userState.token,
-    });
-    if (previous) current.refresh();
-  }
-
-  window.addEventListener('freebbs:session-change', () => {
-    sessionBlocked = false;
-    syncSession();
-  });
+  window.initRegistrationWhitelist = (options) => (state.blocked ? null : syncSession(options));
+  window.addEventListener('freebbs:session-change', () => syncSession());
   window.addEventListener('storage', (event) => {
-    if (event.key === 'free_bbs_auth_token' || event.key === null) {
-      sessionBlocked = true;
-      activeSession = '';
-      controller?.reset();
-    }
+    if (event.key === 'free_bbs_auth_token' || event.key === null) dispatch({ kind: 'block' });
   });
-  Promise.resolve(window.freeBbsApp?.sessionReady).then(syncSession);
+  Promise.resolve(window.freeBbsApp?.sessionReady).then(() => window.initRegistrationWhitelist());
 })();

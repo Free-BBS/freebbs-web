@@ -290,7 +290,10 @@ password: free-bbs
 | 讨论区                 | `public/discussion.html`、`public/app.js`                                                              | 需要讨论区 API、MySQL 表、上传目录。      |
 | AI 对话                | `public/aichat.html`、`public/app.js`                                                                  | 需要后端 API 转发到 `AGENT_URL`。         |
 | 签到 / 资产玩法        | `public/electromagnetic.html`、`public/inventory.html`、`public/data/shop-items.json`、`public/app.js` | 需要用户、签到、资产相关 API 和数据库表。 |
-| 管理用户               | `public/adminusers.html`                                                                               | 需要管理员鉴权和用户管理 API。            |
+| 管理用户与白名单       | `public/adminusers.html`                                                                               | 需要管理员鉴权和用户管理 API。            |
+
+[四类身份注册与白名单管理](docs/registration-whitelist.md)说明注册字段、本人申请、管理员核实与导入流程。
+部署前执行迁移 079、080。注册答题默认暂停，在后端设置 `REGISTRATION_CHALLENGE_ENABLED=true` 并重启可恢复。运行 `npm run test:auth` 检查登录、注册和白名单规则。
 
 ## CI/CD 和部署
 

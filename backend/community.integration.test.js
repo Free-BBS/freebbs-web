@@ -11,7 +11,8 @@ const { promisify } = require('node:util');
 const mysql = require('mysql2/promise');
 const ExcelJS = require('exceljs');
 const { hashPassword } = require('./password');
-const { hashCode } = require('./verification');
+const { registrationCodeHash } = require('./verification');
+const { assertRegistrationWhitelisted } = require('./registration-whitelist');
 const {
   COMMUNITY_AGREEMENT_VERSION,
   generateBandChallenge,
@@ -131,6 +132,7 @@ test(
       env: {
         ...process.env,
         NODE_ENV: 'test',
+        REGISTRATION_CHALLENGE_ENABLED: 'true',
         API_HOST: '127.0.0.1',
         API_PORT: String(port),
         BACKEND_IP: backendMysqlOptions.host,
@@ -262,6 +264,13 @@ test(
       )
         result.privacyPolicy = await acceptCurrentPrivacy(base, result.token);
       return result;
+    }
+    async function seedRegistrationCode(identity) {
+      const entry = await assertRegistrationWhitelisted(db, identity);
+      await db.execute(
+        'INSERT INTO email_verification_codes (email,code_hash,expires_at) VALUES (?,?,DATE_ADD(NOW(),INTERVAL 10 MINUTE))',
+        [identity.email, registrationCodeHash(entry, identity.emailCode)],
+      );
     }
     async function login(identifier) {
       const challenge = await api('/auth/login-challenge', {
@@ -515,6 +524,18 @@ test(
           body: raw,
         });
         assert.equal(upload.status, 200, await upload.text());
+        const pending = await api(`/admin/registration-whitelist?search=${identity.studentId}`, {
+          token: admin.token,
+        });
+        assert.equal(pending.entries.length, 1);
+        const [entry] = pending.entries;
+        assert.equal(entry.status, 'pending');
+        await api('/auth/send-email-code', { method: 'POST', body: identity, expected: 403 });
+        await api(`/admin/registration-whitelist/${entry.id}`, {
+          token: admin.token,
+          method: 'PATCH',
+          body: { action: 'verify', revision: entry.revision },
+        });
         await api('/admin/registration-whitelist', { token: outsider.token, expected: 403 });
         await api('/auth/register', {
           method: 'POST',
@@ -522,10 +543,7 @@ test(
           expected: 403,
         });
         await api('/auth/register', { method: 'POST', body: identity, expected: 400 });
-        await db.execute(
-          'INSERT INTO email_verification_codes (email,code_hash,expires_at) VALUES (?,?,DATE_ADD(NOW(),INTERVAL 10 MINUTE))',
-          [identity.email, hashCode(identity.email, identity.emailCode)],
-        );
+        await seedRegistrationCode(identity);
         const registered = await api('/auth/register', {
           method: 'POST',
           body: identity,
@@ -563,7 +581,7 @@ test(
           emailCode: '123456',
         };
         await db.execute(
-          'INSERT INTO registration_whitelist (fingerprint,student_id,full_name,email) VALUES (?,?,?,?)',
+          "INSERT INTO registration_whitelist (fingerprint,student_id,full_name,email,status) VALUES (?,?,?,?,'active')",
           [
             crypto.randomBytes(32).toString('hex'),
             identity.studentId,
@@ -571,10 +589,7 @@ test(
             identity.email,
           ],
         );
-        await db.execute(
-          'INSERT INTO email_verification_codes (email,code_hash,expires_at) VALUES (?,?,DATE_ADD(NOW(),INTERVAL 10 MINUTE))',
-          [identity.email, hashCode(identity.email, identity.emailCode)],
-        );
+        await seedRegistrationCode(identity);
         const registrationBand = await challengeFor('register', identity.email, 'band');
         const valid = {
           ...identity,
@@ -838,7 +853,7 @@ test(
           communityAgreementVersion: COMMUNITY_AGREEMENT_VERSION,
         };
         await db.execute(
-          'INSERT INTO registration_whitelist (fingerprint,student_id,full_name,email) VALUES (?,?,?,?)',
+          "INSERT INTO registration_whitelist (fingerprint,student_id,full_name,email,status) VALUES (?,?,?,?,'active')",
           [
             crypto.randomBytes(32).toString('hex'),
             identity.studentId,
@@ -846,10 +861,7 @@ test(
             identity.email,
           ],
         );
-        await db.execute(
-          'INSERT INTO email_verification_codes (email,code_hash,expires_at) VALUES (?,?,DATE_ADD(NOW(),INTERVAL 10 MINUTE))',
-          [identity.email, hashCode(identity.email, identity.emailCode)],
-        );
+        await seedRegistrationCode(identity);
         for (const answer of [
           (p) => ({ resistanceOhms: p.rfInitialOhms }),
           (p) => ({ resistanceOhms: 2 * p.rgOhms }),

@@ -76,7 +76,10 @@ npm run start:backend
 
 - `GET /api/health`：返回数据库、Agent 设置内部接口和清华连接器的安全就绪摘要；当对应的
   `*_REQUIRED=true` 且依赖未就绪时返回 `503`
-- `POST /api/auth/send-email-code`
+- [四类身份、名单提交及审核步骤](../docs/registration-whitelist.md)
+- `POST /api/auth/whitelist-request` 接收本人在注册页主动提交的实名申请。未核实前不能注册。
+- `POST /api/auth/send-email-code` 核对所选身份的有效白名单后发码。
+- `GET /api/auth/registration-options` 返回 `registrationChallengeRequired`。注册答题默认暂停。设置 `REGISTRATION_CHALLENGE_ENABLED=true` 并重启后端后恢复。下面的互动题流程只在开关启用时执行。
 - `POST /api/auth/registration-challenge`：传入 `{ "email": "student@example.edu" }` 获取
   5 分钟内有效、绑定邮箱的一次性互动题。能带和文氏振荡器各有 50% 的出现概率；每次由
   服务端随机选择，客户端不能指定题型。共同字段为 `challengeId`、`expiresAt`、`type`
@@ -91,16 +94,17 @@ npm run start:backend
   `R0 = rfMinOhms`，滑动部分 `Rv = Rf − R0`，随拖动更新。
   获取题目和“换一道题”不按邮箱或来源 IP 限制频率；每题仍保存在 MySQL 并在 5 分钟后过期。
 - `POST /api/auth/register`：在原有身份、密码和邮箱验证码字段外，必须传入
-  `communityAgreementAccepted: true`、`communityAgreementVersion: "2026-09-09"`，以及
+  `communityAgreementAccepted: true`、`communityAgreementVersion: "2026-09-09"`。答题开启时，
   能带题提交 `captcha: { challengeId, k }`，文氏题提交 `captcha: { challengeId, resistanceOhms }`。
   阻值单位为 Ω；两种答案均必须是数值，服务端根据保存的题型和参数重新计算，忽略客户端的
   `type`、`gain`、`q` 等断言。答错即消耗该题；
-  重试时重新获取题目。通过验证后，建号、白名单领取、邮箱验证码消费、题目消费和公约版本／
+  重试时重新获取题目。通过验证后，建号、白名单领取、邮箱验证码消费、可选的题目消费和公约版本／
   同意时间记录在同一事务中提交，其他注册错误会回滚。公约未勾选或版本过时会返回
   `community_agreement_required` / `community_agreement_version_mismatch`；互动验证错误码
   使用 `registration_captcha_` 前缀。旧用户不追溯生成同意记录。
 - `POST /api/auth/login-challenge`：保留供旧客户端调用；登录已不再要求提交题目答案。
-- `POST /api/auth/login`：提交 `identifier`（用户名或邮箱）和 `password` 即可登录。
+- `POST /api/auth/login`：提交 `identifier`（用户名或邮箱）、`password` 和当前隐私政策的版本、摘要及勾选信息。
+  四个入口通过 `identityType` 指定身份，省略时沿用旧客户端登录方式。首次全文确认仍由单独流程处理。
   同一账号（用户名、邮箱及大小写别名共用）15 分钟内最多尝试 5 次，同一来源 IP
   最多尝试 300 次；超过限制返回 `429 login_rate_limited` 和 `Retry-After`。
   成功登录会清除该账号的尝试计数。配额存于数据库，多个后端进程共用。

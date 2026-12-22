@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const vm = require('node:vm');
 
 const root = path.resolve(__dirname, '..');
 const page = fs.readFileSync(path.join(root, 'public', 'adminusers.html'), 'utf8');
@@ -97,4 +98,43 @@ test('directory styles remove the legacy wide table and provide mobile touch lay
     styles,
     /\.admin-user-fields-grid,[\s\S]*\.admin-user-permissions\s*\{[\s\S]*grid-template-columns:\s*minmax\(0, 1fr\)/,
   );
+});
+
+test('session projection and directory filters preserve identity without mutating previous accounts', () => {
+  const context = {};
+  const section = (start, end) =>
+    controller.slice(controller.indexOf(start), controller.indexOf(end, controller.indexOf(start)));
+  vm.runInNewContext(
+    [
+      section('function sessionFields(', 'function clearSession('),
+      section('function matchesAdminRole(', 'function renderAdminUsers('),
+    ].join('\n'),
+    context,
+  );
+  const previous = Object.freeze({
+    uid: 'one',
+    identityType: 'external',
+    cosmetics: Object.freeze({ badge: 1 }),
+  });
+  const same = Object.freeze({ uid: 'one', username: 'user' });
+  const first = context.sessionFields(previous, 'token', same);
+  assert.deepEqual(first, context.sessionFields(previous, 'token', same));
+  assert.equal(first.identityType, 'external');
+  assert.equal(context.sessionFields(previous, 'other', { uid: 'two' }).identityType, '');
+  assert.equal(context.sessionFields(previous, '', null).identityType, '');
+  assert.equal(previous.identityType, 'external');
+  const account = Object.freeze({
+    identityType: 'alumni',
+    role: 'student',
+    searchIndex: 'abc',
+    courseCount: '1',
+  });
+  const filters = Object.freeze({ roleFilter: 'alumni', scopeFilter: 'course', query: 'ab' });
+  assert.equal(context.matchesAdminUser(account, filters), true);
+  assert.equal(context.matchesAdminUser(account, { ...filters, roleFilter: 'student' }), false);
+  assert.equal(
+    context.matchesAdminRole({ role: 'admin', identityType: 'student' }, 'student'),
+    false,
+  );
+  assert.equal(context.matchesAdminRole({ role: 'student' }, 'student'), true);
 });

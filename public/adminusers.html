@@ -24,7 +24,7 @@
     <link rel="stylesheet" href="/learning-research.css?v=20261011-research-1" />
     <link rel="stylesheet" href="/username-guard.css" />
     <link rel="stylesheet" href="/notifications.css" />
-    <link rel="stylesheet" href="/registration-whitelist.css" />
+    <link rel="stylesheet" href="/registration-whitelist.css?v=20261222-lists-1" />
     <link rel="stylesheet" href="/layout-fixes.css" />
     <link rel="stylesheet" href="/admin-navigation.css" />
     <link rel="stylesheet" href="/ui-system.css" />
@@ -226,7 +226,7 @@
             </summary>
             <div class="training-roster-body">
               <p>
-                用专属链接完成注册后，系统按名单授予对应角色。每条链接限本人使用一次，换发后旧链接失效。
+                本人还须通过学生白名单核验。用专属链接完成注册后，系统按学培名单授予对应角色。每条链接限本人使用一次，换发后旧链接失效。
               </p>
               <form class="training-roster-form">
                 <label>
@@ -260,97 +260,183 @@
                 <span class="whitelist-count" data-whitelist-count>等待加载</span>
               </summary>
               <div class="whitelist-content">
-                <p class="whitelist-help">
-                  仅允许白名单内的身份注册。同一行填写的字段必须全部匹配，留空的字段不限制，每行至少填写一项。每条身份仅可注册一次。
+                <div class="whitelist-toolbar">
+                  <div class="whitelist-tabs" role="group" aria-label="选择白名单">
+                    <button type="button" data-type="student" aria-pressed="true" disabled>
+                      本系学生
+                    </button>
+                    <button type="button" data-type="external" aria-pressed="false" disabled>
+                      外系学生
+                    </button>
+                    <button type="button" data-type="teacher" aria-pressed="false" disabled>
+                      教师
+                    </button>
+                    <button type="button" data-type="alumni" aria-pressed="false" disabled>
+                      系友
+                    </button>
+                  </div>
+                  <div class="whitelist-actions">
+                    <button type="button" data-whitelist-template disabled>下载模板</button>
+                    <button type="button" data-whitelist-add disabled>单条录入</button>
+                    <button type="button" data-whitelist-upload class="whitelist-primary" disabled>
+                      批量导入
+                    </button>
+                  </div>
+                </div>
+                <p class="whitelist-help" data-whitelist-rule>
+                  按身份分别核实名单。已有账号继续使用。
                 </p>
-                <form class="whitelist-upload-form">
-                  <label class="whitelist-file-label"
-                    >Excel 白名单
+                <div class="whitelist-stats" role="group" aria-label="整套名单统计与快捷筛选">
+                  <button type="button" data-stat="total" disabled>
+                    名单总数<strong>—</strong>
+                  </button>
+                  <button type="button" data-stat="claimed" disabled>
+                    已注册<strong>—</strong>
+                  </button>
+                  <button type="button" data-stat="unclaimed" disabled>
+                    未注册<strong>—</strong>
+                  </button>
+                  <button type="button" data-stat="available" disabled>
+                    可注册<strong>—</strong>
+                  </button>
+                </div>
+                <form class="whitelist-search-form" role="search" autocomplete="off">
+                  <label class="whitelist-keyword">
+                    关键词
                     <input
-                      type="file"
-                      name="file"
-                      accept=".xlsx"
-                      required
+                      type="search"
+                      name="search"
+                      maxlength="128"
+                      placeholder="姓名、学号或邮箱"
                       disabled
-                      aria-label="选择 Excel 注册白名单"
                     />
                   </label>
-                  <label
-                    >导入方式
-                    <select name="mode" aria-label="白名单导入方式" disabled>
-                      <option value="append">追加到现有白名单</option>
-                      <option value="replace">替换当前全部白名单</option>
+                  <label data-whitelist-year>
+                    <span>入学年级</span>
+                    <select name="year" disabled>
+                      <option value="">全部年级</option>
                     </select>
                   </label>
-                  <button type="submit" class="admin-button" disabled>上传白名单</button>
-                  <button
-                    type="button"
-                    class="admin-button admin-button-secondary"
-                    data-whitelist-template
-                    disabled
-                  >
-                    下载 Excel 模板
-                  </button>
+                  <label>
+                    <span data-whitelist-category>培养阶段</span>
+                    <select name="category" disabled>
+                      <option value="">全部阶段</option>
+                    </select>
+                  </label>
+                  <label
+                    >注册状态
+                    <select name="registered" disabled>
+                      <option value="">全部</option>
+                      <option value="yes">已注册</option>
+                      <option value="no">未注册</option>
+                    </select>
+                  </label>
+                  <label
+                    >名单状态
+                    <select name="status" disabled>
+                      <option value="">全部</option>
+                      <option value="active">已生效</option>
+                      <option value="pending">待核实</option>
+                      <option value="incomplete">待补齐</option>
+                      <option value="disabled">已停用</option>
+                    </select>
+                  </label>
+                  <label
+                    >来源
+                    <select name="source" disabled>
+                      <option value="">全部</option>
+                      <option value="application">本人申请</option>
+                      <option value="admin">管理员录入</option>
+                      <option value="legacy">原有名单</option>
+                    </select>
+                  </label>
+                  <div class="whitelist-actions">
+                    <button type="submit" class="whitelist-primary" disabled>查询</button>
+                    <button type="button" data-whitelist-clear disabled>重置</button>
+                  </div>
                 </form>
-                <p class="whitelist-help" data-whitelist-mode-help>
-                  支持 .xlsx 文件，最多 10,000 行、5 MB。导入错误时整份文件均不会生效。
-                </p>
+                <div class="whitelist-toolbar">
+                  <span data-whitelist-result aria-live="polite"></span>
+                  <div class="whitelist-actions">
+                    <button type="button" class="whitelist-link" data-whitelist-inbox disabled>
+                      待核实申请
+                    </button>
+                    <button type="button" class="whitelist-link" data-whitelist-retry disabled>
+                      刷新名单
+                    </button>
+                  </div>
+                </div>
                 <p class="whitelist-message" role="status" aria-live="polite">
                   白名单工具正在加载。若长时间没有响应，请刷新页面。
                 </p>
-                <button
-                  type="button"
-                  class="admin-button admin-button-secondary"
-                  data-whitelist-retry
-                  disabled
-                >
-                  重新加载
-                </button>
-                <form class="whitelist-search-form" role="search">
-                  <input
-                    type="search"
-                    name="search"
-                    placeholder="搜索学号、姓名或邮箱"
-                    aria-label="搜索白名单"
-                    disabled
-                  />
-                  <button class="admin-button admin-button-secondary" type="submit" disabled>
-                    搜索
-                  </button>
-                </form>
                 <div class="whitelist-table-scroll" tabindex="0" aria-label="白名单记录">
                   <table class="whitelist-table">
-                    <thead>
-                      <tr>
-                        <th scope="col">学号</th>
-                        <th scope="col">姓名</th>
-                        <th scope="col">邮箱</th>
-                        <th scope="col">状态</th>
-                        <th scope="col">操作</th>
-                      </tr>
-                    </thead>
+                    <thead></thead>
                     <tbody></tbody>
                   </table>
                 </div>
                 <div class="whitelist-pagination">
-                  <button
-                    type="button"
-                    class="admin-button admin-button-secondary"
-                    data-whitelist-prev
-                    disabled
-                  >
-                    上一页
-                  </button>
+                  <p class="whitelist-help">仅限未注册且已生效的记录用于新注册。</p>
+                  <select data-whitelist-size aria-label="每页记录数" disabled>
+                    <option value="10">每页 10 条</option>
+                    <option value="25">每页 25 条</option>
+                    <option value="50">每页 50 条</option>
+                  </select>
+                  <button type="button" data-whitelist-prev disabled>上一页</button>
                   <span data-whitelist-page></span>
-                  <button
-                    type="button"
-                    class="admin-button admin-button-secondary"
-                    data-whitelist-next
-                    disabled
-                  >
-                    下一页
-                  </button>
+                  <button type="button" data-whitelist-next disabled>下一页</button>
                 </div>
+                <dialog class="whitelist-dialog" aria-labelledby="whitelist-dialog-title">
+                  <div class="whitelist-toolbar">
+                    <h3 id="whitelist-dialog-title"></h3>
+                    <button type="button" data-whitelist-close>关闭</button>
+                  </div>
+                  <form class="whitelist-upload-form" hidden>
+                    <p class="whitelist-help" data-whitelist-upload-rule></p>
+                    <label
+                      >导入方式
+                      <select name="mode">
+                        <option value="append">追加到本名单</option>
+                        <option value="replace">替换本名单</option>
+                      </select>
+                    </label>
+                    <label
+                      >Excel 白名单
+                      <input
+                        type="file"
+                        name="file"
+                        accept=".xlsx"
+                        required
+                        aria-label="选择 Excel 注册白名单"
+                      />
+                    </label>
+                    <p class="whitelist-help">
+                      仅支持 .xlsx 文件，最多 10,000 行、5 MB。整份预检通过后才能提交。
+                    </p>
+                    <p data-whitelist-mode-help></p>
+                    <div class="whitelist-actions">
+                      <button type="submit" class="whitelist-primary">预检文件</button>
+                      <button type="button" data-whitelist-import class="whitelist-primary" hidden>
+                        确认导入
+                      </button>
+                    </div>
+                  </form>
+                  <form class="whitelist-record-form" autocomplete="off" hidden>
+                    <p class="whitelist-help" data-whitelist-summary></p>
+                    <div class="whitelist-fields"></div>
+                    <p class="whitelist-help" data-whitelist-tip></p>
+                    <label class="whitelist-confirm" hidden>
+                      <input name="confirmed" type="checkbox" />
+                      我已核对真实身份及预留邮箱
+                    </label>
+                    <div class="whitelist-actions">
+                      <button type="button" data-whitelist-edit>更正资料</button>
+                      <button type="button" data-whitelist-disable>停用资格</button>
+                      <button type="submit" class="whitelist-primary">保存</button>
+                    </div>
+                  </form>
+                  <p class="whitelist-feedback" role="alert"></p>
+                </dialog>
               </div>
             </details>
           </section>
@@ -445,7 +531,9 @@
                   <option value="admin">管理员</option>
                   <option value="teacher">教师</option>
                   <option value="ta">助教</option>
-                  <option value="student">学生</option>
+                  <option value="student">本系学生</option>
+                  <option value="external">外系学生</option>
+                  <option value="alumni">系友</option>
                   <option value="enterprise">企业</option>
                 </select>
               </label>
@@ -544,7 +632,8 @@
     <script src="/request-runtime.js"></script>
     <script src="/ui-state.js"></script>
     <script src="/app.js"></script>
-    <script src="/registration-whitelist.js?v=20261017-entry-1"></script>
+    <script src="/registration-whitelist-model.js?v=20261222-lists-2"></script>
+    <script src="/registration-whitelist.js?v=20261222-lists-2"></script>
     <script src="/admin-ai-dialog-export.js"></script>
     <script src="/admin-account-credentials.js"></script>
     <script src="/admin-certifications.js"></script>

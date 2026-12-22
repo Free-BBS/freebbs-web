@@ -9,14 +9,14 @@ async function readOverview(pool, days) {
   ]);
   const [[totals], [courses], [boards], [events]] = await Promise.all([
     pool.execute(
-      `SELECT (SELECT COUNT(*) FROM users WHERE role='student' AND is_admin=0) AS students,
+      `SELECT (SELECT COUNT(*) FROM users WHERE role='student' AND is_admin=0 AND (identity_type IS NULL OR identity_type IN ('student','external'))) AS students,
       COUNT(DISTINCT a.user_id) AS active FROM (
         SELECT user_id FROM learning_analytics_events WHERE created_at >= ?
         UNION ALL SELECT user_id FROM learning_assessment_attempts WHERE created_at >= ?
         UNION ALL SELECT user_id FROM discussion_posts WHERE created_at >= ? AND is_deleted=0 AND is_hidden=0
         UNION ALL SELECT c.user_id FROM discussion_comments c JOIN discussion_posts p ON p.id=c.post_id
           WHERE c.created_at >= ? AND c.is_deleted=0 AND p.is_deleted=0 AND p.is_hidden=0
-      ) a JOIN users u ON u.id=a.user_id WHERE u.role='student' AND u.is_admin=0`,
+      ) a JOIN users u ON u.id=a.user_id WHERE u.role='student' AND u.is_admin=0 AND (u.identity_type IS NULL OR u.identity_type IN ('student','external'))`,
       Array(4).fill(since),
     ),
     pool.execute(
@@ -28,7 +28,7 @@ async function readOverview(pool, days) {
         LEFT JOIN (SELECT s.course_id,COUNT(DISTINCT s.user_id) AS learners FROM (
           SELECT course_id,user_id FROM learning_analytics_events WHERE created_at >= ?
           UNION ALL SELECT course_id,user_id FROM learning_assessment_attempts WHERE created_at >= ?
-        ) s JOIN users u ON u.id=s.user_id WHERE u.role='student' AND u.is_admin=0
+        ) s JOIN users u ON u.id=s.user_id WHERE u.role='student' AND u.is_admin=0 AND (u.identity_type IS NULL OR u.identity_type IN ('student','external'))
         GROUP BY s.course_id) a ON a.course_id=c.id
         WHERE c.is_active=1 ORDER BY c.sort_order,c.id`,
       [since, since],

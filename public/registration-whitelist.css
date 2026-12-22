@@ -1,174 +1,461 @@
 body.adminusers-page .registration-whitelist-panel {
-  min-width: 0;
+  /* The shared settings shell reads these tokens on all descendant controls. */
+  --bbs-shell-text: var(--ui-text);
+  --bbs-shell-muted: var(--ui-muted);
+  font-family: var(--font-ui, sans-serif);
   width: min(100%, 1120px) !important;
   max-width: 1120px !important;
-  box-sizing: border-box;
-  margin-bottom: 18px;
+  min-width: 0;
   margin-inline: auto;
+  box-sizing: border-box;
+  color: var(--ui-text);
   display: block;
+  scroll-margin-top: 92px;
 }
 
-.whitelist-details > summary {
+.whitelist-details > summary,
+.whitelist-toolbar,
+.whitelist-tabs,
+.whitelist-actions,
+.whitelist-pagination,
+.whitelist-confirm {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 44px;
+  gap: var(--space-2);
+}
+
+.whitelist-details > summary {
+  min-height: var(--control-height);
   cursor: pointer;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .whitelist-details > summary::before {
   content: '+';
+  color: var(--ui-accent);
 }
-
 .whitelist-details[open] > summary::before {
   content: '−';
 }
 
-.whitelist-details > summary > span:first-of-type {
-  margin-right: auto;
-}
-
 .whitelist-count,
 .whitelist-help,
-.whitelist-pagination {
+.whitelist-pagination,
+[data-whitelist-result] {
+  font-size: var(--text-secondary);
+  line-height: 1.6;
+  font-weight: 400;
   color: var(--ui-muted);
-  font-size: 0.86rem;
+  margin: 0;
+}
+
+.whitelist-count {
+  margin-left: auto;
 }
 
 .whitelist-content {
-  min-width: 0;
-  padding-top: 12px;
-}
-
-.whitelist-help {
-  line-height: 1.65;
-  margin: 0 0 16px;
-}
-
-.whitelist-upload-form {
-  display: flex;
-  align-items: end;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
-.whitelist-upload-form label {
+  container-type: inline-size;
   display: grid;
-  gap: 8px;
-  font-size: 0.85rem;
-  min-width: 0;
-}
-
-.whitelist-file-label {
-  flex: 1 1 260px;
-}
-
-.whitelist-upload-form input,
-.whitelist-upload-form select,
-.whitelist-search-form input {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  min-height: 44px;
+  gap: var(--space-3);
+  grid-template-columns: minmax(0, 1fr);
+  padding: var(--space-4);
   border: 1px solid var(--ui-line);
-  border-radius: 8px;
-  padding: 9px 12px;
+  border-radius: var(--radius-card);
+  background: var(--ui-surface);
+  font-size: var(--text-secondary);
+}
+
+.whitelist-content [hidden],
+.whitelist-content :is(.whitelist-message, .whitelist-feedback):empty {
+  display: none !important;
+}
+
+.whitelist-content :is(button, input, select) {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  min-height: var(--control-height);
+  border: 1px solid var(--ui-line-strong);
+  border-radius: var(--radius-control);
   background: var(--ui-input);
   color: var(--ui-text);
   font: inherit;
 }
 
-.whitelist-message {
-  white-space: pre-line;
-  overflow-wrap: anywhere;
-  font-size: 0.9rem;
-  line-height: 1.6;
+.whitelist-content :is(button, input, select):disabled {
+  cursor: not-allowed;
+  background: var(--ui-surface-soft);
+  color: var(--ui-muted);
+}
+.whitelist-content :is(button, input, select):focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 2px;
+}
+.whitelist-content label:not(.whitelist-confirm) {
+  display: grid;
+  gap: var(--space-1);
+  color: var(--ui-muted);
+  min-width: 0;
+}
+.whitelist-content input[type='checkbox'] {
+  min-height: 0;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--ui-accent);
+}
+.whitelist-content button {
+  --action-target-transform: none;
+  cursor: pointer;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.whitelist-content button:not(:disabled):hover,
+.whitelist-content button[aria-pressed='true'] {
+  --bbs-shell-text: var(--ui-accent);
+  color: var(--ui-accent);
+  border-color: var(--ui-accent);
+  background: var(--ui-accent-soft);
+}
+
+.whitelist-content button.whitelist-primary:not(:disabled) {
+  --bbs-shell-text: var(--ui-action-contrast);
+  color: var(--ui-action-contrast);
+  background: var(--ui-action);
+  border-color: transparent;
+}
+.whitelist-content button.whitelist-primary:not(:disabled):hover {
+  background: var(--ui-action-hover);
+}
+.whitelist-content button:is(.whitelist-danger, [data-whitelist-disable]):not(:disabled) {
+  --bbs-shell-text: var(--ui-danger);
+  color: var(--ui-danger);
+  border-color: var(--ui-danger);
+  background: var(--admin-danger-soft);
+}
+.whitelist-content .whitelist-link {
+  --bbs-shell-text: var(--ui-accent);
+  border-color: transparent;
+  background: transparent;
+  padding-inline: var(--space-2);
+  color: var(--ui-accent);
+}
+
+.whitelist-toolbar {
+  justify-content: space-between;
+}
+.whitelist-tabs {
+  gap: var(--space-1);
+}
+.whitelist-tabs button {
+  border-color: transparent;
+  background: transparent;
+}
+.whitelist-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.whitelist-stats button {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  background: var(--ui-page);
+  border-color: transparent;
+  color: var(--ui-muted);
+  font-weight: 400;
+}
+.whitelist-stats strong {
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-title);
   color: var(--ui-text);
 }
-
-.whitelist-message.is-error {
-  color: var(--ui-danger);
-}
-
-.whitelist-message:empty {
-  display: none;
+.whitelist-stats [aria-pressed='true'] strong {
+  color: var(--ui-accent);
 }
 
 .whitelist-search-form {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  max-width: 560px;
-  margin: 18px 0 12px;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
-
+.whitelist-search-form label {
+  flex: 1 1 100px;
+}
+.whitelist-search-form .whitelist-keyword {
+  flex: 2 1 170px;
+}
+#registration-whitelist-panel
+  :is(.whitelist-message, .whitelist-feedback, [data-whitelist-mode-help]) {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  font-size: var(--text-secondary);
+  line-height: 1.6;
+  color: var(--ui-accent) !important;
+  margin: 0;
+}
+#registration-whitelist-panel :is(.whitelist-message.is-error, .whitelist-feedback) {
+  color: var(--ui-danger) !important;
+}
 .whitelist-table-scroll {
-  width: 100%;
-  overflow-x: auto;
+  overflow: auto;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--radius-control);
+  max-height: min(680px, 65vh);
 }
-
 .whitelist-table {
   width: 100%;
-  border-collapse: collapse;
-  font-size: 0.88rem;
+  border-spacing: 0;
   text-align: left;
+  font-size: var(--text-secondary);
 }
-
 .whitelist-table th,
 .whitelist-table td {
-  padding: 12px 10px;
-  vertical-align: middle;
+  padding: var(--space-1) var(--space-2);
+  white-space: nowrap;
   border-bottom: 1px solid var(--ui-line);
-  overflow-wrap: anywhere;
+}
+.whitelist-table th {
+  position: sticky;
+  top: 0;
+  color: var(--ui-muted);
+  background: var(--ui-page);
+}
+.whitelist-table th [data-sort] {
+  margin-left: calc(-1 * var(--space-2));
+}
+.whitelist-table tr:last-child td {
+  border-bottom: none;
+}
+.whitelist-table :is(th, td):first-child {
+  padding-left: var(--space-3);
+}
+.whitelist-table tbody tr:hover {
+  background: var(--ui-accent-soft);
+}
+.whitelist-table td[data-field='studentId'] {
+  font-variant-numeric: tabular-nums;
+}
+.whitelist-table td:is([data-field='email'], [data-field='fullName'], [data-field='department']) {
+  white-space: normal;
   min-width: 70px;
+  max-width: 230px;
+  overflow-wrap: anywhere;
 }
-
-.whitelist-table th:first-child,
-.whitelist-table td:first-child {
-  min-width: 105px;
+.whitelist-table td[data-field='email'] {
+  min-width: 145px;
 }
-
-.whitelist-table td:nth-child(3) {
-  min-width: 180px;
+.whitelist-table td[data-status='active'] {
+  color: var(--ui-accent);
+  font-weight: 600;
 }
-
-.whitelist-table .admin-button {
-  min-height: 44px;
+.whitelist-table td[data-status]::before {
+  display: inline-block;
+  content: '';
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  vertical-align: middle;
 }
-
-.whitelist-empty {
+.whitelist-table td[data-status='active']::before {
+  background: currentColor;
+}
+.whitelist-table th:last-child,
+.whitelist-table td:last-child:not(.whitelist-empty) {
+  position: sticky;
+  right: 0;
+  border-left: 1px solid var(--ui-line);
   text-align: center;
-  padding: 30px 12px !important;
 }
-
+.whitelist-table th:last-child {
+  z-index: 1;
+}
+.whitelist-table td:last-child:not(.whitelist-empty) {
+  background: var(--ui-surface);
+}
+.whitelist-table td[data-status='disabled'] {
+  color: var(--ui-muted);
+}
+.whitelist-table td[data-status='incomplete'] {
+  color: var(--ui-danger);
+}
+.whitelist-table .whitelist-empty {
+  padding: var(--space-6);
+  text-align: center;
+  color: var(--ui-muted);
+}
 .whitelist-pagination {
-  display: flex;
-  align-items: center;
   justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding-top: 16px;
+}
+.whitelist-pagination p {
+  margin-right: auto;
+}
+.whitelist-dialog {
+  box-sizing: border-box;
+  width: min(540px, calc(100% - 24px));
+  max-height: calc(100dvh - 32px);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--radius-overlay);
+  box-shadow: var(--ui-shadow);
+  padding: var(--space-5);
+  margin: auto;
+  background: var(--ui-surface-raised);
+  color: var(--ui-text);
+  overflow: auto;
+}
+.whitelist-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.42);
+}
+.whitelist-dialog h3 {
+  font-size: var(--text-body);
+  margin: 0;
+}
+.whitelist-dialog form,
+.whitelist-fields {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: minmax(0, 1fr);
+}
+.whitelist-dialog form {
+  margin: var(--space-4) 0 0;
+}
+.whitelist-dialog .whitelist-actions {
+  justify-content: flex-end;
+}
+.whitelist-dialog .whitelist-feedback {
+  padding-top: var(--space-3);
+}
+.whitelist-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.whitelist-fields label:has(input[type='email']) {
+  grid-column: 1/-1;
+}
+.whitelist-confirm {
+  cursor: pointer;
 }
 
-@media (max-width: 600px) {
-  .whitelist-upload-form {
-    align-items: stretch;
+@container (max-width:760px) {
+  .whitelist-table,
+  .whitelist-table :is(thead, tbody, thead tr) {
+    display: block;
   }
-
-  .whitelist-upload-form > * {
+  .whitelist-table thead {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+  .whitelist-table th:not([aria-sort]) {
+    display: none;
+  }
+  .whitelist-table th[aria-sort] {
+    display: block;
+    position: static;
+    padding-block: 0;
+  }
+  .whitelist-table [data-sort]::before {
+    content: '排序方式 · ';
+  }
+  .whitelist-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+    padding: var(--space-2) var(--space-3);
+    gap: var(--space-1) var(--space-2);
+    border-bottom: 1px solid var(--ui-line-strong);
+  }
+  .whitelist-table tbody tr:last-child {
+    border-bottom: 0;
+  }
+  .whitelist-table tbody tr td,
+  .whitelist-table tbody tr td:last-child:not(.whitelist-empty) {
+    position: static;
+    padding: 0;
+    min-width: 0;
+    max-width: none;
+    border: 0;
+    line-height: 1.6;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    background: transparent;
+  }
+  .whitelist-table tbody tr td:last-child:not(.whitelist-empty) {
+    grid-area: 1 / 2;
+    justify-self: end;
+  }
+  .whitelist-table td[data-field='fullName'] {
+    font-weight: 700;
+  }
+  .whitelist-table td:is([data-field='email'], [data-field='department'], .whitelist-empty) {
+    grid-column: 1/-1;
+  }
+  .whitelist-table td[data-field]:not([data-field='fullName'])::before {
+    content: attr(data-label);
+    margin-right: var(--space-2);
+    display: inline;
+    border: 0;
+    vertical-align: baseline;
+    font-size: var(--text-caption);
+    font-weight: 400;
+    color: var(--ui-muted);
+    background: none;
+  }
+  .whitelist-tabs {
+    display: grid;
     width: 100%;
-    flex-basis: 100%;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
-
-  .whitelist-count {
-    width: 100%;
+  .whitelist-tabs button {
+    padding-inline: 0;
   }
-
+  .whitelist-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .whitelist-stats button {
+    padding: var(--space-2);
+  }
+  .whitelist-search-form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .whitelist-search-form .whitelist-keyword,
+  .whitelist-search-form:has([data-whitelist-year][hidden]) .whitelist-actions {
+    grid-column: 1/-1;
+  }
+  .whitelist-search-form .whitelist-actions button {
+    flex: 1;
+  }
+  .whitelist-search-form .whitelist-actions {
+    align-self: end;
+  }
   .whitelist-pagination {
     justify-content: space-between;
+  }
+  .whitelist-pagination p {
+    width: 100%;
+  }
+}
+@media (max-width: 560px) {
+  .whitelist-content {
+    padding: var(--space-2);
+    gap: var(--space-2);
+  }
+  .whitelist-content button {
+    padding-inline: var(--space-2);
+  }
+  .whitelist-tabs button {
+    padding-inline: 0;
+  }
+  .whitelist-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .whitelist-pagination select {
+    flex: 1 1 100%;
   }
 }

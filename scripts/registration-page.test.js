@@ -134,6 +134,11 @@ function harness(mode = 'register', next = '', options = {}) {
   for (const [, id] of page.matchAll(/\bid="([^"]+)"/g)) elements.set(id, createElement());
   const element = (id) => elements.get(id);
   element('auth-page-form').dataset.authMode = mode;
+  for (const [input] of page.matchAll(/<(?:input|select)\b[^>]*>/g)) {
+    const id = input.match(/\bid="([^"]+)"/)?.[1];
+    const name = input.match(/\bname="([^"]+)"/)?.[1];
+    if (id && name) element(id).name = name;
+  }
   for (const [id, value] of Object.entries({
     'auth-identifier': ' reader ',
     'auth-username': ' reader ',
@@ -154,18 +159,34 @@ function harness(mode = 'register', next = '', options = {}) {
     getItem: (key) => storage.get(key) ?? null,
     setItem: (key, value) => storage.set(key, value),
   };
-  const authLinks = ['/login', '/register', '/remake'].map((href) => ({
+  const authLinks = [
+    ...page.matchAll(/<a\b[^>]*\bhref="(\/(?:login|remake|register)(?:\?request=1)?)"/g),
+  ].map(([, href]) => ({
     href,
     getAttribute() {
       return this.href;
     },
   }));
+  const identityLinks = [...page.matchAll(/href="([^"]+)" data-identity="([^"]+)"/g)].map(
+    ([, href, identity]) => ({
+      ...createElement(),
+      href,
+      dataset: { identity },
+      getAttribute() {
+        return this.href;
+      },
+    }),
+  );
   const document = {
     ...createElement(),
     body: createElement(),
     getElementById: (id) => element(id) || null,
     querySelector: () => null,
-    querySelectorAll: (selector) => (selector === '.auth-page-switch a' ? authLinks : []),
+    querySelectorAll: (selector) => {
+      if (selector === '.auth-page-switch a') return authLinks;
+      if (selector === '.auth-identities a') return identityLinks;
+      return [];
+    },
     createElement,
     createElementNS(namespace, tagName) {
       assert.equal(namespace, 'http://www.w3.org/2000/svg');
@@ -183,6 +204,7 @@ function harness(mode = 'register', next = '', options = {}) {
   let clock = options.now ?? now;
   const session = options.session || new Map();
   const requests = [];
+  const optionReads = [];
   const responses = [];
   const window = {
     ...createElement(),
@@ -208,7 +230,13 @@ function harness(mode = 'register', next = '', options = {}) {
       port: '',
       origin: 'https://free-bbs.test',
       href: `/${mode}`,
-      search: next ? `?next=${encodeURIComponent(next)}` : '',
+      pathname: options.path || `/${mode}`,
+      hash: options.hash || '',
+      search: new URLSearchParams({
+        ...(next ? { next } : {}),
+        ...(options.identity ? { identity: options.identity } : {}),
+        ...(options.request ? { request: '1' } : {}),
+      }).toString(),
     },
     setInterval(callback) {
       intervals.add(callback);
@@ -245,6 +273,13 @@ function harness(mode = 'register', next = '', options = {}) {
       }
     },
     async fetch(url, requestOptions) {
+      if (url.endsWith('/auth/registration-options')) {
+        optionReads.push(requestOptions);
+        return {
+          ok: true,
+          json: async () => ({ registrationChallengeRequired: options.questions ?? true }),
+        };
+      }
       requests.push({ url, method: requestOptions.method, body: JSON.parse(requestOptions.body) });
       assert.ok(responses.length, `unexpected request to ${url}`);
       const response = await responses.shift();
@@ -256,7 +291,12 @@ function harness(mode = 'register', next = '', options = {}) {
       };
     },
   });
-  for (const file of ['wien-oscillator-model.js', 'auth-challenge.js', 'auth.js']) {
+  for (const file of [
+    'wien-oscillator-model.js',
+    'auth-challenge.js',
+    'auth-identity-model.js',
+    'auth.js',
+  ]) {
     vm.runInContext(readPublic(file), context, { filename: file });
   }
   return {
@@ -264,6 +304,8 @@ function harness(mode = 'register', next = '', options = {}) {
     document,
     session,
     authLinks,
+    identityLinks,
+    optionReads,
     window,
     storage,
     requests,
@@ -570,6 +612,7 @@ test('registration requires a selected position and submits the captured fields 
   await submission;
   assert.ok(h.requests[1].url.endsWith('/auth/register'));
   assert.deepEqual(h.requests[1].body, {
+    identityType: 'student',
     username: 'reader',
     fullName: 'Reader',
     studentId: '2026012345',
@@ -614,6 +657,7 @@ test('login submits credentials directly without loading a challenge', async () 
   assert.equal(h.requests.length, 1);
   assert.ok(h.requests[0].url.endsWith('/auth/login'));
   assert.deepEqual(h.requests[0].body, {
+    identityType: 'student',
     identifier: 'reader',
     password: 'password for tests',
     privacyAccepted: true,
@@ -1186,4 +1230,278 @@ test('switching types or refreshing replaces the challenge and clears selections
   assert.equal(h.element('band-challenge-value').textContent, '总价值 ¥0');
   await h.element('band-challenge-close').dispatch('click');
   await submission;
+});
+
+const registrationExamples = [
+  ['student', { studentId: '2026012345' }],
+  ['external', { studentId: '2026012345' }],
+  ['teacher', { department: '电子系' }],
+  ['alumni', { educationLevel: 'master', entryYear: '2018' }],
+];
+
+function fillIdentity(h, type) {
+  const { element } = h;
+  if (type === 'teacher') {
+    element('auth-department').value = ' 电子系 ';
+  }
+  if (type === 'alumni') {
+    element('auth-student-id').value = '';
+    element('auth-education-level').value = 'master';
+    element('auth-entry-year').value = '2018';
+  }
+}
+
+for (const [type, extra] of registrationExamples) {
+  const expected = {
+    identityType: type,
+    fullName: 'Reader',
+    email: 'reader@example.test',
+    ...extra,
+  };
+
+  test(`${type}: login has one registration link, only registration offers whitelist requests`, () => {
+    const login = harness('login', '', { identity: type });
+    const registrationLinks = login.authLinks
+      .map((link) => new URL(link.href, login.window.location.origin))
+      .filter((url) => url.pathname === '/register');
+    assert.equal(registrationLinks.length, 1);
+    assert.equal(registrationLinks[0].searchParams.has('request'), false);
+    assert.equal(registrationLinks[0].searchParams.get('identity'), type);
+    assert.doesNotMatch(readPublic('login.html'), /申请加入白名单|首次注册/);
+    assert.match(
+      readPublic('login.html'),
+      /auth-links auth-page-switch[^]*?id="student-register">去注册/,
+    );
+    assert.equal(readPublic('register.html').match(/id="auth-request-toggle"/g).length, 1);
+    for (const request of [false, true]) {
+      const page = harness('register', '', { identity: type, request });
+      const loginLinks = page.authLinks
+        .map((link) => new URL(link.href, page.window.location.origin))
+        .filter((url) => url.pathname === '/login');
+      assert.equal(loginLinks.length, 1);
+      assert.equal(loginLinks[0].searchParams.get('identity'), type);
+      assert.equal(loginLinks[0].searchParams.has('request'), false);
+    }
+  });
+
+  test(`${type}: failed whitelist check highlights the existing application action without submitting`, async () => {
+    const h = harness('register', '', { identity: type });
+    fillIdentity(h, type);
+    h.responses.push({
+      status: 403,
+      body: { code: 'registration_not_whitelisted', message: '白名单未匹配' },
+    });
+    await h.element('send-email-code').dispatch('click');
+    assert.match(h.element('registration-eligibility-note').textContent, /未匹配.*申请加入白名单/);
+    assert.equal(h.element('auth-request-toggle').textContent, '申请加入白名单');
+    assert.equal(h.element('auth-account-fields').hidden, false);
+    await h.element('auth-request-toggle').dispatch('click');
+    assert.equal(h.element('auth-account-fields').hidden, true);
+    assert.equal(h.element('auth-email').value.trim(), expected.email);
+    assert.equal(h.element('auth-full-name').value.trim(), expected.fullName);
+    assert.equal(h.element('auth-community-agreement').checked, false);
+    assert.equal(h.requests.length, 1);
+  });
+
+  test(`${type}: the same four links preserve mode, identity and safe return address`, () => {
+    const next = '/discussion?post=demo';
+    for (const mode of ['login', 'register']) {
+      const h = harness(mode, next, { identity: type });
+      assert.equal(h.identityLinks.length, 4);
+      const active = h.identityLinks.filter((a) => a.attributes['aria-current'] === 'page');
+      assert.deepEqual(
+        active.map((a) => a.dataset.identity),
+        [type],
+      );
+      for (const link of [...h.authLinks, ...h.identityLinks]) {
+        const url = new URL(link.href, h.window.location.origin);
+        assert.equal(url.searchParams.get('next'), next);
+        assert.equal(url.searchParams.get('identity'), link.dataset?.identity || type);
+        if (link.dataset) assert.equal(url.pathname, `/${mode}`);
+      }
+      assert.ok(
+        h.element('auth-page-title').textContent.endsWith(mode === 'login' ? '登录' : '注册'),
+      );
+    }
+  });
+
+  test(`${type}: login keeps password and privacy flow independent of first registration`, async () => {
+    const h = harness('login', '', { identity: type });
+    h.element('auth-identifier').value = type === 'student' ? 'temp_example' : 'reader';
+    h.responses.push({ body: { token: 'existing-account', user: {} } });
+    await h.submit();
+    assert.equal(h.requests.length, 1);
+    const { url, body } = h.requests[0];
+    assert.ok(url.endsWith('/auth/login'));
+    assert.equal(body.identityType, type);
+    assert.equal(body.privacyAccepted, true);
+    assert.equal(body.identifier, h.element('auth-identifier').value);
+    assert.equal(body.teacherLogin, type === 'teacher' ? true : undefined);
+    assert.equal(h.optionReads.length, 0);
+    assert.equal(h.storage.get(tokenKey), 'existing-account');
+  });
+
+  test(`${type}: whitelist requests share only identity and consent and never log in`, async () => {
+    const h = harness('register', '', { identity: type });
+    fillIdentity(h, type);
+    await h.element('auth-request-toggle').dispatch('click');
+    assert.equal(h.element('auth-code-field').hidden, true);
+    assert.equal(h.element('auth-account-fields').hidden, true);
+    await h.submit();
+    assert.equal(h.requests.length, 0);
+    assert.equal(h.element('auth-community-agreement-error').hidden, false);
+    h.element('auth-community-agreement').checked = true;
+    h.responses.push({ status: 202, body: { message: '已提交申请' } });
+    await h.submit();
+    assert.equal(h.requests.length, 1);
+    assert.ok(h.requests[0].url.endsWith('/auth/whitelist-request'));
+    assert.deepEqual(h.requests[0].body, {
+      ...expected,
+      communityAgreementAccepted: true,
+      communityAgreementVersion: agreementVersion,
+    });
+    assert.equal(h.storage.get(tokenKey), 'existing-token');
+    assert.equal(h.element('auth-message').textContent, '已提交申请');
+    await h.element('auth-request-toggle').dispatch('click');
+    assert.equal(h.element('auth-account-fields').hidden, false);
+    assert.equal(h.element('auth-code-field').hidden, false);
+    assert.equal(h.element('auth-community-agreement').checked, false);
+    assert.equal(h.element('auth-email').value.trim(), expected.email);
+    assert.equal(h.element('auth-full-name').value.trim(), expected.fullName);
+  });
+
+  test(`${type}: mail and final registration use identical whitelist fields while questions are paused`, async () => {
+    const h = harness('register', '', { identity: type });
+    fillIdentity(h, type);
+    h.responses.push({ body: { registrationChallengeRequired: false } });
+    await h.element('send-email-code').dispatch('click');
+    assert.ok(h.requests[0].url.endsWith('/auth/send-email-code'));
+    assert.deepEqual(h.requests[0].body, expected);
+    h.element('auth-community-agreement').checked = true;
+    h.responses.push({ body: { token: 'registered', user: {} } });
+    await h.submit();
+    assert.equal(h.requests.length, 2);
+    assert.equal(h.optionReads.length, 0);
+    assert.ok(h.requests[1].url.endsWith('/auth/register'));
+    assert.deepEqual(h.requests[1].body, {
+      ...expected,
+      username: 'reader',
+      password: 'password for tests',
+      emailCode: '123456',
+      communityAgreementAccepted: true,
+      communityAgreementVersion: agreementVersion,
+    });
+    assert.equal(h.element('band-challenge').open, false);
+    assert.equal(h.storage.get(tokenKey), 'registered');
+  });
+}
+
+test('a reloaded form reads the current challenge setting and still displays the full privacy policy', async () => {
+  const h = harness('register', '', { questions: false });
+  const calls = [];
+  h.window.freeBbsPrivacy.ensureAccepted = async (token, status) => calls.push([token, status]);
+  h.element('auth-community-agreement').checked = true;
+  h.responses.push({
+    body: { token: 'new', user: {}, privacyPolicy: { requiresFullPolicy: true } },
+  });
+  await h.submit();
+  assert.equal(h.optionReads.length, 1);
+  assert.equal(h.optionReads[0].method, 'GET');
+  assert.equal(h.optionReads[0].cache, 'no-store');
+  assert.ok(h.requests[0].url.endsWith('/auth/register'));
+  assert.equal(Object.hasOwn(h.requests[0].body, 'captcha'), false);
+  assert.deepEqual(calls, [['new', { requiresFullPolicy: true }]]);
+});
+
+test('invalid family-specific details stop email requests, and editing a detail clears the old code', async () => {
+  for (const [identity, id, invalid] of [
+    ['external', 'auth-student-id', ''],
+    ['teacher', 'auth-full-name', '  '],
+    ['teacher', 'auth-department', '  '],
+    ['teacher', 'auth-email', '  '],
+    ['teacher', 'auth-email', 'bad-address'],
+    ['alumni', 'auth-entry-year', '123'],
+    ['alumni', 'auth-education-level', ''],
+    ['alumni', 'auth-student-id', 'a1234'],
+  ]) {
+    const h = harness('register', '', { identity });
+    fillIdentity(h, identity);
+    h.element(id).value = invalid;
+    await h.element('send-email-code').dispatch('click');
+    assert.equal(h.element(`${id}-error`).hidden, false);
+    assert.equal(h.requests.length, 0);
+    await h.element(id).dispatch('change');
+    assert.equal(h.element('auth-email-code').value, '');
+    assert.equal(h.element(`${id}-error`).hidden, true);
+  }
+});
+
+test('the original teacher route opens teacher login and sends the setup flag', async () => {
+  const h = harness('login', '', { path: '/teacher-login', identity: 'student' });
+  assert.equal(h.element('auth-page-title').textContent, '教师登录');
+  h.responses.push({ body: { token: 'teacher' } });
+  await h.submit();
+  assert.equal(h.requests[0].body.identityType, 'teacher');
+  assert.equal(h.requests[0].body.teacherLogin, true);
+});
+
+test('student training invitation stays in the fragment and cannot replace the checked identity', async () => {
+  const hash = '#training-invite=sample';
+  const h = harness('register', '', { hash });
+  h.responses.push({ body: { registrationChallengeRequired: false } });
+  await h.element('send-email-code').dispatch('click');
+  assert.equal(h.requests[0].body.trainingInvite, 'sample');
+  assert.equal(h.requests[0].body.studentId, '2026012345');
+  for (const l of h.identityLinks)
+    assert.equal(
+      new URL(l.href, h.window.location.origin).hash,
+      l.dataset.identity === 'student' ? hash : '',
+    );
+  const other = harness('register', '', { hash, identity: 'external' });
+  other.responses.push({ body: {} });
+  await other.element('send-email-code').dispatch('click');
+  assert.equal(Object.hasOwn(other.requests[0].body, 'trainingInvite'), false);
+});
+
+test('a direct whitelist application keeps its intent when switching identities and has a clear return to registration', async () => {
+  const h = harness('register', '/surveys', { identity: 'teacher', request: true });
+  assert.equal(h.element('auth-page-title').textContent, '教师白名单申请');
+  assert.equal(h.element('auth-account-fields').hidden, true);
+  for (const link of h.identityLinks) {
+    const params = new URL(link.href, h.window.location.origin).searchParams;
+    assert.equal(params.get('request'), '1');
+    assert.equal(params.get('next'), '/surveys');
+  }
+  await h.element('auth-request-toggle').dispatch('click');
+  assert.equal(h.element('auth-page-title').textContent, '教师注册');
+  assert.equal(h.element('auth-account-fields').hidden, false);
+  assert(h.identityLinks.every((link) => !link.href.includes('request=')));
+});
+
+test('teachers provide their name, department and work email without choosing a teacher role', async () => {
+  const h = harness('register', '', { identity: 'teacher' });
+  assert.doesNotMatch(readPublic('register.html'), /auth-teacher-type|teacherType|教师类别/);
+  assert.equal(h.element('auth-email-label').textContent, '工作邮箱');
+  assert.equal(h.element('auth-department-field').hidden, false);
+  assert.equal(h.element('auth-department').required, true);
+  for (const id of ['auth-student-id', 'auth-education-level', 'auth-entry-year']) {
+    assert.equal(h.element(id).disabled, true);
+    assert.equal(h.element(id).required, false);
+    assert.equal(h.element(`${id}-field`).hidden, true);
+  }
+  await h.element('auth-request-toggle').dispatch('click');
+  assert.equal(h.element('auth-full-name').focused, true);
+  assert.equal(h.element('auth-account-fields').hidden, true);
+  assert.equal(h.element('auth-code-field').hidden, true);
+  assert.match(h.element('registration-eligibility-note').textContent, /姓名、所属院系和工作邮箱/);
+  assert.equal(h.requests.length, 0);
+});
+
+test('registration and applications explain processing before the form without changing login consent', () => {
+  const page = readPublic('register.html');
+  const notice = page.slice(page.indexOf('auth-admission-notice'), page.indexOf('<form'));
+  assert.match(notice, /不会自动提交申请/);
+  assert.match(notice, /只在核验和资格管理所需期间保存/);
+  assert.match(notice, /mailto:feedback@free-bbs.cn/);
+  assert.doesNotMatch(readPublic('login.html'), /auth-admission-notice/);
 });

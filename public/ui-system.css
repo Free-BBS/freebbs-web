@@ -324,7 +324,7 @@ body
 }
 
 body :where(button, [role='button'], .settings-upload-button):active {
-  transform: scale(0.98);
+  transform: var(--action-target-transform, scale(0.98));
 }
 
 body :where(input:not([type='checkbox']):not([type='radio']):not([type='range']), select) {

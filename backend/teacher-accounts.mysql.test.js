@@ -94,6 +94,7 @@ test(
     await pool.query(
       'CREATE TABLE discussion_post_likes (post_id BIGINT, reaction_type VARCHAR(16))',
     );
+    await require('./registration-store').ensureRegistrationIdentity(pool);
     await ensureTeacherAccountTables(pool);
     await ensureTeacherAccountTables(pool);
     await ensureUsernameChangeTables(pool);
@@ -159,7 +160,7 @@ test(
         pool,
         requireAuth,
         requireAdmin,
-        createUniqueUserUid: async () => 'u_' + crypto.randomBytes(8).toString('hex'),
+        createUniqueUserUid: async () => `u_${crypto.randomBytes(8).toString('hex')}`,
         withDatabaseTransaction: async (work) => {
           const db = await pool.getConnection();
           try {
@@ -251,6 +252,7 @@ test(
       "app.post('/api/auth/login-challenge',",
     );
     registerActualRoute("app.post('/api/auth/login',", "app.post('/api/auth/reset-password',", {
+      registration: require('./registration-account'),
       loginRateLimiter: {
         consumeIp: async () => ({ allowed: true }),
         consumeAccount: async () => ({ allowed: true }),
@@ -1209,19 +1211,19 @@ test(
     await t.test(
       'observer provisioning, role checks, single use, private profile and revocation',
       async () => {
-        const password = crypto.randomBytes(24).toString('base64url');
+        const setupPassword = crypto.randomBytes(24).toString('base64url');
         const identifier = 'ee_teacher_abcd12_01';
         const accounts = [
           {
             username: identifier,
-            digest: crypto.createHash('sha256').update(password).digest('hex'),
+            digest: crypto.createHash('sha256').update(setupPassword).digest('hex'),
           },
         ];
         const manage = '/teacher-observer/manage';
         const overview = '/teacher-observer/overview';
         assert.equal((await call(manage, 1, { accounts })).status, 201);
         assert.equal((await call(manage, 1, { accounts })).status, 409);
-        const login = { identifier, password, teacherLogin: true };
+        const login = { identifier, password: setupPassword, teacherLogin: true };
         assert.equal((await call('/auth/login', null, login)).body.code, 'teacher_setup');
         const login2 = { ...login, newPassword: 'different-personal-passphrase' };
         assert.equal(
@@ -1273,7 +1275,7 @@ test(
           '',
         );
         assert.equal(
-          (await call(manage + '/' + user.uid, 1, { enabled: false }, 'PUT')).status,
+          (await call(`${manage}/${user.uid}`, 1, { enabled: false }, 'PUT')).status,
           200,
         );
         assert.equal((await call(overview, user.id)).status, 403);

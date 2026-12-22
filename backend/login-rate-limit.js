@@ -40,6 +40,7 @@ function accountScope(user, identifier) {
 
 function createLoginRateLimiter({
   pool,
+  ipScope = 'ip',
   accountAttempts = ACCOUNT_ATTEMPTS,
   ipAttempts = IP_ATTEMPTS,
   now = () => Date.now(),
@@ -97,7 +98,7 @@ function createLoginRateLimiter({
   return {
     consumeIp(request) {
       const address = String(request.ip || request.socket?.remoteAddress || 'unknown');
-      return consume(scopeHash('ip', address), ipAttempts);
+      return consume(scopeHash(ipScope, address), ipAttempts);
     },
     consumeAccount(user, identifier) {
       return consume(accountScope(user, identifier), accountAttempts);
