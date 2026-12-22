@@ -127,7 +127,11 @@ body.adminusers-page .registration-whitelist-panel {
 .whitelist-content button.whitelist-primary:not(:disabled):hover {
   background: var(--ui-action-hover);
 }
-.whitelist-content button:is(.whitelist-danger, [data-whitelist-disable]):not(:disabled) {
+.whitelist-content button.whitelist-primary.whitelist-danger {
+  --ui-action: var(--ui-danger);
+  --ui-action-hover: color-mix(in srgb, var(--ui-danger) 88%, var(--ui-text));
+}
+.whitelist-content button[data-whitelist-disable]:not(:disabled) {
   --bbs-shell-text: var(--ui-danger);
   color: var(--ui-danger);
   border-color: var(--ui-danger);

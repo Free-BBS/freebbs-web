@@ -683,8 +683,9 @@ test('replacement transmits preview token and invalidates a preflight after a mo
   await h.submit('.whitelist-upload-form');
   assert.match(
     h.find('[data-whitelist-mode-help]').textContent,
-    /第一张工作表“本次名单”，5 条新增，1 条重复，3 条停用/,
+    /第一张工作表“本次名单”预检通过。\n5 条新增，1 条重复，3 条停用/,
   );
+  assert.ok(h.find('[data-whitelist-import]').classList.contains('whitelist-danger'));
   mode('append');
   assert.equal(h.find('[data-whitelist-import]').hidden, true);
   mode('replace');

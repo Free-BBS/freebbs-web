@@ -201,6 +201,7 @@
               file: e.file,
               mode: e.mode,
               token: e.result.token,
+              worksheetName: e.result.worksheetName,
               summary: importSummary(e.result),
             },
           }),
@@ -445,11 +446,13 @@
   }
 
   function importSummary(result) {
-    const sheet = result.worksheetName ? `第一张工作表“${result.worksheetName}”，` : '';
-    return `${sheet}${result.imported} 条新增，${result.duplicates} 条重复，${result.deactivate ?? 0} 条停用`;
+    return `${result.imported} 条新增，${result.duplicates} 条重复，${result.deactivate ?? 0} 条停用`;
   }
   function uploadView({ type, dialog: { mode, preview } }) {
     const replace = mode === 'replace';
+    const source = preview?.worksheetName
+      ? `第一张工作表“${preview.worksheetName}”`
+      : `${names[type]}白名单`;
     const help = replace
       ? `仅替换${names[type]}白名单。未列入第一张工作表的生效资格会停用，已有账号和注册记录保留。`
       : '新记录先进入待核实列表，核实后方可注册。';
@@ -457,7 +460,7 @@
       title: `${names[type]} · 批量导入`,
       rule: rules[type],
       help: preview
-        ? `${names[type]}白名单预检通过，${preview.summary}。新记录需核实后才能注册。已有账号不受影响。`
+        ? `${source}预检通过。\n${preview.summary}。\n新增记录待核实，已有账号不受影响。`
         : help,
       ready: Boolean(preview),
       label: replace ? '确认替换本名单' : '确认追加',
