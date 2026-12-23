@@ -71,7 +71,7 @@ body.adminusers-page .registration-whitelist-panel {
   display: none !important;
 }
 
-.whitelist-content :is(button, input, select) {
+.whitelist-content :is(button, input, select, textarea) {
   box-sizing: border-box;
   min-width: 0;
   padding: var(--space-2) var(--space-3);
@@ -88,7 +88,7 @@ body.adminusers-page .registration-whitelist-panel {
   background: var(--ui-surface-soft);
   color: var(--ui-muted);
 }
-.whitelist-content :is(button, input, select):focus-visible {
+.whitelist-content :is(button, input, select, textarea):focus-visible {
   outline: 2px solid var(--ui-focus);
   outline-offset: 2px;
 }
@@ -337,6 +337,20 @@ body.adminusers-page .registration-whitelist-panel {
 }
 .whitelist-dialog .whitelist-actions {
   justify-content: flex-end;
+}
+.whitelist-temp-form [data-whitelist-temp-note] {
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  color: var(--ui-accent);
+  background: var(--ui-accent-soft);
+  line-height: 1.6;
+}
+.whitelist-dialog .whitelist-temp-form textarea {
+  width: 100%;
+  resize: vertical;
+  line-height: 1.7;
+  font-variant-numeric: tabular-nums;
 }
 .whitelist-dialog .whitelist-feedback {
   padding-top: var(--space-3);

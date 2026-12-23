@@ -63,11 +63,9 @@
         </nav>
         <div class="auth-intro auth-eligibility">
           <p id="registration-eligibility-note" aria-live="polite">
-            请填写姓名、学号和邮箱。原有白名单只核对已登记项，缺项在注册时补齐，无需再次申请。
+            请填写姓名、学号和清华邮箱。原有白名单只核对已登记项，缺项在注册时补齐，无需再次申请。
           </p>
-          <button type="button" id="auth-request-toggle" aria-pressed="false">
-            申请加入白名单
-          </button>
+          <button type="button" id="auth-request-toggle" hidden>返回注册</button>
         </div>
         <p class="auth-privacy-note">
           身份资料用于核对注册资格。提交白名单申请后，本站会保存申请资料供管理员审核。请查阅<a
@@ -82,7 +80,7 @@
           <summary>白名单资料如何使用和更正？</summary>
           <p>本站用您填写的身份资料核对院系或管理员提供的名单。</p>
           <p>
-            学生需提供姓名、学号和清华邮箱；教师需提供姓名、院系和工作邮箱；系友需提供姓名、在系培养阶段、入学年份及长期邮箱，原学号选填。
+            学生需提供姓名、学号和清华邮箱，外系学生还需提供就读院系；教师需提供姓名、院系和工作邮箱；系友需提供姓名、在系培养阶段、入学年份及联系邮箱。
           </p>
           <p>
             本站记录申请来源、核验和名额使用情况，供账号系统及必要的管理员核对，不公开展示名单。相关资料只在核验和资格管理所需期间保存。
@@ -159,7 +157,7 @@
                     alt=""
                     aria-hidden="true"
                   />
-                  <span>所属院系</span>
+                  <span id="auth-department-label">所属院系</span>
                 </span>
                 <input
                   id="auth-department"
@@ -226,7 +224,7 @@
                   type="text"
                   inputmode="numeric"
                   maxlength="4"
-                  placeholder="以小程序登记为准，如 2018"
+                  placeholder="请输入四位年份，如 2018"
                 />
                 <span
                   class="auth-field-error"
@@ -243,7 +241,7 @@
                     alt=""
                     aria-hidden="true"
                   />
-                  <span id="auth-email-label">预留邮箱</span>
+                  <span id="auth-email-label">清华邮箱</span>
                 </span>
                 <input
                   id="auth-email"
@@ -474,7 +472,7 @@
     <script src="/wien-oscillator-model.js"></script>
     <script src="/auth-challenge.js"></script>
     <script src="/privacy-consent.js"></script>
-    <script src="/auth-identity-model.js?v=20261224-alumni"></script>
-    <script src="/auth.js?v=20261223-compat"></script>
+    <script src="/auth-identity-model.js?v=20261224-review"></script>
+    <script src="/auth.js?v=20261224-review"></script>
   </body>
 </html>

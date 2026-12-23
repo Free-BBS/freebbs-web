@@ -1,10 +1,12 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const express = require('express');
+const { createTempStudent } = require('./temp-student-accounts');
 const { planClaimedStudents } = require('./claimed-student-roster');
 const { linkLegacyOwners } = require('./legacy-roster-owners');
 const { addStudentStage, addAccountStage } = require('./student-enrollment');
 const { rosterPeople } = require('./roster-people');
+const { studentUpdate } = require('./student-roster-update');
 const {
   RegistrationWhitelistError,
   listType,
@@ -23,6 +25,7 @@ const {
 } = require('./registration-whitelist-xlsx');
 
 const {
+  alumniLinks,
   registrationMatch,
   matchedEntry,
   applicationFingerprint,
@@ -73,7 +76,7 @@ async function migrate(pool) {
       // Two app instances can both observe the missing column before the atomic ALTER.
       if (
         error.code !== 'ER_DUP_FIELDNAME' ||
-        !['EXECUTE list_ddl', 'EXECUTE merge_stmt'].includes(statement)
+        !['EXECUTE list_ddl', 'EXECUTE merge_stmt', 'EXECUTE alumni_stmt'].includes(statement)
       )
         throw error;
     });
@@ -172,7 +175,7 @@ async function assertRegistrationWhitelisted(database, identity, { lock = false 
     // address or student number. Unreviewed personal applications reserve neither.
     const [conflicts] = await database.execute(
       `SELECT id FROM registration_whitelist
-       WHERE (student_id = ? OR email = ?) AND id NOT IN (${rows.map(() => '?').join(',')})
+       WHERE (student_id = ? OR LOWER(TRIM(email)) = ?) AND merged_into_id IS NULL AND id NOT IN (${rows.map(() => '?').join(',')})
        AND NOT (source = 'application' AND status IN ('pending','incomplete') AND claimed_user_id IS NULL)
        LIMIT 1${lock ? ' FOR UPDATE' : ''}`,
       [entry.studentId, entry.email, ...rows.map(({ id }) => id)],
@@ -193,13 +196,18 @@ async function claimRegistrationWhitelist(connection, identity, userId) {
   const claim = async ({ id, revision }) => {
     const fill = entry.backfill && id === entry.id;
     const fields = fill ? 'student_id=?, full_name=?, email=?, fingerprint=?,' : '';
+    const departmentField = entry.backfillDepartment ? 'department=?,' : '';
     const values = fill
       ? [entry.studentId, entry.fullName, entry.email, fingerprintIdentity(entry)]
       : [];
     const [result] = await connection.execute(
-      `UPDATE registration_whitelist SET ${fields} claimed_user_id = ?, claimed_at = CURRENT_TIMESTAMP, revision = revision + 1
-       WHERE id = ? AND revision = ? AND status = 'active' AND active = 1 AND claimed_user_id IS NULL`,
-      [...values, userId, id, revision],
+      `UPDATE registration_whitelist SET ${fields} ${departmentField} claimed_user_id = ?, claimed_at = CURRENT_TIMESTAMP,
+         status='active',active=1,revision = revision + 1
+       WHERE id = ? AND revision = ? AND claimed_user_id IS NULL AND merged_into_id IS NULL
+         AND ((status='active' AND active=1) OR
+           (identity_type='student' AND source='legacy' AND status IN ('incomplete','pending')
+             AND reviewed_by IS NULL AND reviewed_at IS NULL AND claimed_at IS NULL))`,
+      [...values, ...(entry.backfillDepartment ? [entry.department] : []), userId, id, revision],
     );
     if (result.affectedRows !== 1)
       throw new RegistrationWhitelistError('该白名单身份已被注册', {
@@ -208,6 +216,14 @@ async function claimRegistrationWhitelist(connection, identity, userId) {
       });
   };
   await inSequence(entry.claims || [entry], claim);
+  if (entry.identityType === 'alumni')
+    await connection.execute(
+      `UPDATE registration_whitelist w JOIN registration_whitelist chosen
+         ON chosen.id=? AND chosen.alumni_group_id=w.alumni_group_id
+       SET w.claimed_user_id=?, w.claimed_at=CURRENT_TIMESTAMP, w.revision=w.revision+1
+       WHERE w.identity_type='alumni' AND w.claimed_user_id IS NULL AND w.merged_into_id IS NULL`,
+      [entry.id, userId],
+    );
   if (isStudent(entry.identityType)) await reconcileClaims(connection, userId);
 }
 
@@ -217,7 +233,7 @@ function recordValues(data, source) {
     data.identityType,
     data.fullName,
     data.studentId || null,
-    data.email,
+    data.identityType === 'alumni' ? null : data.email,
     data.department || null,
     data.teacherType || null,
     data.educationLevel || null,
@@ -252,6 +268,57 @@ async function insertEntries(connection, records, source, actorId, reviewed = fa
   await inSequence(batchesOf(records, 200), insertBatch);
 }
 
+// Registration can disclose a previous claim only on exact identity evidence.
+// A partial legacy row is never proof, even if it could admit a new student.
+function claimedEvidence(data) {
+  if (data.identityType === 'student') return ['student_id=?', [data.studentId]];
+  if (data.identityType === 'external')
+    return ['student_id=? AND department=?', [data.studentId, data.department]];
+  return ["department=? AND teacher_type IN ('management','teaching','other')", [data.department]];
+}
+
+async function registrationIdentityClaimed(connection, identity) {
+  const data = validateRegistrationIdentity(identity);
+  if (data.identityType === 'alumni') {
+    const [rows] = await connection.execute(
+      `SELECT w.id FROM registration_whitelist w JOIN users u ON u.id=w.claimed_user_id
+       WHERE w.identity_type='alumni' AND w.full_name=? AND w.education_level=? AND w.entry_year=?
+         AND BINARY LOWER(TRIM(u.email))=BINARY ? AND w.merged_into_id IS NULL LIMIT 1`,
+      [data.fullName, data.educationLevel, data.entryYear, data.email],
+    );
+    return rows.length > 0;
+  }
+  const [evidence, values] = claimedEvidence(data);
+  const [claims] = await connection.execute(
+    `SELECT id FROM registration_whitelist
+     WHERE identity_type=? AND full_name=? AND email=? AND ${evidence}
+       AND claimed_user_id IS NOT NULL AND merged_into_id IS NULL AND active=1 AND status='active'
+     LIMIT 1`,
+    [data.identityType, data.fullName, data.email, ...values],
+  );
+  if (claims.length) return true;
+  // Only department students have all their evidence on users. The other
+  // identities also need the department or enrollment recorded on the list.
+  if (data.identityType !== 'student') return false;
+  const [columns] = await connection.execute(
+    "SELECT LOWER(column_name) AS name FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='users' AND column_name IN ('role','identity_type')",
+  );
+  const fields = ['role', 'identity_type'].filter((key) =>
+    columns.some(({ name }) => name === key),
+  );
+  const [accounts] = await connection.execute(
+    `SELECT ${['id', ...fields].join(',')} FROM users
+     WHERE student_id=? AND BINARY TRIM(full_name)=BINARY ? AND BINARY LOWER(TRIM(email))=BINARY ?
+     LIMIT 2`,
+    [data.studentId, data.fullName, data.email],
+  );
+  return (
+    accounts.length === 1 &&
+    (accounts[0].identity_type == null || accounts[0].identity_type === 'student') &&
+    !['teacher', 'enterprise'].includes(accounts[0].role)
+  );
+}
+
 // Submissions never modify existing rows and return the same response for duplicates.
 async function submitWhitelistRequest(pool, identity) {
   const { data, where, params, status } = prepareApplication(identity);
@@ -260,17 +327,33 @@ async function submitWhitelistRequest(pool, identity) {
       `SELECT id FROM registration_whitelist WHERE ${where} LIMIT 1`,
       params,
     );
-    if (!rows.length) await insertEntries(connection, [{ data, status }], 'application', null);
+    if (rows.length || (await registrationIdentityClaimed(connection, identity))) return;
+    await insertEntries(connection, [{ data, status }], 'application', null);
   });
 }
 
 // Name alone is never a key. Use bounded bulk reads on the locked connection.
 async function lookupCandidates(connection, values) {
+  if (values[0]?.identityType === 'alumni') {
+    const names = [...new Set(values.map((data) => data.fullName))];
+    const [rows] = await connection.query(
+      "SELECT * FROM registration_whitelist WHERE identity_type='alumni' AND merged_into_id IS NULL AND full_name IN (?)",
+      [names],
+    );
+    return rows;
+  }
   const batches = batchesOf(values, 300);
+  const [columns] = await connection.execute(
+    "SELECT LOWER(column_name) AS name FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='users' AND column_name IN ('role','identity_type')",
+  );
+  const accountFields = ['role', 'identity_type']
+    .filter((name) => columns.some((column) => column.name === name))
+    .map((name) => `, ${name} AS account_${name}`)
+    .join('');
   const readBatch = async (chunk) => {
     const emails = [...new Set(chunk.map((data) => data.email))];
     const numbers = [...new Set(chunk.map((data) => data.studentId).filter(Boolean))];
-    const where = `email IN (${emails.map(() => '?').join(',')})${
+    const where = `LOWER(TRIM(email)) IN (${emails.map(() => '?').join(',')})${
       numbers.length ? ` OR student_id IN (${numbers.map(() => '?').join(',')})` : ''
     }`;
     const params = [...emails, ...numbers];
@@ -279,12 +362,15 @@ async function lookupCandidates(connection, values) {
       params,
     );
     const [users] = await connection.execute(
-      `SELECT id, student_id, email, full_name FROM users WHERE ${where}`,
+      `SELECT id, student_id, email, full_name${accountFields} FROM users WHERE ${where}`,
       params,
     );
     return [...entries, ...users];
   };
-  return (await Promise.all(batches.map(readBatch))).flat();
+  const rows = (await Promise.all(batches.map(readBatch))).flat();
+  return [
+    ...new Map(rows.map((row) => [`${row.identity_type || 'account'}:${row.id}`, row])).values(),
+  ];
 }
 
 async function correctRecord(connection, id, data, owner, source = 'admin') {
@@ -302,17 +388,49 @@ async function correctRecord(connection, id, data, owner, source = 'admin') {
   );
 }
 
+// Keep the original id and enrollment. The unique fingerprint belongs to
+// the canonical row only. Archived fragments stay available for audit.
+async function writeStudentUpdates(connection, updates, reviewed, actorId) {
+  const reviewer = reviewed ? actorId : null;
+  const updateBatch = (batch) =>
+    connection.execute(
+      `UPDATE registration_whitelist w JOIN (
+      ${batch.map(() => 'SELECT ? AS row_id, ? AS canonical, ? AS new_key, ? AS num, ? AS person, ? AS address, ? AS yr, ? AS degree, ? AS dept, ? AS owner_id, ? AS next_status').join(' UNION ALL ')}
+    ) u ON u.row_id=w.id
+    SET w.fingerprint=IF(w.id=u.canonical,CONVERT(u.new_key USING ascii) COLLATE ascii_bin,w.fingerprint),
+        w.merged_into_id=NULLIF(u.canonical,w.id),
+        w.student_id=u.num,w.full_name=u.person,w.email=u.address,
+        w.entry_year=u.yr,w.education_level=u.degree,w.department=u.dept,
+        w.claimed_at=IF(w.claimed_user_id IS NULL AND u.owner_id IS NOT NULL,CURRENT_TIMESTAMP,w.claimed_at),
+        w.claimed_user_id=COALESCE(w.claimed_user_id,u.owner_id),
+        w.reviewed_by=COALESCE(?,w.reviewed_by),w.reviewed_at=IF(? IS NULL,w.reviewed_at,CURRENT_TIMESTAMP),
+        w.status=u.next_status,w.active=(BINARY u.next_status=BINARY 'active'),w.revision=w.revision+1
+    WHERE w.identity_type='student' AND w.merged_into_id IS NULL AND w.status<>'disabled'`,
+      [...batch.flat(), reviewer, reviewer],
+    );
+  const rows = updates.flatMap(({ id, owner, status, siblings, data }) =>
+    [id, ...siblings].map((rowId) => [
+      rowId,
+      id,
+      fingerprintIdentity(data),
+      data.studentId,
+      data.fullName,
+      data.email,
+      data.entryYear || null,
+      data.educationLevel || null,
+      data.department || null,
+      owner,
+      status,
+    ]),
+  );
+  await inSequence(batchesOf(rows, 150), updateBatch);
+}
+
 async function writeImport(
   connection,
   { type, actorId, reviewed },
-  { removed, inserts, adoptions, activations },
+  { inserts, adoptions, activations, updates },
 ) {
-  const disableBatch = (ids) =>
-    connection.execute(
-      `UPDATE registration_whitelist SET active=0,status='disabled',reviewed_by=?,reviewed_at=CURRENT_TIMESTAMP,revision=revision+1
-       WHERE identity_type=? AND id IN (${ids.map(() => '?').join(',')})`,
-      [actorId, type, ...ids],
-    );
   const adopt = async ({ data, existingUser, application }) => {
     await correctRecord(connection, application, data, existingUser);
     await connection.execute(
@@ -326,7 +444,7 @@ async function writeImport(
        WHERE identity_type=? AND status='pending' AND source<>'application' AND id IN (${ids.map(() => '?').join(',')})`,
       [actorId, type, ...ids],
     );
-  await inSequence(batchesOf(removed, 300), disableBatch);
+  await writeStudentUpdates(connection, updates, reviewed, actorId);
   await insertEntries(connection, inserts, 'admin', actorId, reviewed);
   await inSequence(adoptions, adopt);
   if (!reviewed) return;
@@ -343,24 +461,45 @@ async function writeImport(
   );
 }
 
+async function writeAlumniGroups(connection, input) {
+  const links = alumniLinks(input, await lookupCandidates(connection, input.values));
+  await inSequence(batchesOf(links, 200), (batch) =>
+    connection.execute(
+      `UPDATE registration_whitelist w JOIN (
+       ${batch.map(() => 'SELECT ? AS row_id, ? AS group_id, ? AS owner_id').join(' UNION ALL ')}
+     ) links ON w.id=links.row_id
+     SET w.alumni_group_id=links.group_id, w.revision=w.revision+1,
+         w.claimed_at=IF(w.claimed_user_id IS NULL AND links.owner_id IS NOT NULL,CURRENT_TIMESTAMP,w.claimed_at),
+         w.claimed_user_id=COALESCE(w.claimed_user_id,links.owner_id)
+     WHERE w.identity_type='alumni' AND w.merged_into_id IS NULL`,
+      batch.flatMap(({ id, group, owner }) => [id, group, owner]),
+    ),
+  );
+}
+
 async function importRegistrationWhitelist(pool, identities, options) {
   const input = prepareImport(identities, options);
   return withWhitelistLock(pool, async (connection) => {
     const records = await lookupCandidates(connection, input.values);
-    const [current] =
-      input.mode === 'replace'
-        ? await connection.execute(
-            "SELECT id, revision, claimed_user_id FROM registration_whitelist WHERE identity_type = ? AND status = 'active' AND merged_into_id IS NULL ORDER BY id",
-            [input.type],
-          )
-        : [[]];
-    const plan = planImport(input, records, current);
-    if (!input.preview) await writeImport(connection, input, plan);
+    const plan = planImport(input, records);
+    const grouped =
+      input.type === 'alumni' && new Set(input.rowNumbers).size < input.rowNumbers.length;
+    if (grouped) alumniLinks(input, records);
+    if (!input.preview) {
+      await writeImport(connection, input, plan);
+      if (grouped) await writeAlumniGroups(connection, input);
+    }
     return plan.summary;
   });
 }
 
-async function writeChange(connection, id, actorId, { kind, data, status, source }, owner) {
+async function writeChange(
+  connection,
+  id,
+  actorId,
+  { kind, data, status, source, teacherType = null },
+  owner,
+) {
   if (kind === 'metadata') {
     await connection.execute(
       `UPDATE registration_whitelist SET entry_year=?, education_level=?, department=?,revision=revision+1
@@ -375,9 +514,10 @@ async function writeChange(connection, id, actorId, { kind, data, status, source
   }
   await connection.execute(
     `UPDATE registration_whitelist SET status=?, active=?,reviewed_by=?,reviewed_at=CURRENT_TIMESTAMP,
+      teacher_type=COALESCE(?,teacher_type),
       claimed_at=IF(claimed_user_id IS NULL AND ? IS NOT NULL,CURRENT_TIMESTAMP,claimed_at),
       claimed_user_id=COALESCE(claimed_user_id,?),revision=revision+1 WHERE id=?`,
-    [status, status === 'active' ? 1 : 0, actorId, owner, owner, id],
+    [status, status === 'active' ? 1 : 0, actorId, teacherType, owner, owner, id],
   );
   return { success: true, status };
 }
@@ -394,6 +534,14 @@ async function changeEntry(pool, type, id, body, actorId, options) {
     if (body?.action === 'addStage') return addStudentStage(connection, row, body, actorId);
     const plan = planChange(row, body, options);
     const records = plan.lookup ? await lookupCandidates(connection, [plan.lookup]) : [];
+    if (plan.kind === 'supplement') {
+      // The selected id disambiguates a name-only place. Never infer such a
+      // link for an upload or for a different record with the same name.
+      const others = records.filter((item) => !item.identity_type || item.id !== row.id);
+      const { update } = studentUpdate(plan.data, [row, ...others], false);
+      await writeStudentUpdates(connection, [update], false, actorId);
+      return { success: true, updated: 1, status: update.status };
+    }
     return writeChange(connection, id, actorId, plan, changeOwner(plan, row, records));
   });
 }
@@ -422,7 +570,7 @@ async function listEntries(pool, type, query, directory) {
     const [users] = await connection.execute(`SELECT ${fields.join(',')} FROM users`);
     const [rows] = await connection.execute(
       `SELECT id,revision,identity_type,full_name,student_id,email,department,teacher_type,
-              education_level,entry_year,claimed_user_id,claimed_at,status,active,source
+              education_level,entry_year,claimed_user_id,claimed_at,status,active,source,alumni_group_id
        FROM registration_whitelist WHERE merged_into_id IS NULL AND
            (identity_type=? OR claimed_user_id IS NOT NULL) ORDER BY id`,
       [type],
@@ -437,7 +585,12 @@ async function listEntries(pool, type, query, directory) {
   }
 }
 
-function createRegistrationWhitelistRouter({ pool, requireAdmin }) {
+function createRegistrationWhitelistRouter({
+  pool,
+  requireAdmin,
+  lockAdminStateAndTarget,
+  createUniqueUserUid,
+}) {
   const router = express.Router();
   router.use(async (request, response, next) => {
     try {
@@ -479,6 +632,19 @@ function createRegistrationWhitelistRouter({ pool, requireAdmin }) {
     ['/', '/v2'],
     json((request, type) => listEntries(pool, type, request.query, request.path === '/v2')),
   );
+  router.post('/v2/temp', express.json(), async (request, response, next) => {
+    try {
+      const account = await createTempStudent(
+        { pool, withWhitelistLock, lockAdminStateAndTarget, createUniqueUserUid },
+        request.whitelistType,
+        request.whitelistAdminId,
+        request.body,
+      );
+      response.status(201).json(account);
+    } catch (error) {
+      next(error);
+    }
+  });
   router.post(
     ['/', '/v2'],
     express.json(),
@@ -554,6 +720,7 @@ module.exports = {
   normalizeIdentity,
   parseRegistrationWhitelist,
   submitWhitelistRequest,
+  registrationIdentityClaimed,
   validateIdentity,
   validateRegistrationIdentity,
   validateXlsxArchive,

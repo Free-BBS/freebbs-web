@@ -6,22 +6,28 @@
   const states = { pending: '待核实', incomplete: '待补齐资料', disabled: '名单已停用' };
   const registration = { claimed: '已注册', unclaimed: '未注册', conflict: '归属待核对' };
   const sourceLabel = (entry) => (entry.source === 'temp' ? '测试账号' : '白名单');
+  const tempUsername = (entry) =>
+    entry.source === 'temp' && entry.fullName && entry.username !== entry.fullName
+      ? entry.username || ''
+      : '';
   const accountOnly = (entry) =>
     Boolean(entry?.accountOnly || entry?.id < 0 || entry?.status === 'account');
   const isRegistered = (entry) =>
     Boolean(entry?.claimed || entry?.accountMatch || accountOnly(entry));
   const legacyStudentRule = '原有名单按已登记项核对，缺项由本人注册时补齐，无需再次人工核实。';
+  const teacherAccess =
+    '本系管理教师默认可在教师工作台查看学情概览。所有教师的课程资料权限均在“管理教师”中按人、按课程授予。';
 
   const student = {
     fullName: '姓名',
     studentId: '学号',
-    email: '邮箱',
+    email: '清华邮箱',
     entryYear: '入学年份',
     educationLevel: '培养阶段',
   };
   const fields = {
     student,
-    external: { ...student, department: '院系或书院' },
+    external: { ...student, department: '就读院系' },
     teacher: {
       fullName: '姓名',
       department: '所属院系',
@@ -29,20 +35,21 @@
       email: '工作邮箱',
     },
     alumni: {
-      fullName: '在校姓名',
-      studentId: '原学号',
-      entryYear: '入学年份',
+      fullName: '姓名',
       educationLevel: '培养阶段',
-      email: '长期邮箱',
+      entryYear: '入学年份',
     },
   };
+  const alumniCheck =
+    '请在“THUEE人”小程序核对姓名与入学年份，两项一致并确认培养阶段后方可通过认证。';
+  const alumniImport =
+    '只填姓名、培养阶段和入学年份三列。同一人的多段经历填在同一行，两列按相同顺序用顿号、逗号或换行分隔，阶段与年份须一一对应。例如培养阶段填“本科生、硕士生”，入学年份填“2018、2022”。';
   const rules = {
-    student: '姓名、学号、邮箱三项必填且须同一行匹配。已有账号继续使用。',
-    external: '姓名、学号、邮箱三项必填且须同一行匹配。无需选课或邀请。',
-    teacher:
-      '教师申请时填写姓名、所属院系和工作邮箱。管理员核对这三项并补齐教师类别。类别仅在后台维护，岗位权限另行授权。',
-    alumni:
-      '系友须在“THUEE人”小程序中有账号，且姓名与入学年份均与小程序记录一致，方可通过认证。请同时核对培养阶段和长期邮箱。原学号选填。',
+    student: '姓名、学号、清华邮箱三项必填且须同一行匹配。已有账号继续使用。',
+    external:
+      '外系学生的姓名、学号、清华邮箱、就读院系四项必填。批量导入时请在模板同一行填齐四项。',
+    teacher: `管理员核对姓名、所属院系和工作邮箱，并选择教师类别。${teacherAccess}`,
+    alumni: `系友名单只填姓名、培养阶段和入学年份。多段经历可用同一行导入。${alumniCheck}`,
   };
   const xlsx = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   function isStudent(type) {
@@ -50,26 +57,36 @@
   }
   const canImportReviewed = (type) => type === 'student' || type === 'teacher';
   function optional(type, key) {
-    if (isStudent(type)) return ['entryYear', 'educationLevel', 'department'].includes(key);
-    return type === 'alumni' && key === 'studentId';
+    if (isStudent(type)) return ['entryYear', 'educationLevel'].includes(key);
+    return false;
   }
 
   const columns = (type) => ({
-    ...(isStudent(type) ? student : fields[type]),
+    ...fields[type],
     status: '注册状态',
     source: '来源',
   });
   const teacherApplication = (type, entry) => type === 'teacher' && entry?.source === 'application';
   const needsTeacherDetails = (type, entry) =>
-    teacherApplication(type, entry) && entry.status === 'incomplete';
+    teacherApplication(type, entry) && entry.status === 'incomplete' && !entry.teacherType;
+  const missingDepartment = (type, entry) => type === 'external' && !entry?.department?.trim();
+  const needsDetails = (type, entry) =>
+    needsTeacherDetails(type, entry) ||
+    (missingDepartment(type, entry) && ['pending', 'incomplete'].includes(entry?.status));
   const canSupplement = (type, entry) =>
     Boolean(
       entry?.claimed &&
       !accountOnly(entry) &&
       isStudent(type) &&
       !['disabled', 'incomplete'].includes(entry.status) &&
-      (!entry.entryYear || !entry.educationLevel || (type === 'external' && !entry.department)),
+      (!entry.entryYear || !entry.educationLevel || missingDepartment(type, entry)),
     );
+  const legacyGaps = (type, entry) =>
+    type === 'student' &&
+    entry?.source === 'legacy' &&
+    !entry.claimed &&
+    entry.status !== 'disabled' &&
+    (!entry.email || !entry.studentId || !entry.fullName);
   const hasConflict = (entry) => !isRegistered(entry) && Boolean(entry?.accountConflict);
   function registrationKey(entry) {
     if (hasConflict(entry)) return 'conflict';
@@ -78,8 +95,8 @@
   function defaultAction(type, entry) {
     if (!entry) return 'add';
     if (accountOnly(entry)) return 'view';
-    if (needsTeacherDetails(type, entry)) return 'edit';
     if (hasConflict(entry)) return 'view';
+    if (needsDetails(type, entry)) return 'edit';
     return { pending: 'verify', disabled: 'recheck' }[entry.status] || 'view';
   }
   const stagesFor = (entry) => (entry?.stages?.length > 1 ? entry.stages : []);
@@ -88,12 +105,13 @@
   function stageHint(type, entry) {
     const stages = stagesFor(entry);
     if (!stages.length) return '';
+    if (type === 'alumni') return `共 ${stages.length} 段经历`;
     const count = numberCount(stages);
     return isStudent(type) && count > 1 ? `共 ${count} 个学号` : `共 ${stages.length} 份记录`;
   }
   const canSwitchStage = (type, entry, action) =>
     ['view', 'verify', 'recheck'].includes(action) ||
-    (action === 'edit' && needsTeacherDetails(type, entry));
+    (action === 'edit' && needsDetails(type, entry));
   const canAddStage = (type, entry) =>
     Boolean(
       isStudent(type) &&
@@ -112,7 +130,6 @@
     action: '',
     entry: null,
     busy: false,
-    mode: 'append',
     reviewed: false,
     preview: null,
     error: '',
@@ -173,6 +190,46 @@
   const sessionKey = (user) =>
     user?.isLoggedIn && user.isAdmin && user.token ? `${user.uid || ''}:${user.token}` : '';
 
+  const canCreateTemp = (s) => s.type === 'student' && Boolean(s.session);
+  const tempRequest = (s) =>
+    canCreateTemp(s) && s.dialog.action === 'temp' && !s.dialog.busy
+      ? {
+          path: '/temp',
+          method: 'POST',
+          params: { identityType: 'student' },
+          body: { confirmed: true },
+        }
+      : null;
+  const tempCredentials = ({ username, studentId, initialPassword }) =>
+    [username, studentId, initialPassword].every(
+      (value) => typeof value === 'string' && value.trim(),
+    )
+      ? `登录入口  本系学生\n用户名  ${username}\n学号  ${studentId}\n初始密码  ${initialPassword}`
+      : '';
+  function tempView({ dialog: { action } }) {
+    if (action === 'temp')
+      return {
+        title: '创建测试账号',
+        tip: '系统将分配一个新的 temp 用户名和 2077 开头的十位学号。测试账号与本系学生权限相同，已有账号不变。',
+        note: '初始密码仅在创建成功时显示一次，请及时保存。',
+        create: true,
+      };
+    if (action === 'tempResult')
+      return {
+        title: '测试账号已创建',
+        tip: '请使用用户名和初始密码从本系学生入口登录。',
+        note: '关闭后将清除本页的初始密码。请先复制登录信息，仅交给使用人。',
+        showCredentials: true,
+      };
+    if (action === 'tempMissing')
+      return {
+        title: '请核对测试账号',
+        tip: '服务未返回完整登录信息。',
+        note: '请先查看测试账号列表，避免重复创建。',
+      };
+    return null;
+  }
+
   function afterSave(s, { result, request }) {
     const {
       type,
@@ -189,12 +246,15 @@
     const edit = canSupplement(type, entry)
       ? '名单资料已补充，原账号和名单状态不变。'
       : '更正已保存，请重新核实。';
+    const standardNotice =
+      messages[action] || (needsTeacherDetails(type, entry) ? '已确认教师类别并通过审核。' : edit);
     const notice =
-      messages[action] ||
-      (needsTeacherDetails(type, entry) ? '教师类别已补齐，请核实资料。' : edit);
+      result.updated === 1 && (action === 'add' || (action === 'edit' && legacyGaps(type, entry)))
+        ? '已补齐原白名单资料，保留原有注册资格。'
+        : standardNotice;
     const next = open(s);
     if (action === 'add' || action === 'upload')
-      return { ...filter(next, { search: request.body?.email }), notice };
+      return { ...filter(next, { search: request.body?.email || request.body?.fullName }), notice };
     return reload(next, { notice });
   }
 
@@ -232,14 +292,22 @@
     failed: (s, e) => (e.generation === s.generation ? { ...s, error: e.message } : s),
     record: (s, e) => open(s, defaultAction(s.type, e.entry), e.entry),
     stage: selectStage,
+    temp: (s) => (canCreateTemp(s) && !s.dialog.action ? open(s, 'temp') : s),
+    tempCreated: (s, e) =>
+      s.dialog.action === 'temp' && s.dialog.busy && s.dialog.version === e.version
+        ? filter(open(s, e.complete ? 'tempResult' : 'tempMissing'), {
+            source: 'temp',
+            search: e.username,
+          })
+        : s,
+    dismissTemp: (s) => (tempView(s) ? open(s) : s),
     addStage: (s) =>
       !s.dialog.busy && s.dialog.action === 'view' && canAddStage(s.type, s.dialog.entry)
         ? open(s, 'addStage', s.dialog.entry)
         : s,
     upload: (s) => open(s, 'upload'),
-    mode: (s, e) =>
+    uploadOptions: (s, e) =>
       modal(s, {
-        mode: e.mode,
         reviewed: canImportReviewed(s.type) && !e.fileChanged && e.reviewed === true,
         preview: null,
         error: '',
@@ -297,19 +365,24 @@
       ...(isStudent(type) ? [['unknown', '待确认']] : []),
     ];
   }
-  function header({ type, order }) {
+  function header({ type, order, session }) {
     const teacher = type === 'teacher';
     const sortable = isStudent(type) ? 'studentId' : 'fullName';
     const category = isStudent(type) ? '阶段与生源' : '培养阶段';
     const rule =
       type === 'student'
-        ? `新名单须在同一行填齐姓名、学号和邮箱。${legacyStudentRule}`
+        ? `新名单须在同一行填齐姓名、学号和清华邮箱。${legacyStudentRule}`
         : rules[type];
     return {
       rule: isStudent(type)
         ? `${rule} 学号第 5、6 位的 01、21、31 分别表示本科、硕士、博士。08 标记国际生，培养阶段另记。同一账号的多个学号可在详情中切换。`
         : rule,
-      search: teacher ? '姓名、用户名、院系或邮箱' : '姓名、用户名、学号或邮箱',
+      search:
+        {
+          teacher: '姓名、用户名、院系或工作邮箱',
+          alumni: '姓名或用户名',
+        }[type] || '姓名、用户名、学号或清华邮箱',
+      canCreateTemp: canCreateTemp({ type, session }),
       showYear: !teacher,
       year: '入学年份',
       category: teacher ? '教师类别' : category,
@@ -351,7 +424,8 @@
   function row(type, entry, inbox) {
     const status = registrationKey(entry);
     const notes = {
-      [isStudent(type) ? 'studentId' : 'fullName']: stageHint(type, entry),
+      fullName: isStudent(type) ? tempUsername(entry) : stageHint(type, entry),
+      studentId: isStudent(type) ? stageHint(type, entry) : '',
       educationLevel: isStudent(type) && entry.international ? '国际生' : '',
     };
     const values = {
@@ -370,12 +444,12 @@
       note: notes[key],
       status: key === 'status' ? status : null,
     }));
-    const action =
-      (inbox && { verify: '核实', edit: '补齐类别' }[defaultAction(type, entry)]) || '查看';
+    const edit = type === 'external' ? '补齐院系' : '指定类别并审核';
+    const action = (inbox && { verify: '核实', edit }[defaultAction(type, entry)]) || '查看';
     return {
       cells,
       action,
-      aria: `${action} ${values.fullName || entry.studentId || entry.email}`,
+      aria: `${action} ${values.fullName || (isStudent(type) && entry.studentId) || (type !== 'alumni' && entry.email) || names[type]}`,
       entry,
     };
   }
@@ -419,7 +493,6 @@
   const formats = {
     entryYear: { inputMode: 'numeric', pattern: '(19|20)[0-9]{2}', placeholder: '四位年份' },
     studentId: { inputMode: 'numeric', pattern: '20[0-9]{8}', placeholder: '20 开头的 10 位学号' },
-    alumniId: { inputMode: 'numeric', pattern: '[0-9]{1,10}', placeholder: '不超过 10 位的数字' },
   };
 
   function recordFields({ type, dialog: { action, entry } }) {
@@ -437,14 +510,15 @@
     const editing = action === 'add' || action === 'edit';
     return Object.entries(fields[type]).map(([key, label]) => {
       const fallbackName = !editing && key === 'fullName' ? entry?.username : '';
-      const value = entry?.[key] || fallbackName || '';
+      const fieldValue = key === 'department' ? entry?.department?.trim() : entry?.[key];
+      const value = fieldValue || fallbackName || '';
       const choices = { teacherType: teachers, educationLevel: levels }[key];
       const required = !optional(type, key);
       const locked =
         !editing ||
+        (needsTeacherDetails(type, entry) && key !== 'teacherType') ||
         Boolean(entry?.claimed && value) ||
         (key === 'email' && teacherApplication(type, entry));
-      const format = key === 'studentId' && type === 'alumni' ? 'alumniId' : key;
       const empty = !editing && !value ? missingField(type, entry, key) : '';
       const placeholder =
         type === 'alumni' && editing && key === 'entryYear' ? '与“THUEE人”入学年份一致' : empty;
@@ -457,7 +531,7 @@
         options: choices ? [['', placeholder || '请选择'], ...Object.entries(choices)] : null,
         input: {
           type: key === 'email' ? 'email' : 'text',
-          ...formats[format],
+          ...formats[key],
           ...(placeholder ? { placeholder } : {}),
         },
       };
@@ -469,13 +543,22 @@
     if (hasConflict(entry)) return `归属待核对，暂不能注册。${entry.accountConflict}`;
     if (entry?.accountMatch) return '此记录与已有账号匹配，尚未正式关联。请先核对账号归属。';
     if (entry?.claimed) return '此记录已关联账号，不能重复注册。停用名单记录不影响已有账号登录。';
+    if (type === 'alumni') return alumniCheck;
     return activeLegacyStudent(type, entry)
-      ? `${legacyStudentRule}注册时仍需验证邮箱。`
-      : '首次注册须通过白名单核对并验证邮箱。';
+      ? `${legacyStudentRule}注册时仍需验证清华邮箱。`
+      : `首次注册须通过白名单核对并验证${fields[type].email}。`;
   }
   function stageChoices(type, { entry, action, version }) {
     if (!canSwitchStage(type, entry, action)) return [];
     const records = stagesFor(entry);
+    if (type === 'alumni')
+      return records.map((stage) => ({
+        id: stage.id,
+        version,
+        selected: stage.id === entry.id,
+        label: levels[stage.educationLevel] || '阶段待确认',
+        number: stage.entryYear ? `${stage.entryYear} 年入学` : '入学年份待确认',
+      }));
     const repeated = numberCount(records) < records.length;
     return records.map((stage, index) => ({
       id: stage.id,
@@ -491,7 +574,9 @@
             .filter(Boolean)
             .join(' · ')
         : `记录 ${index + 1}`,
-      number: isStudent(type) ? stage.studentId || '学号未登记' : stage.email || '邮箱未登记',
+      number: isStudent(type)
+        ? stage.studentId || '学号未登记'
+        : stage.email || `${fields[type].email}未登记`,
     }));
   }
   function recordSummary(type, { action, entry }) {
@@ -499,6 +584,7 @@
     if (action === 'addStage') return [entry.fullName, entry.studentId, entry.email].join(' · ');
     return [
       sourceLabel(entry),
+      tempUsername(entry),
       registration[registrationKey(entry)],
       !accountOnly(entry) && states[entry.status],
       isStudent(type) && entry.international && '国际生',
@@ -512,24 +598,31 @@
       dialog: { entry, action },
     } = state;
     const editing = ['add', 'edit', 'addStage'].includes(action);
-    const completing = needsTeacherDetails(type, entry);
+    const completing = needsDetails(type, entry);
+    const classifyTeacher = action === 'edit' && needsTeacherDetails(type, entry);
     const supplement = canSupplement(type, entry);
     const editTitle = entry?.claimed ? '补齐资料' : '更正资料';
-    const editHelp = supplement
+    const standardEditHelp = supplement
       ? '只能补充缺失的资料，已有账号和名单状态不变。'
       : '保存更正后需要重新核实。修改名单不会更改已有账号。';
+    const editHelp = legacyGaps(type, entry)
+      ? '只补齐旧名单空项可保留原有注册资格。若改动已登记的资料，须重新核实。'
+      : standardEditHelp;
     const verifyHelp = isRegistered(entry)
       ? '已关联账号，仅核实补齐的资料，不会开放新的注册名额。'
       : '请先对照名册核实本人资料。白名单仅限本人注册一次，岗位权限另行授予。';
     const verifyRule =
       {
-        teacher: '请确认姓名、所属院系和工作邮箱与名册一致，并检查教师类别。岗位权限另行授予。',
-        alumni: rules.alumni,
+        external: '请对照名册核实姓名、学号、清华邮箱和就读院系。四项均一致后方可通过审核。',
+        teacher: `请确认姓名、所属院系和工作邮箱与名册一致，并检查教师类别。${teacherAccess}`,
+        alumni: alumniCheck,
       }[type] || verifyHelp;
     const verifyConfirmation =
-      type === 'alumni'
-        ? '我已核对“THUEE人”小程序中的账号，确认姓名和入学年份均一致，并已核对长期邮箱'
-        : '我已核对真实身份及预留邮箱';
+      {
+        external: '我已核对姓名、学号、清华邮箱和就读院系，确认均与名册一致',
+        alumni: '我已核对“THUEE人”小程序中的账号，确认姓名和入学年份均一致，并已核对培养阶段',
+        teacher: '我已核对姓名、所属院系、工作邮箱和教师类别',
+      }[type] || '我已核对真实身份及清华邮箱';
     const [title, submit, tip] = {
       add: ['单条录入', '提交待核实', rules[type]],
       addStage: [
@@ -537,11 +630,16 @@
         '确认添加',
         '新学号将关联到上方账号。保留原学号，不新建账号或授予权限。',
       ],
+      classify: [
+        '指定教师类别并审核',
+        '确认类别并通过审核',
+        `请对照院系任职名册核实姓名、所属院系和工作邮箱，再选择教师类别。提交后将直接通过审核。${teacherAccess}`,
+      ],
       edit: [
-        completing ? '补齐教师类别' : editTitle,
-        supplement ? '保存资料' : '保存并送核',
+        completing ? '补齐就读院系' : editTitle,
+        supplement || legacyGaps(type, entry) ? '保存资料' : '保存并送核',
         teacherApplication(type, entry)
-          ? '请对照院系任职名册核实姓名、所属院系和工作邮箱，再选择教师类别。申请邮箱已锁定。'
+          ? `请对照院系任职名册核实姓名、所属院系和工作邮箱，再选择教师类别。工作邮箱已锁定。${teacherAccess}`
           : editHelp,
       ],
       verify: ['身份核实', '确认通过审核', verifyRule],
@@ -552,16 +650,18 @@
       ],
       disable: ['停用名单记录', '确认停用', '停用后无法凭此记录注册。已有账号和历史记录均保留。'],
       view: ['查看资料', '', viewHelp(type, entry)],
-    }[action];
+    }[classifyTeacher ? 'classify' : action];
     return {
       title: `${names[type]} · ${title}`,
       submit,
       tip,
       fields: recordFields(state),
       stages: stageChoices(type, state.dialog),
-      stageLabel: isStudent(type) ? '切换记录查看各阶段资料' : '切换记录查看原始资料',
+      stageLabel:
+        { teacher: '切换记录查看原始资料', alumni: '选择培养阶段和对应的入学年份' }[type] ||
+        '切换记录查看各阶段资料',
       summary: recordSummary(type, state.dialog),
-      confirm: action === 'verify' || action === 'addStage',
+      confirm: classifyTeacher || action === 'verify' || action === 'addStage',
       confirmText: action === 'addStage' ? '我已核对新学号与原账号属于同一人' : verifyConfirmation,
       canAddStage: action === 'view' && canAddStage(type, entry),
       danger: action === 'disable',
@@ -609,8 +709,22 @@
     if (busy) return null;
     if (action === 'addStage') return addStageRequest(type, entry, input);
     if (accountOnly(entry)) return null;
+    if (action === 'edit' && needsTeacherDetails(type, entry)) {
+      const { teacherType, confirmed } = input;
+      if (typeof teacherType !== 'string' || !Object.hasOwn(teachers, teacherType))
+        return { error: '请选择教师类别。' };
+      if (confirmed !== true) return null;
+      return {
+        path: `/${entry.id}`,
+        method: 'PATCH',
+        params: { identityType: type },
+        body: { action: 'verify', revision: entry.revision, teacherType, confirmed: true },
+      };
+    }
     if (!['add', 'edit', 'verify', 'recheck', 'disable'].includes(action)) return null;
     if (action === 'verify' && (!input.confirmed || entry.status !== 'pending')) return null;
+    if (action === 'verify' && missingDepartment(type, entry))
+      return { error: '请先补齐就读院系。' };
     const editing = action === 'add' || action === 'edit';
     const controls = editing ? recordFields(state) : [];
     const values = Object.fromEntries(
@@ -637,18 +751,18 @@
     const additions = reviewed
       ? `${result.imported} 条新增并通过审核，${result.activated} 条待核实记录通过审核。\n`
       : `${result.imported} 条新增，`;
-    return `${additions}${result.duplicates} 条重复，${result.deactivate ?? 0} 条停用`;
+    const updated = result.updated > 0 ? `补齐 ${result.updated} 条，` : '';
+    return `${additions}${updated}${result.duplicates} 条重复`;
   }
   function importNotice(type, result, reviewed) {
     if (reviewed && !hasActivationCount(result))
       return '服务未返回通过审核的数量，请刷新名单核对状态，避免重复导入。';
-    const next = reviewed ? '注册时仍需验证邮箱。' : '请核实新增记录。';
+    const next = reviewed ? `注册时仍需验证${fields[type].email}。` : '请核实新增记录。';
     return `${names[type]}名单已导入，${importSummary(result, reviewed)}。${next}`;
   }
-  function importPreview(s, { version, file, mode, reviewed = false, result }) {
+  function importPreview(s, { version, file, reviewed = false, result }) {
     if (version !== s.dialog.version) return s;
-    if (mode !== s.dialog.mode || reviewed !== s.dialog.reviewed)
-      return modal(s, { busy: false, preview: null });
+    if (reviewed !== s.dialog.reviewed) return modal(s, { busy: false, preview: null });
     if (
       reviewed &&
       (!hasActivationCount(result) || typeof result.token !== 'string' || !result.token.trim())
@@ -662,7 +776,6 @@
       busy: false,
       preview: {
         file,
-        mode,
         reviewed,
         token: result.token,
         worksheetName: result.worksheetName,
@@ -670,57 +783,51 @@
       },
     });
   }
-  function uploadView({ type, dialog: { mode, reviewed, preview } }) {
-    const replace = mode === 'replace';
+  function uploadView({ type, dialog: { reviewed, preview } }) {
     const source = preview?.worksheetName
       ? `第一张工作表“${preview.worksheetName}”`
       : `${names[type]}白名单`;
-    const impact = replace
-      ? `白名单中已通过审核但未列入第一张工作表的记录将停用，已有账号和注册记录保留。\n`
-      : '';
     const reminder = reviewed
-      ? '已停用的记录不恢复。注册仍需验证邮箱。'
+      ? `已停用的记录不恢复。注册仍需验证${fields[type].email}。`
       : '新增记录待核实，已有账号不受影响。';
-    const label = replace ? '确认替换本名单' : '确认追加';
-    const reviewedLabel = replace ? '确认替换已核实名单' : '确认追加已核实名单';
     return {
       title: `${names[type]} · 批量导入`,
       rule:
-        type === 'teacher'
-          ? '姓名、所属院系、工作邮箱和教师类别均为必填项。岗位权限另行授予。'
-          : rules[type],
+        {
+          student:
+            '新名单须在同一行填齐姓名、学号和清华邮箱，三项必填。系统按学号匹配旧名单，只补齐空项。原有名单中仅有学号的本系学生也可直接注册，已有账号可正常登录。',
+          teacher: `姓名、所属院系、工作邮箱和教师类别均为必填项。${teacherAccess}`,
+          alumni: alumniImport,
+        }[type] || rules[type],
       allowReviewed: canImportReviewed(type),
       reviewed,
-      help: preview ? `${source}预检通过。\n${preview.summary}。\n${reminder}` : impact + reminder,
+      help: preview ? `${source}预检通过。\n${preview.summary}。\n${reminder}` : reminder,
       ready: Boolean(preview),
-      label: reviewed ? reviewedLabel : label,
-      danger: replace,
+      label: reviewed ? '确认追加已核实名单' : '确认追加',
     };
   }
-  function uploadRequest({ type, dialog }, { commit, mode, file, reviewed = false }) {
+  function uploadRequest({ type, dialog }, { commit, file, reviewed = false }) {
     if (dialog.busy || dialog.action !== 'upload') return null;
     if (!file || !/\.xlsx$/i.test(file.name) || file.size > 5 * 1024 * 1024)
       return { error: '请选择不超过 5 MB 的 .xlsx 文件。' };
     const { preview } = dialog;
-    const needsToken = mode === 'replace' || reviewed;
     if (reviewed !== dialog.reviewed || (reviewed && !canImportReviewed(type)))
       return { error: '核实选项已变化，请重新预检本次文件。' };
     if (
       commit &&
       (!preview ||
         preview.file !== file ||
-        preview.mode !== mode ||
         preview.reviewed !== reviewed ||
-        (needsToken && !preview.token))
+        (reviewed && !preview.token))
     )
       return { error: '请重新预检本次文件。' };
-    const token = needsToken && commit ? { token: preview.token } : {};
+    const token = reviewed && commit ? { token: preview.token } : {};
     return {
       path: '/import',
       method: 'POST',
       params: {
         identityType: type,
-        mode,
+        mode: 'append',
         ...(reviewed ? { reviewed: '1' } : {}),
         ...(commit ? token : { preview: '1' }),
       },
@@ -741,6 +848,9 @@
     templateRequest,
     errorMessage,
     recordRequest,
+    tempRequest,
+    tempCredentials,
+    tempView,
     uploadRequest,
   });
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

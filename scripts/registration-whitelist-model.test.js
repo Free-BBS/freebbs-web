@@ -68,7 +68,7 @@ test('filters and numeric pagination are applied to one identity before building
     pageSize: 10,
   });
   assert.equal(decide(model.header, sorted).sortLabel, '学号 ↓');
-  assert.equal(decide(model.header, changed).sortLabel, '在校姓名 ↑');
+  assert.equal(decide(model.header, changed).sortLabel, '姓名 ↑');
 });
 
 test('statistics, row projections and year ordering leave the server payload intact', () => {
@@ -298,17 +298,26 @@ test('expired list generations and discarded admin sessions reject late data', (
   assert.equal(apply(blocked, { kind: 'saved', version: editing.dialog.version }), blocked);
 });
 
-test('student identity triples and locked legacy values are independent of supplied field edits', () => {
+test('student admission fields and locked legacy values are independent of supplied field edits', () => {
   for (const list of ['student', 'external']) {
     const adding = run({ kind: 'select', list }, { kind: 'record', entry: null });
+    const required = [
+      'fullName',
+      'studentId',
+      'email',
+      ...(list === 'external' ? ['department'] : []),
+    ];
     assert.deepEqual(
       decide(model.recordView, adding)
         .fields.filter((f) => f.required)
         .map((f) => f.name),
-      ['fullName', 'studentId', 'email'],
+      required,
     );
-    for (const field of ['fullName', 'studentId', 'email'])
-      assert.ok(decide(model.recordRequest, adding, { ...student, [field]: ' ' }).error);
+    for (const field of required)
+      assert.ok(
+        decide(model.recordRequest, adding, { ...student, department: '示例学院', [field]: ' ' })
+          .error,
+      );
     const edit = run(
       { kind: 'select', list },
       { kind: 'record', entry: student },
@@ -318,6 +327,7 @@ test('student identity triples and locked legacy values are independent of suppl
       fullName: '不可覆盖',
       email: 'other@example.test',
       entryYear: '2025',
+      department: '示例学院',
     });
     assert.equal(request.body.fullName, student.fullName);
     assert.equal(request.body.email, student.email);
@@ -327,21 +337,77 @@ test('student identity triples and locked legacy values are independent of suppl
   }
 });
 
-test('teacher application collects three provided values and requires an administrative category before activation', () => {
+test('external review cannot bypass the required department but existing accounts can still add numbers', () => {
+  const select = { kind: 'select', list: 'external' };
+  for (const status of ['pending', 'incomplete']) {
+    const entry = { ...student, claimed: false, source: 'application', status, department: '   ' };
+    const editing = run(select, { kind: 'record', entry });
+    const view = decide(model.recordView, editing);
+    assert.equal(view.title, '外系学生 · 补齐就读院系');
+    assert.equal(view.confirm, false);
+    assert.equal(view.fields.find((field) => field.name === 'department').required, true);
+    assert.match(decide(model.recordRequest, editing, entry).error, /就读院系/);
+    const saved = decide(model.recordRequest, editing, { ...entry, department: '  示例学院  ' });
+    assert.equal(saved.body.department, '示例学院');
+    if (status === 'pending') {
+      const forced = { ...editing, dialog: { ...editing.dialog, action: 'verify' } };
+      assert.match(decide(model.recordRequest, forced, { confirmed: true }).error, /就读院系/);
+    }
+  }
+  for (const entry of [
+    student,
+    { ...student, id: -21, accountOnly: true, status: 'account', revision: 0 },
+  ]) {
+    const view = run(select, { kind: 'record', entry });
+    assert.equal(decide(model.recordView, view).canAddStage, true);
+    const adding = apply(view, { kind: 'addStage' });
+    const request = decide(model.recordRequest, adding, {
+      studentId: '2030310001',
+      confirmed: true,
+    });
+    assert.equal(request.path, `/${entry.id}`);
+    assert.deepEqual(request.body, {
+      action: 'addStage',
+      revision: entry.revision,
+      studentId: '2030310001',
+      confirmed: true,
+    });
+  }
+});
+
+test('teacher approval submits just the confirmed category and the application revision', () => {
   const inbox = run({ kind: 'select', list: 'teacher' }, { kind: 'inbox' });
   assert.equal(decide(model.listRequest, inbox).params.status, 'review');
   const entry = apply(inbox, { kind: 'record', entry: teacher });
   const view = decide(model.recordView, entry);
-  assert.equal(view.title, '教师 · 补齐教师类别');
-  assert.equal(view.fields.find((f) => f.name === 'email').disabled, true);
+  assert.equal(view.title, '教师 · 指定教师类别并审核');
+  assert.equal(view.confirm, true);
+  assert.equal(view.submit, '确认类别并通过审核');
+  assert.deepEqual(
+    view.fields.filter((f) => !f.disabled).map((f) => f.name),
+    ['teacherType'],
+  );
   assert.ok(decide(model.recordRequest, entry, teacher).error);
-  const saved = decide(model.recordRequest, entry, {
-    ...teacher,
-    teacherType: 'management',
-    email: 'other@example.test',
-  });
-  assert.equal(saved.body.email, teacher.email);
-  assert.equal(saved.body.action, 'edit');
+  for (const teacherType of ['', 'root', 'constructor', '__proto__', ['management']])
+    assert.ok(decide(model.recordRequest, entry, { teacherType, confirmed: true }).error);
+  for (const teacherType of ['management', 'teaching', 'other']) {
+    const input = {
+      teacherType,
+      confirmed: false,
+      email: 'other@example.test',
+      fullName: '篡改',
+      department: '其他系',
+      revision: 45,
+    };
+    assert.equal(decide(model.recordRequest, entry, input), null);
+    const request = decide(model.recordRequest, entry, { ...input, confirmed: true });
+    assert.deepEqual(request, {
+      path: '/7',
+      method: 'PATCH',
+      params: { identityType: 'teacher' },
+      body: { action: 'verify', revision: 3, teacherType, confirmed: true },
+    });
+  }
   const checking = apply(inbox, {
     kind: 'record',
     entry: { ...teacher, status: 'pending', revision: 4, teacherType: 'management' },
@@ -351,56 +417,114 @@ test('teacher application collects three provided values and requires an adminis
     action: 'verify',
     revision: 4,
   });
-});
-
-test('file, list, mode and preview token constrain spreadsheet confirmation', () => {
-  const base = run(
+  const regular = run(
     { kind: 'select', list: 'teacher' },
-    { kind: 'upload' },
-    { kind: 'mode', mode: 'replace' },
+    {
+      kind: 'record',
+      entry: { ...teacher, status: 'active', source: 'admin', teacherType: 'teaching' },
+    },
+    { kind: 'edit' },
   );
-  const file = { name: 'local.xlsx', size: 1240 };
-  const draft = { mode: 'replace', file, commit: false };
-  assert.equal(decide(model.uploadRequest, base, draft).params.preview, '1');
-  const commit = { ...draft, commit: true };
-  assert.ok(decide(model.uploadRequest, base, commit).error);
-  const checked = apply(base, {
-    kind: 'preview',
-    version: base.dialog.version,
-    file,
-    mode: 'replace',
-    result: { imported: 1, duplicates: 0, deactivate: 3, token: 'test-only' },
+  assert.equal(decide(model.recordView, regular).confirm, false);
+  const edited = decide(model.recordRequest, regular, {
+    ...teacher,
+    teacherType: 'other',
+    department: '新院系',
   });
-  assert.match(decide(model.uploadView, checked).help, /3 条停用/);
-  assert.deepEqual(decide(model.uploadRequest, checked, commit).params, {
-    identityType: 'teacher',
-    mode: 'replace',
-    token: 'test-only',
-  });
-  assert.ok(decide(model.uploadRequest, checked, { ...commit, file: { ...file } }).error);
-  assert.ok(
-    decide(model.uploadRequest, apply(checked, { kind: 'mode', mode: 'append' }), commit).error,
-  );
-  assert.equal(
-    decide(model.uploadRequest, apply(checked, { kind: 'select', list: 'student' }), commit),
-    null,
-  );
-  assert.equal(decide(model.uploadRequest, apply(checked, { kind: 'submit' }), commit), null);
+  assert.equal(edited.body.action, 'edit');
+  assert.equal(edited.body.department, '新院系');
 });
 
-test('reviewed rosters bind both append and replacement to one explicit preview', () => {
-  const file = { name: 'roster.xlsx', size: 1024 };
-  for (const mode of ['append', 'replace']) {
-    const draft = { mode, file, reviewed: true, commit: false };
+test('only an active administrator in the student list may confirm a single test account', () => {
+  const signedIn = { kind: 'session', session: 'local-admin' };
+  const event = { kind: 'temp' };
+  for (const state of [
+    run(),
+    ...['teacher', 'alumni', 'external'].map((list) => run(signedIn, { kind: 'select', list })),
+  ]) {
+    assert.equal(decide(model.header, state).canCreateTemp, false);
+    assert.equal(apply(state, event), state);
+    assert.equal(decide(model.tempRequest, state), null);
+  }
+  const draft = run(signedIn, event);
+  assert.equal(decide(model.header, draft).canCreateTemp, true);
+  assert.deepEqual(decide(model.tempRequest, draft), {
+    path: '/temp',
+    method: 'POST',
+    params: { identityType: 'student' },
+    body: { confirmed: true },
+  });
+  const busy = apply(draft, { kind: 'submit' });
+  assert.equal(decide(model.tempRequest, busy), null);
+  const created = {
+    kind: 'tempCreated',
+    version: busy.dialog.version,
+    username: 'temp26',
+    complete: true,
+  };
+  const result = apply(busy, created);
+  assert.equal(decide(model.tempRequest, result), null);
+  assert.equal(result.filters.source, 'temp');
+  assert.equal(result.filters.search, 'temp26');
+  assert.ok(decide(model.tempView, result).showCredentials);
+  assert.equal(apply(result, { kind: 'dismissTemp' }).dialog.action, '');
+  const left = apply(busy, { kind: 'dismissTemp' });
+  assert.equal(apply(left, created), left);
+});
+
+test('all four lists append only and require the same file and list as the preview', () => {
+  const file = { name: 'local.xlsx', size: 1240 };
+  for (const list of ['student', 'external', 'teacher', 'alumni']) {
+    const base = run({ kind: 'select', list }, { kind: 'upload' });
+    const draft = { mode: 'replace', file, commit: false };
+    const params = { identityType: list, mode: 'append' };
+    assert.deepEqual(decide(model.uploadRequest, base, draft).params, { ...params, preview: '1' });
     const commit = { ...draft, commit: true };
-    const state = run({ kind: 'upload' }, { kind: 'mode', mode, reviewed: true });
-    const params = { identityType: 'student', mode, reviewed: '1' };
+    assert.ok(decide(model.uploadRequest, base, commit).error);
+    const checked = apply(base, {
+      kind: 'preview',
+      version: base.dialog.version,
+      file,
+      result: { imported: 1, duplicates: 0, deactivate: 3, token: 'test-only' },
+    });
+    assert.doesNotMatch(decide(model.uploadView, checked).help, /替换|停用/);
+    assert.deepEqual(decide(model.uploadRequest, checked, commit).params, params);
+    assert.ok(decide(model.uploadRequest, checked, { ...commit, file: { ...file } }).error);
+    assert.ok(
+      decide(
+        model.uploadRequest,
+        apply(checked, { kind: 'uploadOptions', fileChanged: true }),
+        commit,
+      ).error,
+    );
+    assert.equal(
+      decide(
+        model.uploadRequest,
+        apply(checked, { kind: 'select', list: list === 'student' ? 'external' : 'student' }),
+        commit,
+      ),
+      null,
+    );
+    assert.equal(decide(model.uploadRequest, apply(checked, { kind: 'submit' }), commit), null);
+  }
+});
+
+test('reviewed rosters bind append to one explicit preview', () => {
+  const file = { name: 'roster.xlsx', size: 1024 };
+  for (const identityType of ['student', 'teacher']) {
+    const draft = { file, reviewed: true, commit: false };
+    const commit = { ...draft, commit: true };
+    const state = run(
+      { kind: 'select', list: identityType },
+      { kind: 'upload' },
+      { kind: 'uploadOptions', reviewed: true },
+    );
+    const params = { identityType, mode: 'append', reviewed: '1' };
     assert.deepEqual(decide(model.uploadRequest, state, draft).params, { ...params, preview: '1' });
     const preview = {
       kind: 'preview',
       version: state.dialog.version,
       file,
-      mode,
       reviewed: true,
       result: { imported: 1, duplicates: 0, deactivate: 0, activated: 0, token: 'checked' },
     };
@@ -410,7 +534,7 @@ test('reviewed rosters bind both append and replacement to one explicit preview'
       token: 'checked',
     });
     assert.ok(decide(model.uploadRequest, checked, { ...commit, reviewed: false }).error);
-    const reset = apply(checked, { kind: 'mode', mode, reviewed: false });
+    const reset = apply(checked, { kind: 'uploadOptions', reviewed: false });
     assert.equal(reset.dialog.preview, null);
     assert.equal(apply(reset, preview).dialog.preview, null);
     assert.ok(decide(model.uploadRequest, reset, { ...commit, reviewed: false }).error);
@@ -421,7 +545,7 @@ test('reviewed rosters bind both append and replacement to one explicit preview'
     }
     for (const list of ['external', 'alumni']) {
       const other = apply(apply(checked, { kind: 'select', list }), { kind: 'upload' });
-      const forged = apply(other, { kind: 'mode', mode, reviewed: true });
+      const forged = apply(other, { kind: 'uploadOptions', reviewed: true });
       assert.equal(decide(model.uploadView, forged).reviewed, false);
       assert.ok(decide(model.uploadRequest, forged, draft).error);
     }

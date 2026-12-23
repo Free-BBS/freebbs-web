@@ -28,9 +28,9 @@ const consent = { communityAgreementAccepted: true, communityAgreementVersion: a
 const student = { studentId: '2026123456' };
 const details = {
   student,
-  external: student,
+  external: { ...student, department: '电子工程系' },
   teacher: { department: '电子工程系' },
-  alumni: { ...student, educationLevel: 'doctor', entryYear: '2026' },
+  alumni: { educationLevel: 'doctor', entryYear: '2026' },
 };
 
 test('identity navigation preserves only the intended identity, return path and invitation', () => {
@@ -40,11 +40,11 @@ test('identity navigation preserves only the intended identity, return path and 
   const link = (href) => model.authLink(state, { href, origin, next });
   assert.equal(
     link('/register'),
-    '/register?identity=student&request=1&next=%2Factivity%2F3#training-invite=course',
+    '/register?identity=student&next=%2Factivity%2F3#training-invite=course',
   );
   assert.equal(
     link('/register?identity=teacher'),
-    '/register?identity=teacher&request=1&next=%2Factivity%2F3',
+    '/register?identity=teacher&next=%2Factivity%2F3',
   );
   assert.equal(link('/login'), '/login?identity=student&next=%2Factivity%2F3');
   assert.equal(link('https://other.example/login'), 'https://other.example/login');
@@ -118,7 +118,7 @@ for (const [identityType, fields] of Object.entries(details)) {
   });
 }
 
-test('validation uses visible inputs, including all three teacher fields and optional alumni number', () => {
+test('validation uses the three teacher fields and omits the student number for alumni', () => {
   const teacher = registration('teacher');
   const empty = model.registrationPlan(teacher, {}, { mail: true });
   assert.deepEqual(Object.keys(empty.errors), ['auth-full-name', 'auth-department', 'auth-email']);
@@ -166,11 +166,11 @@ test('stale identity failures and mail notices cannot target subsequently edited
   const error = Object.freeze({ status: 403, code: 'registration_not_whitelisted' });
   const feedback = model.registrationError(state, error, values, values);
   assert.deepEqual(feedback.fields, ['auth-full-name', 'auth-department', 'auth-email']);
-  assert.match(feedback.hint, /申请加入白名单/);
+  assert.equal(feedback.review, true);
   const edited = { ...values, 'auth-department': '其他系' };
   const stale = model.registrationError(state, error, values, edited);
   assert.deepEqual(stale.fields, []);
-  assert.equal(stale.hint, '');
+  assert.equal(stale.review, false);
   assert.match(model.mailStatus(state, values, edited), /重新获取/);
   assert.equal(model.mailStatus(state, values, values, 'sent'), 'sent');
 });

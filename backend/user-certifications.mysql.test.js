@@ -268,7 +268,12 @@ test(
     };
     app.use(
       '/api/admin/registration-whitelist',
-      createRegistrationWhitelistRouter({ pool, requireAdmin }),
+      createRegistrationWhitelistRouter({
+        pool,
+        requireAdmin,
+        lockAdminStateAndTarget: routeContext.lockAdminStateAndTarget,
+        createUniqueUserUid: routeContext.createUniqueUserUid,
+      }),
     );
     Object.assign(routeContext, {
       registration: require('./registration-account'),
@@ -1178,7 +1183,13 @@ test(
         assert.equal(original.length, 2);
         assert.ok(original.every((r) => r.status === 'active' && !r.claimed_user_id && !r.email));
         assert.equal(
-          (await post('send-email-code', { ...fields, identityType: 'external' })).status,
+          (
+            await post('send-email-code', {
+              ...fields,
+              identityType: 'external',
+              department: '物理系',
+            })
+          ).status,
           403,
         );
         const sent = await post('send-email-code', fields);
@@ -1235,6 +1246,160 @@ test(
     );
 
     await t.test(
+      'only exact legacy account details receive the existing-account hint and cannot create a review',
+      async () => {
+        const fields = {
+          identityType: 'student',
+          studentId: '2022013901',
+          fullName: '已有账号同学',
+          email: 'existing-only@example.test',
+        };
+        await pool.execute(
+          `INSERT INTO users (username, full_name, student_id, email, password_hash)
+         VALUES ('existing_only', ?, ?, ?, ?)`,
+          [fields.fullName, fields.studentId, fields.email.toUpperCase(), hash],
+        );
+        const post = (endpoint, body) => request(`/auth/${endpoint}`, null, 'POST', body);
+        const sent = sentVerificationEmails.length;
+        const duplicate = await post('send-email-code', fields);
+        assert.equal(duplicate.status, 403);
+        assert.equal(duplicate.data.code, 'registration_identity_claimed');
+        for (const wrong of [
+          { fullName: '另一位同学' },
+          { studentId: '2022013902' },
+          { email: 'different@example.test' },
+          { identityType: 'external', department: '物理系' },
+        ]) {
+          const response = await post('send-email-code', { ...fields, ...wrong });
+          assert.equal(response.status, 403);
+          assert.equal(response.data.code, 'registration_not_whitelisted');
+        }
+        assert.equal(sentVerificationEmails.length, sent);
+        assert.equal((await post('whitelist-request', { ...fields, ...agreement })).status, 202);
+        const [pending] = await pool.execute(
+          'SELECT id FROM registration_whitelist WHERE email=?',
+          [fields.email],
+        );
+        assert.equal(pending.length, 0);
+      },
+    );
+
+    await t.test(
+      'optional alumni numbers never duplicate or overwrite an application',
+      async () => {
+        for (const first of ['', '2015010009']) {
+          const fields = {
+            ...agreement,
+            identityType: 'alumni',
+            fullName: first ? '系友甲' : '系友乙',
+            entryYear: '2015',
+            educationLevel: 'undergraduate',
+            email: `alumni-${first || 'empty'}@example.test`,
+          };
+          const submit = (studentId) =>
+            request('/auth/whitelist-request', null, 'POST', { ...fields, studentId });
+          assert.equal((await submit(first)).status, 202);
+          const responses = await Promise.all([submit(''), submit('2015010009')]);
+          assert.ok(responses.every((result) => result.status === 202));
+          assert.deepEqual(responses[0].data, responses[1].data);
+          const [rows] = await pool.execute(
+            "SELECT student_id,email FROM registration_whitelist WHERE source='application' AND status='pending' AND full_name=?",
+            [fields.fullName],
+          );
+          assert.deepEqual(rows, [{ student_id: null, email: null }]);
+        }
+      },
+    );
+
+    await t.test(
+      'only an administrator can classify and approve a teacher application in one audited review',
+      async () => {
+        const applyTeacher = async (email) => {
+          const fields = {
+            identityType: 'teacher',
+            fullName: '审核测试教师',
+            department: '电子系',
+            email,
+          };
+          const result = await request('/auth/whitelist-request', null, 'POST', {
+            ...fields,
+            ...agreement,
+            teacherType: 'management',
+          });
+          assert.equal(result.status, 202);
+          const read = async () =>
+            (
+              await pool.execute(
+                "SELECT * FROM registration_whitelist WHERE identity_type='teacher' AND email=?",
+                [email],
+              )
+            )[0][0];
+          const row = await read();
+          assert.equal(row.status, 'incomplete');
+          assert.equal(row.teacher_type, null);
+          const verify = (overrides = {}, reviewer = 1) =>
+            request(
+              `/admin/registration-whitelist/v2/${row.id}?identityType=teacher`,
+              reviewer,
+              'PATCH',
+              {
+                action: 'verify',
+                revision: row.revision,
+                confirmed: true,
+                teacherType: 'teaching',
+                ...overrides,
+              },
+            );
+          return { fields, row, read, verify };
+        };
+        const { fields, row, read, verify } = await applyTeacher('single-review@example.test');
+        assert.equal((await verify({}, 3)).status, 403);
+        assert.equal((await verify({ revision: row.revision + 1 })).status, 409);
+        for (const invalid of [
+          { confirmed: false },
+          { confirmed: undefined },
+          { teacherType: 'admin' },
+          { teacherType: '' },
+          { fullName: '改名' },
+          { email: 'changed@example.test' },
+          { department: '其他院系' },
+          { reviewedBy: 3 },
+        ]) {
+          assert.equal((await verify(invalid)).status, 400);
+        }
+        assert.deepEqual(await read(), row);
+        assert.equal((await verify()).status, 200);
+        const reviewed = await read();
+        assert.equal(reviewed.status, 'active');
+        assert.equal(reviewed.active, 1);
+        assert.equal(reviewed.teacher_type, 'teaching');
+        assert.equal(reviewed.reviewed_by, 1);
+        assert.ok(reviewed.reviewed_at);
+        assert.equal(reviewed.revision, row.revision + 1);
+        assert.equal(reviewed.claimed_user_id, null);
+        assert.equal(reviewed.source, 'application');
+        assert.equal(reviewed.full_name, fields.fullName);
+        assert.equal(reviewed.email, fields.email);
+        assert.equal(reviewed.department, fields.department);
+        assert.equal((await verify()).status, 409);
+        assert.equal(
+          (await verify({ revision: reviewed.revision, teacherType: 'management' })).status,
+          409,
+        );
+        assert.deepEqual(await read(), reviewed);
+        assert.equal((await request('/auth/send-email-code', null, 'POST', fields)).status, 200);
+
+        const collision = await applyTeacher('teacher-conflict@example.test');
+        await pool.execute(
+          "INSERT INTO users (username,full_name,email,password_hash) VALUES ('teacher_collision','其他账号',?,?)",
+          [collision.fields.email, hash],
+        );
+        assert.equal((await collision.verify()).status, 409);
+        assert.deepEqual(await collision.read(), collision.row);
+      },
+    );
+
+    await t.test(
       'all four identities require verification with questions paused and retain previous logins',
       async () => {
         assert.deepEqual((await request('/auth/registration-options')).data, {
@@ -1263,7 +1428,7 @@ test(
         assert.equal((await login(legacy.username, 'student')).status, 200);
         const people = [
           { identityType: 'student', studentId: '2024011111' },
-          { identityType: 'external', studentId: '2024212222' },
+          { identityType: 'external', studentId: '2024212222', department: '物理系' },
           { identityType: 'teacher', department: '电子系' },
           { identityType: 'alumni', educationLevel: 'doctor', entryYear: '2015' },
         ];
@@ -1280,24 +1445,35 @@ test(
           };
           const admin = '/admin/registration-whitelist';
           const query = `?identityType=${type}`;
-          const lookup = `${admin}${query}&search=${encodeURIComponent(fields.email)}`;
+          const keyword = encodeURIComponent(type === 'alumni' ? fields.fullName : fields.email);
+          const lookup = `${admin}${query}&search=${keyword}`;
           const post = (endpoint, body) => request(`/auth/${endpoint}`, null, 'POST', body);
           assert.equal((await post('whitelist-request', fields)).status, 400);
-          assert.equal(
-            (
-              await post(
-                'whitelist-request',
-                type === 'teacher' ? { ...input, teacherType: 'management' } : input,
-              )
-            ).status,
-            202,
-          );
-          assert.equal((await post('whitelist-request', input)).status, 202);
+          if (type === 'external') {
+            for (const endpoint of ['whitelist-request', 'send-email-code']) {
+              assert.equal((await post(endpoint, { ...input, department: '' })).status, 400);
+            }
+          }
+          const submissions = await Promise.all([
+            post(
+              'whitelist-request',
+              type === 'teacher' ? { ...input, teacherType: 'management' } : input,
+            ),
+            post('whitelist-request', input),
+          ]);
+          assert.ok(submissions.every((result) => result.status === 202));
+          assert.deepEqual(submissions[0].data, submissions[1].data);
+          const inbox = `${admin}/v2${query}&source=application&status=review&search=${keyword}`;
+          const review = await request(inbox, 1);
+          assert.equal(review.status, 200);
+          assert.equal(review.data.total, 1);
           const { data } = await request(lookup, 1);
           assert.equal(data.total, 1);
           const [entry] = data.entries;
           assert.equal(entry.status, type === 'teacher' ? 'incomplete' : 'pending');
           assert.equal(entry.source, 'application');
+          assert.equal(review.data.entries[0].id, entry.id);
+          if (type === 'external') assert.equal(entry.department, fields.department);
           assert.equal((await post('send-email-code', fields)).status, 403);
           const change = async (action, revision, details = {}) => {
             const result = await request(`${admin}/${entry.id}${query}`, 1, 'PATCH', {
@@ -1321,15 +1497,20 @@ test(
             });
             assert.equal(unclassified.status, 409);
             await change('edit', entry.revision, { teacherType: 'teaching' });
-            const [review] = (await request(lookup, 1)).data.entries;
-            assert.equal(review.status, 'pending');
-            await change('verify', review.revision);
+            const [classified] = (await request(lookup, 1)).data.entries;
+            assert.equal(classified.status, 'pending');
+            await change('verify', classified.revision);
             for (const wrong of [{ fullName: '另一位教师' }, { department: '其他院系' }]) {
               assert.equal((await post('send-email-code', { ...fields, ...wrong })).status, 403);
             }
           } else {
             await change('verify', entry.revision);
           }
+          if (type === 'external')
+            assert.equal(
+              (await post('send-email-code', { ...fields, department: '其他系' })).status,
+              403,
+            );
           const sent = await post('send-email-code', fields);
           assert.equal(sent.status, 200, JSON.stringify(sent.data));
           assert.equal(sent.data.registrationChallengeRequired, false);
@@ -1363,6 +1544,14 @@ test(
             );
             assert.equal((await post('send-email-code', fields)).status, 200);
           }
+          if (type === 'alumni') {
+            const changedEmail = await post('register', {
+              ...registration,
+              email: 'different-contact@example.test',
+            });
+            assert.equal(changedEmail.status, 400);
+            assert.match(changedEmail.data.message, /验证码/);
+          }
           const created = await post('register', registration);
           assert.equal(created.status, 201, JSON.stringify(created.data));
           const account = await getUserById(created.data.user.id);
@@ -1374,9 +1563,35 @@ test(
           );
           assert.equal(accepted.agreement_version, guard.COMMUNITY_AGREEMENT_VERSION);
           assert.equal(account.student_id, person.studentId || null);
+          if (type === 'alumni') {
+            assert.equal(account.email, fields.email);
+            const [memberships] = await pool.execute(
+              'SELECT student_id,email,claimed_user_id FROM registration_whitelist WHERE id=?',
+              [entry.id],
+            );
+            assert.deepEqual(memberships, [
+              { student_id: null, email: null, claimed_user_id: account.id },
+            ]);
+          }
           assert.equal(account.role, type === 'teacher' ? 'teacher' : 'student');
           if (type !== 'student') assert.equal(account.major, null);
           assert.equal((await post('register', registration)).status, 403);
+          const duplicate = await post('send-email-code', fields);
+          assert.equal(duplicate.status, 403);
+          assert.equal(duplicate.data.code, 'registration_identity_claimed');
+          const wrong = {
+            student: { studentId: '2024011112' },
+            external: { department: '其他系' },
+            teacher: { department: '其他系' },
+            alumni: { entryYear: '2016' },
+          }[type];
+          const mismatch = await post('send-email-code', { ...fields, ...wrong });
+          assert.equal(mismatch.status, 403);
+          assert.equal(mismatch.data.code, 'registration_not_whitelisted');
+          const replay = await post('whitelist-request', input);
+          assert.deepEqual(replay.data, submissions[0].data);
+          assert.equal(replay.status, 202);
+          assert.equal((await request(inbox, 1)).data.total, 0);
           const logged = await login(fields.email, type);
           assert.equal(logged.status, 200, JSON.stringify(logged.data));
           assert.equal(
@@ -1394,6 +1609,168 @@ test(
         assert.equal(after.password_hash, legacy.hash);
         assert.equal(after.identity_type, null);
         assert.equal((await login(legacy.username, 'student')).status, 200);
+      },
+    );
+
+    await t.test(
+      'a trusted number-only legacy row missed by 081 admits a student without an application',
+      async () => {
+        const fields = {
+          identityType: 'student',
+          studentId: '2023218307',
+          fullName: '原名单学号测试',
+          email: 'legacy-number-only@example.test',
+        };
+        // Insert after schema initialization. Do not rerun migrations before signup.
+        const [{ insertId }] = await pool.execute(
+          `INSERT INTO registration_whitelist
+           (fingerprint,identity_type,student_id,source,status,active,revision,reviewed_at,reviewed_by)
+           VALUES (?,'student',?,'legacy','incomplete',0,2,NULL,NULL)`,
+          [fingerprintIdentity({ studentId: fields.studentId }), fields.studentId],
+        );
+        const post = (endpoint, body) => request(`/auth/${endpoint}`, null, 'POST', body);
+        const sent = await post('send-email-code', fields);
+        assert.equal(sent.status, 200, JSON.stringify(sent.data));
+        const delivered = sentVerificationEmails.at(-1);
+        assert.equal(delivered.email, fields.email);
+        const signup = {
+          ...fields,
+          ...agreement,
+          username: 'legacy_number',
+          password: 'integration-only',
+          emailCode: delivered.code,
+        };
+        const registered = await post('register', signup);
+        assert.equal(registered.status, 201, JSON.stringify(registered.data));
+        const accountId = registered.data.user.id;
+        for (const identifier of [signup.username, fields.email]) {
+          const loggedIn = await post('login', {
+            ...privacyAcknowledgement(),
+            identityType: fields.identityType,
+            identifier,
+            password: signup.password,
+          });
+          assert.equal(loggedIn.status, 200, JSON.stringify(loggedIn.data));
+          assert.equal(loggedIn.data.user.id, accountId);
+        }
+        const [rows] = await pool.execute(
+          `SELECT id,source,student_id,full_name,email,active,status,claimed_user_id
+           FROM registration_whitelist WHERE student_id=? OR email=? OR full_name=?`,
+          [fields.studentId, fields.email, fields.fullName],
+        );
+        assert.deepEqual(rows, [
+          {
+            id: insertId,
+            source: 'legacy',
+            student_id: fields.studentId,
+            full_name: fields.fullName,
+            email: fields.email,
+            active: 1,
+            status: 'active',
+            claimed_user_id: accountId,
+          },
+        ]);
+        const inbox = await request(
+          `/admin/registration-whitelist/v2?identityType=student&source=application&status=review&search=${fields.studentId}`,
+          1,
+        );
+        assert.equal(inbox.status, 200);
+        assert.equal(inbox.data.total, 0);
+      },
+    );
+
+    await t.test(
+      'administrators create distinct test students without resetting old accounts or using reserved numbers',
+      async () => {
+        const basePath = '/admin/registration-whitelist/v2';
+        const create = (actor = 1, body = { confirmed: true }, type = 'student') =>
+          request(`${basePath}/temp?identityType=${type}`, actor, 'POST', body);
+        const [{ insertId }] = await pool.execute(
+          `INSERT INTO users(uid,username,student_id,full_name,password_hash,role)
+         VALUES ('u_temp49','temp49','2077000049','历史测试账号',?,'student')`,
+          [hash],
+        );
+        const original = await getUserById(insertId);
+        await pool.execute(
+          `INSERT INTO registration_whitelist(fingerprint,student_id,identity_type,status,active,source)
+         VALUES (?,'2077000050','external','disabled',0,'admin')`,
+          [fingerprintIdentity({ identityType: 'external', studentId: '2077000050' })],
+        );
+        assert.equal((await create(null)).status, 401);
+        assert.equal((await create(insertId)).status, 403);
+        assert.equal((await create(1, { confirmed: true }, 'external')).status, 400);
+        assert.equal(
+          (await create(1, { confirmed: true, role: 'admin', isAdmin: true })).status,
+          400,
+        );
+        const created = await Promise.all([create(), create()]);
+        assert.deepEqual(
+          created.map((response) => response.status),
+          [201, 201],
+        );
+        assert.deepEqual(created.map(({ data }) => data.username).sort(), ['temp50', 'temp51']);
+        assert.deepEqual(created.map(({ data }) => data.studentId).sort(), [
+          '2077000051',
+          '2077000052',
+        ]);
+        assert.ok(created[0].data.initialPassword !== created[1].data.initialPassword);
+        for (const { data, headers } of created) {
+          assert.match(headers.get('Cache-Control'), /no-store/);
+          assert.deepEqual(Object.keys(data).sort(), [
+            'fullName',
+            'initialPassword',
+            'studentId',
+            'username',
+          ]);
+          const [[stored]] = await pool.execute('SELECT * FROM users WHERE username=?', [
+            data.username,
+          ]);
+          assert.equal(stored.student_id, data.studentId);
+          assert.equal(stored.full_name, data.fullName);
+          assert.equal(stored.role, 'student');
+          assert.equal(stored.identity_type, 'student');
+          assert.equal(stored.is_admin, 0);
+          assert.equal(stored.email, null);
+          assert.equal(stored.grade, '2077');
+          assert.ok(await verifyPasswordAsync(data.initialPassword, stored.password_hash));
+          const credentials = {
+            ...privacyAcknowledgement(),
+            identifier: data.username,
+            password: data.initialPassword,
+          };
+          const result = await request('/auth/login', null, 'POST', {
+            ...credentials,
+            identityType: 'student',
+          });
+          assert.equal(result.status, 200);
+          assert.equal(result.data.user.id, stored.id);
+          assert.equal(
+            (
+              await request('/auth/login', null, 'POST', {
+                ...credentials,
+                identityType: 'teacher',
+              })
+            ).status,
+            401,
+          );
+          assert.equal((await create(stored.id)).status, 403);
+          const list = await request(
+            `${basePath}?identityType=student&source=temp&search=${data.studentId}`,
+            1,
+          );
+          assert.equal(list.status, 200);
+          assert.equal(list.data.total, 1);
+          assert.equal(list.data.entries[0].source, 'temp');
+          assert.equal(list.data.entries[0].claimed, true);
+          assert.ok(!JSON.stringify(list.data).includes(data.initialPassword));
+          assert.ok(!JSON.stringify(list.data).includes(stored.password_hash));
+          const [rows] = await pool.execute(
+            'SELECT id FROM registration_whitelist WHERE student_id=?',
+            [data.studentId],
+          );
+          assert.equal(rows.length, 0);
+        }
+        assert.deepEqual(await getUserById(insertId), original);
       },
     );
   },

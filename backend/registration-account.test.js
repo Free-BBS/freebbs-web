@@ -189,11 +189,12 @@ test('only an in-department student registration can carry a training invitation
   assert.equal(registrationPlan(student, paused).value.trainingInvite, student.trainingInvite);
 });
 
-test('student applicants supply only the three public fields, even if admin metadata is submitted', () => {
+test('student applicants supply their own department only when external, never admin metadata', () => {
   ['student', 'external'].forEach((identityType) => {
     const payload = Object.freeze({
       ...teacher,
       identityType,
+      department: ' 物理系 ',
       entryYear: '2025',
       educationLevel: 'doctor',
     });
@@ -201,9 +202,18 @@ test('student applicants supply only the three public fields, even if admin meta
     assert.deepEqual(evidence, emailRequest(payload).identity);
     assert.deepEqual(evidence, registrationPlan(payload, paused).value.identity);
     assert.equal(evidence.studentId, payload.studentId);
-    assert.equal(evidence.department, '');
+    assert.equal(evidence.department, identityType === 'external' ? '物理系' : '');
     assert.equal(evidence.entryYear, '');
     assert.equal(evidence.educationLevel, '');
     assert.equal(evidence.teacherType, '');
   });
+});
+
+test('external students must supply a department to apply, request a code and register', () => {
+  for (const department of [undefined, '  ', '系'.repeat(129), {}]) {
+    const payload = Object.freeze({ ...teacher, identityType: 'external', department });
+    assert.throws(() => applicationIdentity(payload), /就读院系/);
+    assert.throws(() => emailRequest(payload), /就读院系/);
+    assert.throws(() => registrationPlan(payload, paused), /就读院系/);
+  }
 });

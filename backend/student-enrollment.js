@@ -2,7 +2,7 @@ const {
   RegistrationWhitelistError,
   fingerprintIdentity,
   isStudent,
-  validateIdentity,
+  validateStoredIdentity,
 } = require('./registration-whitelist-identity');
 const { studentMetadata } = require('./student-number');
 
@@ -19,14 +19,14 @@ function checkRequest(body, actorId, revision) {
 }
 
 function enrollmentInput(row, ownerId, identityType, newNumber) {
-  const origin = validateIdentity({
+  const origin = validateStoredIdentity({
     identityType,
     studentId: row.student_id,
     fullName: row.full_name,
     email: row.email,
     ...studentMetadata({ studentId: row.student_id }),
   });
-  const { studentId } = validateIdentity({ ...origin, studentId: newNumber });
+  const { studentId } = validateStoredIdentity({ ...origin, studentId: newNumber });
   if (studentId === origin.studentId) throw conflict('请填写不同于原学号的另一学号');
   return { ownerId, origin, studentId };
 }
@@ -86,7 +86,7 @@ function planStudentStage({ ownerId, origin, studentId }, users, entries) {
     entryYear: existing?.entry_year,
     educationLevel: existing?.education_level,
   });
-  const data = validateIdentity({ ...origin, studentId, ...metadata });
+  const data = validateStoredIdentity({ ...origin, studentId, ...metadata });
   return { data, existing };
 }
 

@@ -35,6 +35,7 @@
         "backend/student-number.js",
         "backend/roster-people.js",
         "backend/claimed-student-roster.js",
+        "backend/student-roster-update.js",
         "public/auth-identity-model.js",
         "public/registration-whitelist-model.js"
       ],

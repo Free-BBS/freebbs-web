@@ -99,11 +99,19 @@ function setMessage(message) {
   authMessage.textContent = message || '';
 }
 
-function renderEligibilityNote(hint = '') {
+function renderEligibilityNote() {
   const note = document.getElementById('registration-eligibility-note');
-  note.dataset.mismatch = String(Boolean(hint));
-  note.textContent = hint || model.describe(authState).eligibility;
-  if (hint) note.scrollIntoView?.({ block: 'center' });
+  note.dataset.mismatch = String(authState.requesting);
+  note.textContent = model.describe(authState).eligibility;
+  if (authState.requesting) note.scrollIntoView?.({ block: 'center' });
+}
+
+function changeReviewMode() {
+  authState = model.toggleApplication(authState);
+  for (const id of registrationFields) clearRegistrationFieldError(id);
+  document.getElementById('auth-community-agreement').checked = false;
+  setEmailCodeStatus('');
+  renderIdentityPage(authState);
 }
 
 function renderIdentityPage(state) {
@@ -123,6 +131,7 @@ function renderIdentityPage(state) {
     input.required = required;
   }
   document.getElementById('auth-full-name-label').textContent = view.nameLabel;
+  document.getElementById('auth-department-label').textContent = view.departmentLabel;
   document.getElementById('auth-email-label').textContent = view.emailLabel;
   document.getElementById('auth-email').placeholder = view.emailPlaceholder;
   document.getElementById('auth-student-id-label').textContent = view.numberLabel;
@@ -134,9 +143,9 @@ function renderIdentityPage(state) {
   for (const id of ['auth-email-code', 'auth-username', 'auth-password', 'auth-password-confirm']) {
     document.getElementById(id).disabled = state.requesting;
   }
-  requestToggle.textContent = view.toggle;
-  requestToggle.setAttribute('aria-pressed', String(state.requesting));
+  requestToggle.hidden = !state.requesting;
   authSubmit.textContent = view.submit;
+  authSubmit.hidden = state.submitted;
   renderEligibilityNote();
 }
 
@@ -150,21 +159,8 @@ function initializeIdentityPage() {
   }
   renderIdentityPage(authState);
   requestToggle?.addEventListener('click', () => {
-    if (authSubmit.disabled || emailCodeSending) return;
-    authState = model.toggleApplication(authState);
-    renderIdentityPage(authState);
-    initializeAuthReturnLinks();
-    if (window.history?.replaceState) {
-      const href = model.authLink(authState, {
-        href: window.location.href,
-        origin: window.location.origin,
-        next: activityReturnPath(),
-      });
-      window.history.replaceState(window.history.state, '', href);
-    }
-    for (const id of registrationFields) clearRegistrationFieldError(id);
-    document.getElementById('auth-community-agreement').checked = false;
-    setEmailCodeStatus('');
+    if (!authState.requesting || authSubmit.disabled || emailCodeSending) return;
+    changeReviewMode();
     document.getElementById('auth-full-name').focus();
   });
 }
@@ -224,10 +220,13 @@ function showRegistrationError(error, snapshot) {
   if (authMode !== 'register') return false;
   const feedback = model.registrationError(authState, error, snapshot, registrationSnapshot());
   if (!feedback) return false;
+  if (feedback.review) {
+    changeReviewMode();
+    return true;
+  }
   setRegistrationFieldError(feedback.fields, feedback.message);
   setMessage('');
   document.getElementById(feedback.fields[0])?.focus();
-  if (feedback.hint) renderEligibilityNote(feedback.hint);
   return true;
 }
 
@@ -243,19 +242,20 @@ function setEmailCodeStatus(message) {
 }
 
 if (authForm?.dataset.authMode === 'register') {
-  for (const id of registrationFields) {
+  registrationFields.forEach((id) => {
     const input = document.getElementById(id);
     const clear = () => {
       clearRegistrationFieldError(id);
       if (id === 'auth-password') clearRegistrationFieldError('auth-password-confirm');
       if (identityFields.includes(id)) {
+        if (authState.requesting) changeReviewMode();
         document.getElementById('auth-email-code').value = '';
         setEmailCodeStatus('');
       }
     };
     input?.addEventListener('input', clear);
     input?.addEventListener('change', clear);
-  }
+  });
 }
 
 function refreshEmailCodeCountdown() {
@@ -396,7 +396,7 @@ async function submitLogin(state) {
 
 async function handleAuthSubmit(event) {
   event.preventDefault();
-  if (authSubmit.disabled) return;
+  if (authSubmit.disabled || authState.submitted || emailCodeSending) return;
   const state = authState;
   const { mode } = state;
   const submittedFields = mode === 'register' ? registrationSnapshot() : null;
@@ -412,6 +412,9 @@ async function handleAuthSubmit(event) {
   try {
     if (mode === 'register' && model.registrationStep(state) === 'apply') {
       const result = await post(plan.path, plan.body);
+      if (state !== authState) return;
+      authState = model.applicationSent(state);
+      renderIdentityPage(authState);
       setMessage(result.message || '白名单申请已提交，核实通过后请返回注册。');
       return;
     }

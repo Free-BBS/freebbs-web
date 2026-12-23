@@ -3,7 +3,7 @@ const {
   fingerprintIdentity,
   isStudent,
   RegistrationWhitelistError,
-  validateIdentity,
+  validateStoredIdentity,
 } = require('./registration-whitelist-identity');
 const { studentMetadata } = require('./student-number');
 
@@ -44,7 +44,7 @@ function enrollment(rows) {
     return null;
   if (current && rosterEmail && accountEmail && rosterEmail !== accountEmail) return null;
   try {
-    return validateIdentity({
+    return validateStoredIdentity({
       identityType: first.identity_type,
       studentId,
       fullName,

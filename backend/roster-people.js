@@ -44,7 +44,7 @@ function ownerOf(row, index) {
     const user = index.ids.get(row.claimed_user_id);
     return user ? { user } : { issue: '原关联账号不存在，请核对历史记录。' };
   }
-  if (application(row)) return {};
+  if (application(row) || row.identity_type === 'alumni') return {};
   const student = isStudent(row.identity_type);
   const id = student && number(row.student_id);
   const address = mail(row.email);
@@ -87,6 +87,7 @@ function asEntry(row, owner) {
   });
   return {
     ...entry,
+    ...(row.identity_type === 'alumni' ? { email: '', studentId: '' } : {}),
     ...(user?.username ? { username: user.username } : {}),
     ...(testing(user) ? { source: 'temp' } : {}),
     ...(matched ? { accountMatch: true } : {}),
@@ -171,7 +172,8 @@ function groupsFor(type, rows, users) {
     .filter((row) => row.identity_type === type)
     .map((row) => {
       const owner = ownerOf(row, index);
-      return { key: owner.user && ownerKey(owner.user.id), entry: asEntry(row, owner) };
+      const alumni = type === 'alumni' && row.alumni_group_id && `alumni:${row.alumni_group_id}`;
+      return { key: owner.user ? ownerKey(owner.user.id) : alumni, entry: asEntry(row, owner) };
     });
   const linked = Map.groupBy(
     records.filter((item) => item.key),
@@ -244,7 +246,7 @@ function rosterPeople(query, rows, users, directory = true) {
   const candidates = requests
     ? rows
         .filter((row) => application(row) && row.identity_type === type)
-        .map((row) => [entryFromRow(row)])
+        .map((row) => [asEntry(row, {})])
     : sorted;
   const filtered = candidates.flatMap((stages) => {
     const entry = stages.find((stage) => matchesFilter(stage, query));

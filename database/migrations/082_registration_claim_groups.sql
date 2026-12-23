@@ -11,3 +11,16 @@ SET @merge_ddl = IF(
 PREPARE merge_stmt FROM @merge_ddl;
 EXECUTE merge_stmt;
 DEALLOCATE PREPARE merge_stmt;
+
+-- Only an explicitly grouped alumni import links distinct enrollments.
+SET @alumni_ddl = IF(
+  EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE()
+         AND table_name = 'registration_whitelist' AND column_name = 'alumni_group_id'),
+  'SELECT 1',
+  'ALTER TABLE registration_whitelist
+     ADD COLUMN alumni_group_id BIGINT UNSIGNED NULL,
+     ADD INDEX idx_whitelist_alumni_group (alumni_group_id)'
+);
+PREPARE merge_stmt FROM @alumni_ddl;
+EXECUTE merge_stmt;
+DEALLOCATE PREPARE merge_stmt;
