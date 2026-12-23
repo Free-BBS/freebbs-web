@@ -208,3 +208,43 @@ test('file, list, mode and preview token constrain spreadsheet confirmation', ()
   );
   assert.equal(decide(model.uploadRequest, apply(checked, { kind: 'submit' }), commit), null);
 });
+
+test('reviewed rosters bind both append and replacement to one explicit preview', () => {
+  const file = { name: 'roster.xlsx', size: 1024 };
+  for (const mode of ['append', 'replace']) {
+    const draft = { mode, file, reviewed: true, commit: false };
+    const commit = { ...draft, commit: true };
+    const state = run({ kind: 'upload' }, { kind: 'mode', mode, reviewed: true });
+    const params = { identityType: 'student', mode, reviewed: '1' };
+    assert.deepEqual(decide(model.uploadRequest, state, draft).params, { ...params, preview: '1' });
+    const preview = {
+      kind: 'preview',
+      version: state.dialog.version,
+      file,
+      mode,
+      reviewed: true,
+      result: { imported: 1, duplicates: 0, deactivate: 0, activated: 0, token: 'checked' },
+    };
+    const checked = apply(state, preview);
+    assert.deepEqual(decide(model.uploadRequest, checked, commit).params, {
+      ...params,
+      token: 'checked',
+    });
+    assert.ok(decide(model.uploadRequest, checked, { ...commit, reviewed: false }).error);
+    const reset = apply(checked, { kind: 'mode', mode, reviewed: false });
+    assert.equal(reset.dialog.preview, null);
+    assert.equal(apply(reset, preview).dialog.preview, null);
+    assert.ok(decide(model.uploadRequest, reset, { ...commit, reviewed: false }).error);
+    for (const result of [{ activated: '0' }, { activated: -1 }, { token: '' }]) {
+      const invalid = apply(state, { ...preview, result: { ...preview.result, ...result } });
+      assert.equal(decide(model.uploadView, invalid).ready, false);
+      assert.match(invalid.dialog.error, /重新预检/);
+    }
+    for (const list of ['external', 'alumni']) {
+      const other = apply(apply(checked, { kind: 'select', list }), { kind: 'upload' });
+      const forged = apply(other, { kind: 'mode', mode, reviewed: true });
+      assert.equal(decide(model.uploadView, forged).reviewed, false);
+      assert.ok(decide(model.uploadRequest, forged, draft).error);
+    }
+  }
+});

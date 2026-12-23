@@ -63,7 +63,7 @@
         </nav>
         <div class="auth-intro auth-eligibility">
           <p id="registration-eligibility-note" aria-live="polite">
-            请用本系学生白名单登记的姓名、学号和邮箱核验身份。
+            请填写姓名、学号和邮箱。原有白名单只核对已登记项，缺项在注册时补齐，无需再次申请。
           </p>
           <button type="button" id="auth-request-toggle" aria-pressed="false">
             申请加入白名单
@@ -99,6 +99,7 @@
           class="auth-form auth-form-register"
           id="auth-page-form"
           data-auth-mode="register"
+          method="post"
           novalidate
         >
           <section aria-labelledby="auth-identity-title">
@@ -475,7 +476,7 @@
     <script src="/wien-oscillator-model.js"></script>
     <script src="/auth-challenge.js"></script>
     <script src="/privacy-consent.js"></script>
-    <script src="/auth-identity-model.js?v=20261222-identities"></script>
-    <script src="/auth.js?v=20261222-identity-model"></script>
+    <script src="/auth-identity-model.js?v=20261223-compat"></script>
+    <script src="/auth.js?v=20261223-compat"></script>
   </body>
 </html>

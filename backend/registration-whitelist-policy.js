@@ -57,32 +57,89 @@ function registrationMatch(input) {
   const identity = validateRegistrationIdentity(input);
   const { identityType, email, fullName } = identity;
   const { clause, values } = evidence(identity);
+  const exact = `identity_type = ? AND email = ? AND full_name = ? AND ${clause}`;
+  const available = "status = 'active' AND active = 1 AND claimed_user_id IS NULL";
+  // Only untouched rows restored by migration 081 can use the old template's
+  // optional columns. A new roster always requires the full student triple.
+  const original = `identity_type = 'student' AND source = 'legacy' AND revision = 3
+      AND reviewed_at IS NULL AND reviewed_by IS NULL
+      AND (NULLIF(student_id, '') IS NULL OR student_id = ?)
+      AND (NULLIF(full_name, '') IS NULL OR full_name = ?)
+      AND (NULLIF(email, '') IS NULL OR email = ?)
+      AND COALESCE(NULLIF(student_id, ''), NULLIF(full_name, ''), NULLIF(email, '')) IS NOT NULL`;
+  const student = identityType === 'student';
   return {
     identityType,
-    where: `identity_type = ? AND email = ? AND full_name = ? AND ${clause}
-        AND status = 'active' AND active = 1 AND claimed_user_id IS NULL`,
-    params: [identityType, email, fullName, ...values],
+    identity,
+    where: `${student ? `((${exact}) OR (${original}))` : exact} AND ${available}`,
+    params: [
+      identityType,
+      email,
+      fullName,
+      ...values,
+      ...(student ? [identity.studentId, fullName, email] : []),
+    ],
   };
 }
 
-function matchedEntry(type, rows) {
-  const [row] = rows;
+function admissionDenied() {
+  throw new RegistrationWhitelistError(
+    '该身份不在可注册白名单中，请核对所选身份和预留信息，或提交核实申请',
+    {
+      status: 403,
+      code: 'registration_not_whitelisted',
+    },
+  );
+}
+
+function matchedEntry(type, rows, identity) {
   if (
-    rows.length !== 1 ||
-    row.claimed_user_id != null ||
-    row.status !== 'active' ||
-    !row.active ||
-    row.identity_type !== type ||
-    (type === 'teacher' && !Object.hasOwn(staff, row.teacher_type))
+    !rows.length ||
+    rows.some(
+      (row) =>
+        row.claimed_user_id != null ||
+        row.status !== 'active' ||
+        !row.active ||
+        row.identity_type !== type ||
+        (type === 'teacher' && !Object.hasOwn(staff, row.teacher_type)),
+    )
   )
-    throw new RegistrationWhitelistError(
-      '该身份不在可注册白名单中，请核对所选身份和预留信息，或提交核实申请',
-      {
-        status: 403,
-        code: 'registration_not_whitelisted',
-      },
-    );
-  return entryFromRow(row);
+    return admissionDenied();
+  if (type !== 'student') return rows.length === 1 ? entryFromRow(rows[0]) : admissionDenied();
+
+  const fields = ['studentId', 'fullName', 'email'];
+  const entries = rows.map(entryFromRow);
+  const masks = entries.map((entry) => fields.filter((key) => entry[key]).join(','));
+  // Seven non-empty subsets of the three fields are possible. Reject ambiguous
+  // duplicates, and require every populated field on each matched row to agree.
+  if (
+    new Set(masks).size !== entries.length ||
+    masks.includes('') ||
+    entries.some(
+      (entry, index) =>
+        fields.some((key) => entry[key] && entry[key] !== identity[key]) ||
+        (fields.some((key) => !entry[key]) &&
+          (entry.source !== 'legacy' ||
+            entry.revision !== 3 ||
+            rows[index].reviewed_by != null ||
+            rows[index].reviewed_at != null)),
+    )
+  )
+    return admissionDenied();
+
+  const complete = entries.find((entry) => fields.every((key) => entry[key]));
+  if (complete && entries.length === 1) return complete;
+  const primary = complete || entries[0];
+  const claims = entries.map(({ id, revision }) => ({ id, revision }));
+  return {
+    ...primary,
+    studentId: identity.studentId,
+    fullName: identity.fullName,
+    email: identity.email,
+    claims,
+    backfill: !complete,
+    registrationBinding: hash('sha256', JSON.stringify([fingerprintIdentity(identity), claims])),
+  };
 }
 
 // Separate keys stop unreviewed applications from reserving an administrator's
@@ -194,6 +251,7 @@ function prepareImport(
     mode = 'append',
     actorId = null,
     preview = false,
+    reviewed = false,
     token,
     rowNumbers = [],
   } = {},
@@ -201,13 +259,18 @@ function prepareImport(
   const type = listType(identityType);
   if (!['append', 'replace'].includes(mode))
     throw new RegistrationWhitelistError('导入模式必须为 append 或 replace');
+  if (typeof reviewed !== 'boolean') throw new RegistrationWhitelistError('无效的核实选项');
+  if (reviewed && !['student', 'teacher'].includes(type))
+    throw new RegistrationWhitelistError('只有本系学生和教师名单支持已核实导入');
+  if (reviewed && (!Number.isSafeInteger(actorId) || actorId < 1))
+    throw new RegistrationWhitelistError('已核实导入需要管理员身份', { status: 403 });
   if (!identities?.length) throw new RegistrationWhitelistError('名单不能为空');
   const values = identities.map((data) => {
     if (data.identityType !== undefined && data.identityType !== type)
       throw new RegistrationWhitelistError('请选择与记录相同的白名单类别');
     return validateIdentity({ ...data, identityType: type });
   });
-  return { type, mode, actorId, preview, token, rowNumbers, values };
+  return { type, mode, actorId, preview, reviewed, token, rowNumbers, values };
 }
 
 // A map built in reverse order retains the first row for each key, including
@@ -224,15 +287,31 @@ function duplicateFields(values) {
 }
 
 function planImport(input, records, current = []) {
-  const { type, mode, actorId, preview, token, rowNumbers, values } = input;
+  const { type, mode, actorId, preview, reviewed, token, rowNumbers, values } = input;
   const candidates = candidateIndex(records);
   const repeats = duplicateFields(values);
   const decisions = values.map((data, i) => {
     try {
       if (repeats[i]) throw conflict('学号或邮箱在本批名单中重复');
       const { duplicate, existingUser } = checkCandidates(data, candidates(data));
+      const activate =
+        reviewed &&
+        duplicate?.status === 'pending' &&
+        duplicate.claimed_user_id == null &&
+        duplicate.source !== 'application';
+      // An existing row retains its own metadata. Validate it before changing only its status.
+      if (activate) validateIdentity(entryFromRow(duplicate));
       return {
         retained: duplicate?.id,
+        snapshot: [
+          duplicate?.id,
+          duplicate?.revision,
+          duplicate?.status,
+          duplicate?.source,
+          duplicate?.claimed_user_id,
+          existingUser,
+        ],
+        activation: activate ? { id: duplicate.id, existingUser } : null,
         addition:
           !duplicate || isUnreviewedApplication(duplicate)
             ? { data, existingUser, application: duplicate?.id }
@@ -253,23 +332,31 @@ function planImport(input, records, current = []) {
       { errors, status: 409 },
     );
   const additions = decisions.map((item) => item.addition).filter(Boolean);
+  const activations = decisions.map((item) => item.activation).filter(Boolean);
   const retained = new Set(decisions.map((item) => item.retained));
   // Only active rows in the selected list are in the replacement snapshot.
   const removed =
-    mode === 'replace' ? current.filter((row) => !retained.has(row.id)).map((row) => row.id) : [];
-  const signature =
     mode === 'replace'
-      ? hash('sha256', JSON.stringify([type, actorId, values, current, additions]))
+      ? current
+          .filter((row) => !retained.has(row.id) && (!reviewed || row.claimed_user_id == null))
+          .map((row) => row.id)
+      : [];
+  const snapshots = decisions.map((item) => item.snapshot);
+  const signature =
+    mode === 'replace' || reviewed
+      ? hash('sha256', JSON.stringify([type, mode, reviewed, actorId, values, current, snapshots]))
       : undefined;
-  if (!preview && mode === 'replace' && signature !== token)
-    throw conflict('名单或文件发生变化，请先重新预检并确认替换范围');
+  if (!preview && signature !== token)
+    throw conflict('名单、文件或导入选项发生变化，请重新预检并确认导入范围');
   return {
     removed,
     inserts: additions.filter((item) => !item.application),
     adoptions: additions.filter((item) => item.application),
+    activations,
     summary: {
       imported: additions.length,
-      duplicates: values.length - additions.length,
+      ...(reviewed ? { activated: activations.length } : {}),
+      duplicates: values.length - additions.length - activations.length,
       mode,
       deactivate: removed.length,
       preview,

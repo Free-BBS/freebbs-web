@@ -291,6 +291,7 @@ function harness(mode = 'register', next = '', options = {}) {
       };
     },
   });
+  if (options.legacyBrowser) vm.runInContext('delete Object.hasOwn', context);
   for (const file of [
     'wien-oscillator-model.js',
     'auth-challenge.js',
@@ -321,6 +322,43 @@ function harness(mode = 'register', next = '', options = {}) {
     },
   };
 }
+
+test('auth forms keep credentials out of URLs if scripts fail to initialize', () => {
+  for (const mode of ['login', 'register', 'remake']) {
+    const form = readPublic(`${mode}.html`).match(/<form\b[^>]*id="auth-page-form"[^>]*>/)?.[0];
+    assert.match(form, /\bmethod="post"/i);
+  }
+});
+
+test('browsers without Object.hasOwn can log in, request registration mail and reset passwords', async () => {
+  const options = { legacyBrowser: true };
+  const login = harness('login', '', options);
+  login.responses.push({ body: { token: 'existing-account', user: {} } });
+  await login.submit();
+  assert.ok(login.requests[0].url.endsWith('/auth/login'));
+  assert.equal(login.requests[0].body.identityType, 'student');
+  assert.equal(login.requests[0].body.privacyAccepted, true);
+  assert.equal(login.storage.get(tokenKey), 'existing-account');
+
+  const registration = harness('register', '', { ...options, identity: 'constructor' });
+  registration.responses.push({ body: {} });
+  await registration.element('send-email-code').dispatch('click');
+  assert.ok(registration.requests[0].url.endsWith('/auth/send-email-code'));
+  assert.equal(registration.requests[0].body.identityType, 'student');
+
+  for (const method of ['username', 'studentId']) {
+    const reset = harness('remake', '', options);
+    reset.element('auth-reset-method').value = method;
+    reset.element('auth-reset-identifier').value = 'reader';
+    reset.responses.push({ body: {} }, { body: { token: 'reset-token', user: {} } });
+    await reset.element('send-email-code').dispatch('click');
+    await reset.submit();
+    const identity = method === 'username' ? { identifier: 'reader' } : { studentId: '2026012345' };
+    assert.deepEqual(reset.requests[0].body, { email: 'reader@example.test', ...identity });
+    assert.ok(reset.requests[1].url.endsWith('/auth/reset-password'));
+    assert.equal(reset.storage.get(tokenKey), 'reset-token');
+  }
+});
 
 test('registration declares an adjacent accessible error for each editable field', () => {
   const html = readPublic('register.html');

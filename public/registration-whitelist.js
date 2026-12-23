@@ -162,7 +162,7 @@
     find('.whitelist-fields').replaceChildren(...view.fields.map(fieldControl));
     item('tip').textContent = view.tip;
     record.elements.confirmed.required = view.confirm;
-    find('.whitelist-confirm').hidden = !view.confirm;
+    record.querySelector('.whitelist-confirm').hidden = !view.confirm;
     const submitButton = record.querySelector('[type="submit"]');
     submitButton.textContent = view.submit;
     submitButton.classList.toggle('whitelist-danger', view.danger);
@@ -175,6 +175,8 @@
   function renderUpload(view) {
     find('h3').textContent = view.title;
     item('upload-rule').textContent = view.rule;
+    item('reviewed').hidden = !view.allowReviewed;
+    upload.elements.reviewed.checked = view.reviewed;
     item('mode-help').textContent = view.help;
     item('import').hidden = !view.ready;
     item('import').textContent = view.label;
@@ -237,6 +239,7 @@
           kind: 'preview',
           version,
           mode: spec.params.mode,
+          reviewed: spec.params.reviewed === '1',
           file: spec.body,
           result,
         });
@@ -280,6 +283,7 @@
       model.uploadRequest(state, {
         commit,
         mode: upload.elements.mode.value,
+        reviewed: upload.elements.reviewed.checked,
         file: upload.elements.file.files[0],
       }),
     );
@@ -310,8 +314,13 @@
     event.preventDefault();
     dispatch({ kind: 'close' });
   });
-  upload.addEventListener('change', () =>
-    dispatch({ kind: 'mode', mode: upload.elements.mode.value }),
+  upload.addEventListener('change', (event) =>
+    dispatch({
+      kind: 'mode',
+      mode: upload.elements.mode.value,
+      reviewed: upload.elements.reviewed.checked,
+      fileChanged: event.target === upload.elements.file,
+    }),
   );
   onSubmit(upload, () => sheet(false));
   onSubmit(record, () => {

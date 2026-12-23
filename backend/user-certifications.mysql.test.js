@@ -1141,6 +1141,82 @@ test(
     );
 
     await t.test(
+      'old incomplete student entries need no second review and are filled only on verified signup',
+      async () => {
+        const fields = {
+          identityType: 'student',
+          studentId: '2024018023',
+          fullName: '原名单测试',
+          email: 'roster-only@example.test',
+        };
+        const saved = [{ studentId: fields.studentId }, { fullName: fields.fullName }];
+        await pool.query(
+          `INSERT INTO registration_whitelist
+         (fingerprint,student_id,full_name,source,status,revision,active) VALUES ?`,
+          [
+            saved.map((part) => [
+              fingerprintIdentity(part),
+              part.studentId || null,
+              part.fullName || null,
+              'legacy',
+              'incomplete',
+              2,
+              0,
+            ]),
+          ],
+        );
+        await ensureRegistrationWhitelistTables({ getConnection: () => pool.getConnection() });
+        const post = (endpoint, body) => request(`/auth/${endpoint}`, null, 'POST', body);
+        const readRows = async () =>
+          (
+            await pool.execute(
+              'SELECT * FROM registration_whitelist WHERE student_id=? OR full_name=? ORDER BY id',
+              [fields.studentId, fields.fullName],
+            )
+          )[0];
+        const original = await readRows();
+        assert.equal(original.length, 2);
+        assert.ok(original.every((r) => r.status === 'active' && !r.claimed_user_id && !r.email));
+        assert.equal(
+          (await post('send-email-code', { ...fields, identityType: 'external' })).status,
+          403,
+        );
+        const sent = await post('send-email-code', fields);
+        assert.equal(sent.status, 200, JSON.stringify(sent.data));
+        assert.equal(sentVerificationEmails.at(-1).email, fields.email);
+        const account = {
+          ...fields,
+          ...agreement,
+          username: 'roster_legacy',
+          password: 'integration-only',
+          emailCode: '123456',
+        };
+        assert.equal((await post('register', { ...account, emailCode: '000000' })).status, 400);
+        assert.equal((await post('register', { ...account, fullName: '更改了姓名' })).status, 400);
+        assert.deepEqual(await readRows(), original);
+        const created = await post('register', account);
+        assert.equal(created.status, 201, JSON.stringify(created.data));
+        const rows = await readRows();
+        assert.equal(rows[0].fingerprint, fingerprintIdentity(fields));
+        assert.equal(rows[0].full_name, fields.fullName);
+        assert.equal(rows[0].email, fields.email);
+        assert.ok(rows.every((row) => row.claimed_user_id === created.data.user.id));
+        assert.equal((await post('register', account)).status, 403);
+        assert.equal(
+          (
+            await post('login', {
+              ...privacyAcknowledgement(),
+              identityType: 'student',
+              identifier: fields.email,
+              password: account.password,
+            })
+          ).status,
+          200,
+        );
+      },
+    );
+
+    await t.test(
       'all four identities require verification with questions paused and retain previous logins',
       async () => {
         assert.deepEqual((await request('/auth/registration-options')).data, {

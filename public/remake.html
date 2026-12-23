@@ -26,7 +26,12 @@
     <main class="auth-page-shell">
       <section class="auth-page-panel" aria-labelledby="auth-page-title">
         <h1 class="auth-page-title" id="auth-page-title">找回密码</h1>
-        <form class="auth-form auth-form-register" id="auth-page-form" data-auth-mode="remake">
+        <form
+          class="auth-form auth-form-register"
+          id="auth-page-form"
+          data-auth-mode="remake"
+          method="post"
+        >
           <label class="auth-field"
             ><span>找回方式</span
             ><select id="auth-reset-method">
@@ -177,7 +182,7 @@
     <script src="/typography.js"></script>
     <script src="/username-guard.js"></script>
     <script src="/privacy-consent.js"></script>
-    <script src="/auth-identity-model.js?v=20261222-identities"></script>
-    <script src="/auth.js?v=20261222-identity-model"></script>
+    <script src="/auth-identity-model.js?v=20261223-compat"></script>
+    <script src="/auth.js?v=20261223-compat"></script>
   </body>
 </html>
