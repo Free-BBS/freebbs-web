@@ -1564,8 +1564,15 @@ test('teachers provide their name, department and work email without choosing a 
 test('registration and applications explain processing before the form without changing login consent', () => {
   const page = readPublic('register.html');
   const notice = page.slice(page.indexOf('auth-admission-notice'), page.indexOf('<form'));
-  assert.match(notice, /不会自动提交申请/);
-  assert.match(notice, /只在核验和资格管理所需期间保存/);
-  assert.match(notice, /mailto:feedback@free-bbs.cn/);
+  const paragraphs = [...notice.matchAll(/<p>([\s\S]*?)<\/p>/g)].map(([, text]) =>
+    text.replace(/<[^>]+>/g, '').trim(),
+  );
+  assert.deepEqual(paragraphs, [
+    '本站用您填写的身份资料核对院系或管理员提供的名单。',
+    '学生需提供姓名、学号和清华邮箱；教师需提供姓名、院系和工作邮箱；系友需提供姓名、在系培养阶段、入学年份及长期邮箱，原学号选填。',
+    '本站记录申请来源、核验和名额使用情况，供账号系统及必要的管理员核对，不公开展示名单。相关资料只在核验和资格管理所需期间保存。',
+    '如需核查、更正或申请删除资料，请联系feedback@free-bbs.cn。',
+  ]);
+  assert.match(notice, /href="mailto:feedback@free-bbs\.cn"/);
   assert.doesNotMatch(readPublic('login.html'), /auth-admission-notice/);
 });
