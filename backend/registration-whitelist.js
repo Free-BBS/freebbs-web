@@ -12,6 +12,12 @@ const MAX_ROWS = 10000;
 const XLSX_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const TEMPLATE_PATH = path.join(__dirname, 'assets', 'registration-whitelist-template.xlsx');
 const schemaPromises = new WeakMap();
+// Migration 079 moved formerly active legacy rows to pending/incomplete at revision 2.
+// Limit the rollback to that snapshot and the active student list.
+const STUDENT_ELIGIBILITY = `identity_type = 'student' AND (
+  (active = 1 AND status = 'active')
+  OR (source = 'legacy' AND revision = 2 AND status IN ('pending', 'incomplete'))
+)`;
 const MATCH_SQL = `(student_id IS NULL OR BINARY student_id = BINARY ?)
   AND (full_name IS NULL OR BINARY full_name = BINARY ?)
   AND (email IS NULL OR BINARY email = BINARY ?)`;
@@ -81,7 +87,7 @@ async function assertRegistrationWhitelisted(database, identity, { lock = false 
   if (lock) await lockWhitelist(database);
   const [entries] = await database.execute(
     `SELECT id, claimed_user_id FROM registration_whitelist
-     WHERE active = 1 AND ${MATCH_SQL} ORDER BY id${lock ? ' FOR UPDATE' : ''}`,
+     WHERE ${STUDENT_ELIGIBILITY} AND ${MATCH_SQL} ORDER BY id${lock ? ' FOR UPDATE' : ''}`,
     identityParameters(identity),
   );
   if (!entries.length || !entries.some((entry) => entry.claimed_user_id == null)) {
@@ -101,7 +107,7 @@ async function claimRegistrationWhitelist(connection, identity, userId) {
   await assertRegistrationWhitelisted(connection, identity, { lock: true });
   const [result] = await connection.execute(
     `UPDATE registration_whitelist SET claimed_user_id = ?, claimed_at = CURRENT_TIMESTAMP
-     WHERE active = 1 AND claimed_user_id IS NULL AND ${MATCH_SQL}`,
+     WHERE ${STUDENT_ELIGIBILITY} AND claimed_user_id IS NULL AND ${MATCH_SQL}`,
     [userId, ...identityParameters(identity)],
   );
   if (!result.affectedRows) {
@@ -321,13 +327,22 @@ async function importRegistrationWhitelist(pool, identities, { mode = 'append', 
   try {
     await connection.beginTransaction();
     await lockWhitelist(connection);
-    if (mode === 'replace')
-      await connection.execute('UPDATE registration_whitelist SET active = 0 WHERE active = 1');
+    if (mode === 'replace') {
+      await connection.execute(
+        `UPDATE registration_whitelist SET active = 0, status = 'disabled', revision = revision + 1
+         WHERE ${STUDENT_ELIGIBILITY}`,
+      );
+    }
     for (const identity of identities) {
       const parameters = identityParameters(identity).map((value) => value || null);
       await connection.execute(
-        `INSERT INTO registration_whitelist (fingerprint, student_id, full_name, email, created_by)
-         VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE active = 1`,
+        `INSERT INTO registration_whitelist
+           (fingerprint, student_id, full_name, email, created_by, identity_type, status, active, source)
+         VALUES (?, ?, ?, ?, ?, 'student', 'active', 1, 'admin')
+         ON DUPLICATE KEY UPDATE
+           active = IF(identity_type = 'student' AND source <> 'application', 1, active),
+           status = IF(identity_type = 'student' AND source <> 'application', 'active', status),
+           revision = IF(identity_type = 'student' AND source <> 'application', revision + 1, revision)`,
         [fingerprintIdentity(identity), ...parameters, actorId || null],
       );
     }
@@ -339,7 +354,8 @@ async function importRegistrationWhitelist(pool, identities, { mode = 'append', 
        AND (w.full_name IS NULL OR BINARY w.full_name = BINARY TRIM(u.full_name))
        AND (w.email IS NULL OR BINARY w.email = BINARY LOWER(TRIM(u.email)))
        SET w.claimed_user_id = u.id, w.claimed_at = CURRENT_TIMESTAMP
-       WHERE w.active = 1 AND w.claimed_user_id IS NULL`,
+       WHERE w.identity_type = 'student' AND w.active = 1 AND w.status = 'active'
+         AND w.claimed_user_id IS NULL`,
     );
     await connection.execute(
       'UPDATE registration_whitelist_state SET updated_at = CURRENT_TIMESTAMP WHERE id = 1',
@@ -360,6 +376,12 @@ function createRegistrationWhitelistRouter({ pool, requireAdmin }) {
     try {
       const user = await requireAdmin(request, response);
       if (!user) return;
+      if (
+        (request.query.identityType !== undefined && request.query.identityType !== 'student') ||
+        request.query.preview !== undefined
+      ) {
+        throw new RegistrationWhitelistError('请刷新管理页面后使用旧版学生名单入口');
+      }
       request.whitelistAdminId = user.id;
       await ensureRegistrationWhitelistTables(pool);
       next();
@@ -381,7 +403,7 @@ function createRegistrationWhitelistRouter({ pool, requireAdmin }) {
         .slice(0, 255);
       const like = `%${search.replace(/[!%_]/g, '!$&')}%`;
       // student_id is ASCII. Keep the shared search pattern in UTF-8 even for Chinese names.
-      const where = `active = 1 AND (? = ''
+      const where = `${STUDENT_ELIGIBILITY} AND (? = ''
         OR CONVERT(student_id USING utf8mb4) COLLATE utf8mb4_bin LIKE ? ESCAPE '!'
         OR full_name LIKE ? ESCAPE '!' OR email LIKE ? ESCAPE '!')`;
       const parameters = [search, like, like, like];
@@ -396,7 +418,7 @@ function createRegistrationWhitelistRouter({ pool, requireAdmin }) {
           parameters,
         ),
         pool.execute(`SELECT COUNT(*) AS total, COALESCE(SUM(claimed_user_id IS NOT NULL), 0) AS claimed
-          FROM registration_whitelist WHERE active = 1`),
+          FROM registration_whitelist WHERE ${STUDENT_ELIGIBILITY}`),
       ]);
       response.set('Cache-Control', 'no-store').json({
         entries: rows.map((row) => ({
@@ -440,9 +462,11 @@ function createRegistrationWhitelistRouter({ pool, requireAdmin }) {
       connection = await pool.getConnection();
       await connection.beginTransaction();
       await lockWhitelist(connection);
-      await connection.execute('UPDATE registration_whitelist SET active = 0 WHERE id = ?', [
-        request.params.id,
-      ]);
+      await connection.execute(
+        `UPDATE registration_whitelist SET active = 0, status = 'disabled', revision = revision + 1
+         WHERE id = ? AND ${STUDENT_ELIGIBILITY}`,
+        [request.params.id],
+      );
       await connection.commit();
       response.json({ success: true });
     } catch (error) {
