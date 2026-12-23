@@ -16,7 +16,8 @@
       label: '本系学生',
       fields: ['auth-student-id'],
       login: '已有本系学生账号可直接登录。',
-      register: '请用本系学生白名单登记的姓名、学号和邮箱核验身份。',
+      register:
+        '请填写姓名、学号和邮箱。原有白名单只核对已登记项，缺项在注册时补齐，无需再次申请。',
     },
     external: {
       label: '外系学生',
@@ -59,7 +60,8 @@
   const extraFields = Object.freeze([
     ...new Set(Object.values(identities).flatMap(({ fields }) => fields)),
   ]);
-  const typeFor = (key) => (Object.hasOwn(identities, key) ? key : 'student');
+  const typeFor = (key) =>
+    Object.prototype.hasOwnProperty.call(identities, key) ? key : 'student';
 
   function fromLocation(mode, { pathname, search, hash }) {
     const params = new URLSearchParams(search);

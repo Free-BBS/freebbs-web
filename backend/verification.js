@@ -15,8 +15,9 @@ function hashCode(email, code) {
 
 // Do not accept an email reset code or a code for a different/changed roster entry.
 function registrationCodeHash(entry, code) {
+  const binding = entry.registrationBinding ? `:${entry.registrationBinding}` : '';
   return hashCode(
-    `register:${entry.identityType}:${entry.id}:${entry.revision}:${entry.email}`,
+    `register:${entry.identityType}:${entry.id}:${entry.revision}:${entry.email}${binding}`,
     code,
   );
 }

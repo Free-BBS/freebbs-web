@@ -47,7 +47,11 @@ function inSequence(items, execute) {
 }
 
 async function migrate(pool) {
-  const files = ['025_registration_whitelist.sql', '079_registration_identity_lists.sql'];
+  const files = [
+    '025_registration_whitelist.sql',
+    '079_registration_identity_lists.sql',
+    '081_restore_legacy_student_whitelist.sql',
+  ];
   const migrations = await Promise.all(
     files.map((file) =>
       fs.readFile(path.join(__dirname, '..', 'database', 'migrations', file), 'utf8'),
@@ -106,27 +110,54 @@ async function withWhitelistLock(pool, action) {
 
 // The caller holds the transaction across the final check, user insert and claim.
 async function assertRegistrationWhitelisted(database, identity, { lock = false } = {}) {
-  const { identityType, where, params } = registrationMatch(identity);
+  const match = registrationMatch(identity);
   if (lock) await lockWhitelist(database);
   const [rows] = await database.execute(
-    `SELECT * FROM registration_whitelist WHERE ${where} LIMIT 2${lock ? ' FOR UPDATE' : ''}`,
-    params,
+    `SELECT * FROM registration_whitelist WHERE ${match.where} ORDER BY id LIMIT 8${lock ? ' FOR UPDATE' : ''}`,
+    match.params,
   );
-  return matchedEntry(identityType, rows);
+  const entry = matchedEntry(match.identityType, rows, match.identity);
+  if (entry.backfill) {
+    // A less specific legacy row cannot take another identity's reserved
+    // address or student number. Unreviewed personal applications reserve neither.
+    const [conflicts] = await database.execute(
+      `SELECT id FROM registration_whitelist
+       WHERE (student_id = ? OR email = ?) AND id NOT IN (${rows.map(() => '?').join(',')})
+       AND NOT (source = 'application' AND status IN ('pending','incomplete') AND claimed_user_id IS NULL)
+       LIMIT 1${lock ? ' FOR UPDATE' : ''}`,
+      [entry.studentId, entry.email, ...rows.map(({ id }) => id)],
+    );
+    if (conflicts.length)
+      throw new RegistrationWhitelistError('学号或邮箱与已有名单冲突，请核对预留信息', {
+        status: 409,
+        code: 'whitelist_conflict',
+      });
+  }
+  return entry;
 }
 
 async function claimRegistrationWhitelist(connection, identity, userId) {
   const entry = await assertRegistrationWhitelisted(connection, identity, { lock: true });
-  const [result] = await connection.execute(
-    `UPDATE registration_whitelist SET claimed_user_id = ?, claimed_at = CURRENT_TIMESTAMP, revision = revision + 1
-      WHERE id = ? AND revision = ? AND status = 'active' AND claimed_user_id IS NULL`,
-    [userId, entry.id, entry.revision],
-  );
-  if (result.affectedRows !== 1)
-    throw new RegistrationWhitelistError('该白名单身份已被注册', {
-      status: 409,
-      code: 'registration_identity_claimed',
-    });
+  // Claim every matching old row within the signup transaction. Fill only the
+  // primary row so overlapping records keep distinct fingerprints.
+  const claim = async ({ id, revision }) => {
+    const fill = entry.backfill && id === entry.id;
+    const fields = fill ? 'student_id=?, full_name=?, email=?, fingerprint=?,' : '';
+    const values = fill
+      ? [entry.studentId, entry.fullName, entry.email, fingerprintIdentity(entry)]
+      : [];
+    const [result] = await connection.execute(
+      `UPDATE registration_whitelist SET ${fields} claimed_user_id = ?, claimed_at = CURRENT_TIMESTAMP, revision = revision + 1
+       WHERE id = ? AND revision = ? AND status = 'active' AND active = 1 AND claimed_user_id IS NULL`,
+      [...values, userId, id, revision],
+    );
+    if (result.affectedRows !== 1)
+      throw new RegistrationWhitelistError('该白名单身份已被注册', {
+        status: 409,
+        code: 'registration_identity_claimed',
+      });
+  };
+  await inSequence(entry.claims || [entry], claim);
 }
 
 function recordValues(data, source) {
@@ -146,13 +177,14 @@ function recordValues(data, source) {
 const recordColumns =
   'fingerprint, identity_type, full_name, student_id, email, department, teacher_type, education_level, entry_year';
 
-async function insertPending(connection, records, source, actorId) {
+async function insertEntries(connection, records, source, actorId, reviewed = false) {
+  const reviewer = source === 'admin' && reviewed ? actorId : null;
   const values =
-    '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, IF(? IS NULL, NULL, CURRENT_TIMESTAMP), ?, 0)';
+    '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, IF(? IS NULL, NULL, CURRENT_TIMESTAMP), ?, ?, ?, IF(? IS NULL, NULL, CURRENT_TIMESTAMP))';
   const insertBatch = (batch) =>
     connection.execute(
       `INSERT INTO registration_whitelist
-      (${recordColumns}, source, created_by, claimed_user_id, claimed_at, status, active)
+      (${recordColumns}, source, created_by, claimed_user_id, claimed_at, status, active, reviewed_by, reviewed_at)
       VALUES ${batch.map(() => values).join(',')}`,
       batch.flatMap(({ data, existingUser = null, status = 'pending' }) => [
         ...recordValues(data, source),
@@ -160,7 +192,10 @@ async function insertPending(connection, records, source, actorId) {
         actorId,
         existingUser,
         existingUser,
-        status,
+        reviewer ? 'active' : status,
+        reviewer ? 1 : 0,
+        reviewer,
+        reviewer,
       ]),
     );
   await inSequence(batchesOf(records, 200), insertBatch);
@@ -174,7 +209,7 @@ async function submitWhitelistRequest(pool, identity) {
       `SELECT id FROM registration_whitelist WHERE ${where} LIMIT 1`,
       params,
     );
-    if (!rows.length) await insertPending(connection, [{ data, status }], 'application', null);
+    if (!rows.length) await insertEntries(connection, [{ data, status }], 'application', null);
   });
 }
 
@@ -216,7 +251,11 @@ async function correctRecord(connection, id, data, owner, source = 'admin') {
   );
 }
 
-async function writeImport(connection, { type, actorId }, { removed, inserts, adoptions }) {
+async function writeImport(
+  connection,
+  { type, actorId, reviewed },
+  { removed, inserts, adoptions, activations },
+) {
   const disableBatch = (ids) =>
     connection.execute(
       `UPDATE registration_whitelist SET active=0,status='disabled',reviewed_by=?,reviewed_at=CURRENT_TIMESTAMP,revision=revision+1
@@ -230,9 +269,27 @@ async function writeImport(connection, { type, actorId }, { removed, inserts, ad
       [actorId, application],
     );
   };
+  const activateBatch = (ids) =>
+    connection.execute(
+      `UPDATE registration_whitelist SET active=1,status='active',reviewed_by=?,reviewed_at=CURRENT_TIMESTAMP,revision=revision+1
+       WHERE identity_type=? AND status='pending' AND source<>'application' AND id IN (${ids.map(() => '?').join(',')})`,
+      [actorId, type, ...ids],
+    );
   await inSequence(batchesOf(removed, 300), disableBatch);
-  await insertPending(connection, inserts, 'admin', actorId);
+  await insertEntries(connection, inserts, 'admin', actorId, reviewed);
   await inSequence(adoptions, adopt);
+  if (!reviewed) return;
+  const ids = [
+    ...adoptions.map((item) => item.application),
+    ...activations.filter((item) => item.existingUser == null).map((item) => item.id),
+  ];
+  await inSequence(batchesOf(ids, 300), activateBatch);
+  // A matching pre-existing student account consumes its entry as in individual verification.
+  await inSequence(
+    activations.filter((item) => item.existingUser != null),
+    ({ id, existingUser }) =>
+      writeChange(connection, id, actorId, { kind: 'review', status: 'active' }, existingUser),
+  );
 }
 
 async function importRegistrationWhitelist(pool, identities, options) {
@@ -242,7 +299,7 @@ async function importRegistrationWhitelist(pool, identities, options) {
     const [current] =
       input.mode === 'replace'
         ? await connection.execute(
-            "SELECT id, revision FROM registration_whitelist WHERE identity_type = ? AND status = 'active' ORDER BY id",
+            "SELECT id, revision, claimed_user_id FROM registration_whitelist WHERE identity_type = ? AND status = 'active' ORDER BY id",
             [input.type],
           )
         : [[]];
@@ -367,13 +424,16 @@ function createRegistrationWhitelistRouter({ pool, requireAdmin }) {
         request.body,
         type,
       );
-      const { mode, preview, token } = request.query;
+      const { mode, preview, reviewed, token } = request.query;
       if (preview !== undefined && !['0', '1'].includes(preview))
         throw new RegistrationWhitelistError('无效的预检选项');
+      if (reviewed !== undefined && reviewed !== '1')
+        throw new RegistrationWhitelistError('无效的核实选项');
       const summary = await importRegistrationWhitelist(pool, identities, {
         identityType: type,
         mode,
         preview: preview === '1',
+        reviewed: reviewed === '1',
         token,
         rowNumbers,
         actorId,

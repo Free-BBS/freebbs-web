@@ -146,8 +146,8 @@ test('the static admin page exposes an expanded whitelist entry before learning 
     (script) => new URL(script.src).pathname === '/registration-whitelist-model.js',
   );
   assert.ok(modelIndex > appIndex && modelIndex < whitelistIndex);
-  assert.equal(new URL(scripts[modelIndex].src).searchParams.get('v'), '20261222-lists-3');
-  assert.equal(new URL(scripts[whitelistIndex].src).searchParams.get('v'), '20261222-lists-2');
+  assert.equal(new URL(scripts[modelIndex].src).searchParams.get('v'), '20261223-lists-1');
+  assert.equal(new URL(scripts[whitelistIndex].src).searchParams.get('v'), '20261223-lists-1');
 });
 
 test('the controller starts after asynchronous session restoration without an app init call', async (t) => {
@@ -538,6 +538,21 @@ test('teacher inbox includes incomplete applications and only admins complete th
   assert.equal(h.find('[name="status"] [value="review"]'), null);
 });
 
+test('an active legacy student can supply missing values during registration, while new rosters require all three fields', async (t) => {
+  const entry = { ...record(), status: 'active', source: 'legacy', revision: 3 };
+  const h = await signedIn(t, () => response(payload([entry])));
+  assert.match(h.find('[data-whitelist-rule]').textContent, /同一行填齐姓名、学号和邮箱/);
+  assert.match(h.find('[data-whitelist-rule]').textContent, /原有名单按已登记项核对/);
+  assert.equal(h.find('tbody [data-field="email"]').textContent, '注册时补齐');
+  assert.equal(h.find('tbody [data-field="studentId"]').textContent, '注册时补齐');
+  await h.click('tbody button');
+  assert.match(h.find('[data-whitelist-tip]').textContent, /注册时补齐，无需再次人工核实/);
+  assert.match(h.find('[data-whitelist-tip]').textContent, /仍需验证邮箱/);
+  await h.click('[data-whitelist-close]');
+  await h.click('[data-whitelist-upload]');
+  assert.match(h.find('[data-whitelist-upload-rule]').textContent, /三项必填/);
+});
+
 test('claimed incomplete legacy records can only supply missing values in the editor', async (t) => {
   const entry = {
     ...record(),
@@ -697,6 +712,82 @@ test('replacement transmits preview token and invalidates a preflight after a mo
     post.url,
     '/api/admin/registration-whitelist/v2/import?identityType=external&mode=replace&token=preview-only',
   );
+});
+
+test('only a department student or teacher workbook can opt in to activation, and every file starts unchecked', async (t) => {
+  const h = await signedIn(t, (r) =>
+    response(
+      r.method === 'POST'
+        ? {
+            token: 'review-preview',
+            worksheetName: '本次名单',
+            imported: 4,
+            activated: 2,
+            duplicates: 1,
+            deactivate: 0,
+          }
+        : payload(),
+    ),
+  );
+  const form = h.find('.whitelist-upload-form');
+  const toggle = h.find('[data-whitelist-reviewed]');
+  const confirm = h.find('[data-whitelist-import]');
+  for (const list of ['student', 'teacher', 'external', 'alumni']) {
+    await h.click(`[data-type="${list}"]`);
+    await h.click('[data-whitelist-upload]');
+    assert.equal(form.elements.reviewed.checked, false);
+    selectWorkbook(h.window, form);
+    if (list === 'external' || list === 'alumni') {
+      assert.equal(toggle.hidden, true);
+      await h.submit('.whitelist-upload-form');
+      assert.equal(h.params().has('reviewed'), false);
+      await h.click('[data-whitelist-close]');
+      continue;
+    }
+    assert.equal(toggle.hidden, false);
+    await h.submit('.whitelist-upload-form');
+    assert.equal(h.params().has('reviewed'), false);
+    assert.equal(confirm.hidden, false);
+    await h.click('input[name="reviewed"]');
+    assert.equal(confirm.hidden, true);
+    assert.match(h.find('[data-whitelist-mode-help]').textContent, /仍需验证邮箱/);
+    await h.submit('.whitelist-upload-form');
+    assert.equal(h.params().get('reviewed'), '1');
+    assert.equal(h.params().get('preview'), '1');
+    assert.match(
+      h.find('[data-whitelist-mode-help]').textContent,
+      /第一张工作表“本次名单”预检通过。\n4 条新增生效，2 条待核实转为生效。\n1 条重复，0 条停用/,
+    );
+    assert.match(confirm.textContent, /生效/);
+    selectWorkbook(h.window, form);
+    form.elements.file.dispatchEvent(new h.window.Event('change', { bubbles: true }));
+    assert.equal(form.elements.reviewed.checked, false);
+    assert.equal(confirm.hidden, true);
+    await h.click('input[name="reviewed"]');
+    await h.submit('.whitelist-upload-form');
+    await h.click('[data-whitelist-import]');
+    assert.match(
+      h.requests.at(-2).url,
+      new RegExp(`identityType=${list}&mode=append&reviewed=1&token=review-preview$`),
+    );
+    assert.match(h.find('.whitelist-message').textContent, /4 条新增生效，2 条待核实转为生效/);
+    assert.doesNotMatch(h.find('.whitelist-message').textContent, /请核实新增记录/);
+  }
+});
+
+test('a reviewed workbook cannot be confirmed against a server without activation counts or a token', async (t) => {
+  for (const result of [{ activated: 0 }, { token: 'replace-only' }]) {
+    const h = await signedIn(t, (r) => response(r.method === 'POST' ? result : payload()));
+    await h.click('[data-whitelist-upload]');
+    selectWorkbook(h.window, h.find('.whitelist-upload-form'));
+    await h.click('input[name="reviewed"]');
+    await h.submit('.whitelist-upload-form');
+    assert.equal(h.find('[data-whitelist-import]').hidden, true);
+    assert.match(h.find('.whitelist-feedback').textContent, /服务更新后刷新页面并重新预检/);
+    h.find('[data-whitelist-import]').click();
+    await settle();
+    assert.equal(h.requests.filter((r) => r.method === 'POST').length, 1);
+  }
 });
 
 test('a legacy server cannot receive a write or return an unrelated list during cutover', async (t) => {

@@ -5,6 +5,8 @@
   const names = { student: '本系学生', external: '外系学生', teacher: '教师', alumni: '系友' };
   const states = { active: '已生效', pending: '待核实', incomplete: '待补齐', disabled: '已停用' };
   const sources = { application: '本人申请', admin: '管理员录入', legacy: '原有名单' };
+  const legacyStudentRule =
+    '已生效的原有名单按已登记项核对，缺项由本人注册时补齐，无需再次人工核实。';
 
   const student = {
     fullName: '姓名',
@@ -41,6 +43,7 @@
   function isStudent(type) {
     return type === 'student' || type === 'external';
   }
+  const canImportReviewed = (type) => type === 'student' || type === 'teacher';
   function optional(type, key) {
     if (isStudent(type)) return ['entryYear', 'educationLevel', 'department'].includes(key);
     return type === 'alumni' && key === 'studentId';
@@ -83,6 +86,7 @@
     entry: null,
     busy: false,
     mode: 'append',
+    reviewed: false,
     preview: null,
     error: '',
   });
@@ -142,7 +146,7 @@
       disable: '资格已停用，已有账号不受影响。',
       recheck: '此记录已重新送核。',
       verify: '身份已核实，资格已启用。',
-      upload: `${names[type]}名单已导入，${importSummary(result)}。请核实新增记录。`,
+      upload: importNotice(type, result, s.dialog.reviewed),
     };
     const edit = canSupplement(type, entry)
       ? '名单资料已补充，原账号和名单状态不变。'
@@ -182,7 +186,13 @@
     failed: (s, e) => (e.generation === s.generation ? { ...s, error: e.message } : s),
     record: (s, e) => open(s, defaultAction(s.type, e.entry), e.entry),
     upload: (s) => open(s, 'upload'),
-    mode: (s, e) => modal(s, { mode: e.mode, preview: null, error: '' }),
+    mode: (s, e) =>
+      modal(s, {
+        mode: e.mode,
+        reviewed: canImportReviewed(s.type) && !e.fileChanged && e.reviewed === true,
+        preview: null,
+        error: '',
+      }),
     edit: (s) => open(s, 'edit', s.dialog.entry),
     disable: (s) => open(s, 'disable', s.dialog.entry),
     close: (s) => (s.dialog.busy ? s : open(s)),
@@ -192,19 +202,7 @@
         ? s
         : modal(s, { busy: false, error: e.message, preview: null }),
     saved: (s, e) => (e.version === s.dialog.version ? afterSave(s, e) : s),
-    preview: (s, e) =>
-      e.version !== s.dialog.version
-        ? s
-        : modal(s, {
-            busy: false,
-            preview: {
-              file: e.file,
-              mode: e.mode,
-              token: e.result.token,
-              worksheetName: e.result.worksheetName,
-              summary: importSummary(e.result),
-            },
-          }),
+    preview: importPreview,
   };
   const reduce = (state, event) => transitions[event.kind](state, event);
 
@@ -247,7 +245,10 @@
     const teacher = type === 'teacher';
     const sortable = isStudent(type) ? 'studentId' : 'fullName';
     return {
-      rule: rules[type],
+      rule:
+        type === 'student'
+          ? `新名单须在同一行填齐姓名、学号和邮箱。${legacyStudentRule}`
+          : rules[type],
       search: teacher ? '姓名、院系或邮箱' : '姓名、学号或邮箱',
       showYear: !teacher,
       year: type === 'alumni' ? '入学或离系年份' : '入学年级',
@@ -270,6 +271,8 @@
       direction: order === 'asc' ? 'ascending' : 'descending',
     };
   }
+  const activeLegacyStudent = (type, entry) =>
+    type === 'student' && entry?.source === 'legacy' && entry.status === 'active' && !entry.claimed;
   function row(type, entry) {
     const values = {
       ...entry,
@@ -282,10 +285,11 @@
     };
     const cells = Object.entries(columns(type)).map(([key, label]) => {
       const missing = key === 'studentId' ? '—' : '待确认';
+      const requiredHint = activeLegacyStudent(type, entry) ? '注册时补齐' : '待补齐';
       return {
         key,
         label,
-        text: values[key] || (optional(type, key) ? missing : '待补齐'),
+        text: values[key] || (optional(type, key) ? missing : requiredHint),
         status: key === 'status' ? entry.status : null,
       };
     });
@@ -357,6 +361,12 @@
     });
   }
 
+  function viewHelp(type, entry) {
+    if (entry?.claimed) return '此记录已关联账号，不可再次注册。名单缺项不影响已有账号登录。';
+    return activeLegacyStudent(type, entry)
+      ? `${legacyStudentRule}注册时仍需验证邮箱。`
+      : '只有完整且已生效的资格可以注册。';
+  }
   function recordView(state) {
     const {
       type,
@@ -390,13 +400,7 @@
       ],
       recheck: ['恢复资格', '重新送核', '恢复后需重新核实，已经使用的资格不会再次开放。'],
       disable: ['停用资格', '确认停用', '停用后无法凭此记录注册。已有账号和历史记录均保留。'],
-      view: [
-        '查看资料',
-        '',
-        entry?.claimed
-          ? '此记录已关联账号，不可再次注册。名单缺项不影响已有账号登录。'
-          : '只有完整且已生效的资格可以注册。',
-      ],
+      view: ['查看资料', '', viewHelp(type, entry)],
     }[action];
     return {
       title: `${names[type]} · ${title}`,
@@ -445,46 +449,98 @@
     };
   }
 
-  function importSummary(result) {
-    return `${result.imported} 条新增，${result.duplicates} 条重复，${result.deactivate ?? 0} 条停用`;
+  const hasActivationCount = (result) =>
+    Number.isSafeInteger(result.activated) && result.activated >= 0;
+
+  function importSummary(result, reviewed) {
+    const additions = reviewed
+      ? `${result.imported} 条新增生效，${result.activated} 条待核实转为生效。\n`
+      : `${result.imported} 条新增，`;
+    return `${additions}${result.duplicates} 条重复，${result.deactivate ?? 0} 条停用`;
   }
-  function uploadView({ type, dialog: { mode, preview } }) {
+  function importNotice(type, result, reviewed) {
+    if (reviewed && !hasActivationCount(result))
+      return '服务未返回生效数量，请刷新名单核对状态，避免重复导入。';
+    const next = reviewed ? '注册时仍需验证邮箱。' : '请核实新增记录。';
+    return `${names[type]}名单已导入，${importSummary(result, reviewed)}。${next}`;
+  }
+  function importPreview(s, { version, file, mode, reviewed = false, result }) {
+    if (version !== s.dialog.version) return s;
+    if (mode !== s.dialog.mode || reviewed !== s.dialog.reviewed)
+      return modal(s, { busy: false, preview: null });
+    if (
+      reviewed &&
+      (!hasActivationCount(result) || typeof result.token !== 'string' || !result.token.trim())
+    )
+      return modal(s, {
+        busy: false,
+        preview: null,
+        error: '白名单服务暂不支持直接生效，请在服务更新后刷新页面并重新预检。',
+      });
+    return modal(s, {
+      busy: false,
+      preview: {
+        file,
+        mode,
+        reviewed,
+        token: result.token,
+        worksheetName: result.worksheetName,
+        summary: importSummary(result, reviewed),
+      },
+    });
+  }
+  function uploadView({ type, dialog: { mode, reviewed, preview } }) {
     const replace = mode === 'replace';
     const source = preview?.worksheetName
       ? `第一张工作表“${preview.worksheetName}”`
       : `${names[type]}白名单`;
-    const help = replace
-      ? `仅替换${names[type]}白名单。未列入第一张工作表的生效资格会停用，已有账号和注册记录保留。`
-      : '新记录先进入待核实列表，核实后方可注册。';
+    const impact = replace ? `未列入第一张工作表的生效资格会停用，已有账号和注册记录保留。\n` : '';
+    const reminder = reviewed
+      ? '停用资格不恢复。注册仍需验证邮箱。'
+      : '新增记录待核实，已有账号不受影响。';
+    const label = replace ? '确认替换本名单' : '确认追加';
+    const reviewedLabel = replace ? '确认替换并生效' : '确认追加并生效';
     return {
       title: `${names[type]} · 批量导入`,
-      rule: rules[type],
-      help: preview
-        ? `${source}预检通过。\n${preview.summary}。\n新增记录待核实，已有账号不受影响。`
-        : help,
+      rule:
+        type === 'teacher'
+          ? '姓名、所属院系、工作邮箱和教师类别均为必填项。岗位权限另行授予。'
+          : rules[type],
+      allowReviewed: canImportReviewed(type),
+      reviewed,
+      help: preview ? `${source}预检通过。\n${preview.summary}。\n${reminder}` : impact + reminder,
       ready: Boolean(preview),
-      label: replace ? '确认替换本名单' : '确认追加',
+      label: reviewed ? reviewedLabel : label,
       danger: replace,
     };
   }
-  function uploadRequest({ type, dialog }, { commit, mode, file }) {
+  function uploadRequest({ type, dialog }, { commit, mode, file, reviewed = false }) {
     if (dialog.busy || dialog.action !== 'upload') return null;
     if (!file || !/\.xlsx$/i.test(file.name) || file.size > 5 * 1024 * 1024)
       return { error: '请选择不超过 5 MB 的 .xlsx 文件。' };
     const { preview } = dialog;
+    const needsToken = mode === 'replace' || reviewed;
+    if (reviewed !== dialog.reviewed || (reviewed && !canImportReviewed(type)))
+      return { error: '生效方式已变化，请重新预检本次文件。' };
     if (
       commit &&
       (!preview ||
         preview.file !== file ||
         preview.mode !== mode ||
-        (mode === 'replace' && !preview.token))
+        preview.reviewed !== reviewed ||
+        (needsToken && !preview.token))
     )
       return { error: '请重新预检本次文件。' };
-    const token = mode === 'replace' && commit ? { token: preview.token } : {};
+    const token = needsToken && commit ? { token: preview.token } : {};
     return {
       path: '/import',
       method: 'POST',
-      params: { identityType: type, mode, ...(commit ? token : { preview: '1' }) },
+      params: {
+        identityType: type,
+        mode,
+        ...(reviewed ? { reviewed: '1' } : {}),
+        ...(commit ? token : { preview: '1' }),
+      },
       contentType: xlsx,
       body: file,
     };

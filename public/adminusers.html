@@ -413,6 +413,10 @@
                     <p class="whitelist-help">
                       仅导入 .xlsx 文件的第一张工作表，最多 10,000 行、5 MB。请先预检再确认。
                     </p>
+                    <label class="whitelist-confirm" data-whitelist-reviewed hidden>
+                      <input type="checkbox" name="reviewed" autocomplete="off" />
+                      系里已核实名单，导入后直接生效
+                    </label>
                     <p data-whitelist-mode-help></p>
                     <div class="whitelist-actions">
                       <button type="submit" class="whitelist-primary">预检文件</button>
@@ -632,8 +636,8 @@
     <script src="/request-runtime.js"></script>
     <script src="/ui-state.js"></script>
     <script src="/app.js"></script>
-    <script src="/registration-whitelist-model.js?v=20261222-lists-3"></script>
-    <script src="/registration-whitelist.js?v=20261222-lists-2"></script>
+    <script src="/registration-whitelist-model.js?v=20261223-lists-1"></script>
+    <script src="/registration-whitelist.js?v=20261223-lists-1"></script>
     <script src="/admin-ai-dialog-export.js"></script>
     <script src="/admin-account-credentials.js"></script>
     <script src="/admin-certifications.js"></script>

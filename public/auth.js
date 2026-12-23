@@ -332,9 +332,12 @@ async function callApi(path, options = {}) {
   return payload;
 }
 
+function resetByUsername() {
+  return document.getElementById('auth-reset-method')?.value === 'username';
+}
+
 function resetIdentity() {
-  const method = document.getElementById('auth-reset-method')?.value || 'studentId';
-  return method === 'username'
+  return resetByUsername()
     ? { identifier: document.getElementById('auth-reset-identifier').value.trim() }
     : { studentId: document.getElementById('auth-student-id').value.trim() };
 }
@@ -418,10 +421,10 @@ async function handleAuthSubmit(event) {
       const password = document.getElementById('auth-password').value;
       const passwordConfirm = document.getElementById('auth-password-confirm').value;
 
-      if (Object.hasOwn(resetIdentity(), 'identifier') && !resetIdentity().identifier) {
+      if (resetByUsername() && !resetIdentity().identifier) {
         throw new Error('请输入登录用户名');
       }
-      if (!Object.hasOwn(resetIdentity(), 'identifier') && !/^20\d{8}$/.test(studentId)) {
+      if (!resetByUsername() && !/^20\d{8}$/.test(studentId)) {
         throw new Error('学号必须是 20 开头的 10 位数字');
       }
 
@@ -515,17 +518,13 @@ async function handleSendEmailCode() {
 
   if (
     mode === 'remake' &&
-    !Object.hasOwn(resetIdentity(), 'identifier') &&
+    !resetByUsername() &&
     (!studentIdInput || !/^20\d{8}$/.test(studentIdInput.value.trim()))
   ) {
     setMessage('请先输入 20 开头的 10 位学号');
     return;
   }
-  if (
-    mode === 'remake' &&
-    Object.hasOwn(resetIdentity(), 'identifier') &&
-    !resetIdentity().identifier
-  ) {
+  if (mode === 'remake' && resetByUsername() && !resetIdentity().identifier) {
     setMessage('请先输入登录用户名');
     return;
   }
