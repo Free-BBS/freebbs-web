@@ -11,6 +11,8 @@
     );
   }
 
+  const alumniRequirement =
+    '请先在“THUEE人”小程序注册账号。此处填写的姓名和入学年份须与小程序登记信息一致，才能通过系友认证。';
   const identities = immutable({
     student: {
       label: '本系学生',
@@ -43,7 +45,8 @@
       numberPlaceholder: '不记得可留空',
       fields: ['auth-student-id', 'auth-education-level', 'auth-entry-year'],
       login: '请使用本人账号或已绑定的长期邮箱登录。',
-      register: '请按系友白名单填写在系经历和长期邮箱。无需提供企业信息。',
+      register: alumniRequirement,
+      request: `${alumniRequirement}申请通过后，请返回此处注册。`,
     },
   });
 
@@ -194,7 +197,7 @@
         : '请选择在系培养阶段',
       'auth-entry-year': /^(19|20)\d{2}$/.test(value('auth-entry-year').trim())
         ? ''
-        : '请输入四位入学或离系年份',
+        : '请填写“THUEE人”小程序登记的四位入学年份，如 2018',
       'auth-email':
         value('auth-email').trim().length <= 128 &&
         /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value('auth-email').trim())
@@ -291,12 +294,14 @@
     if (!fields.every((id) => submitFields.includes(id))) return null;
     const stale = sent && fields.some((id) => sent[id] !== current[id]);
     const mismatch = !stale && !state.requesting && code === 'registration_not_whitelisted';
+    const mismatchHint =
+      state.type === 'alumni'
+        ? `未匹配到有效白名单，尚未登记可申请加入白名单。${alumniRequirement}`
+        : '未匹配到有效白名单。请核对身份和填写的信息，尚未登记可申请加入白名单。';
     return immutable({
       fields: stale ? [] : fields,
       message: mismatch ? '请核对白名单登记信息' : message || '请求失败',
-      hint: mismatch
-        ? '未匹配到有效白名单。请核对身份和填写的信息，尚未登记可申请加入白名单。'
-        : '',
+      hint: mismatch ? mismatchHint : '',
     });
   }
 

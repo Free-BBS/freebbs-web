@@ -146,8 +146,9 @@ test('the static admin page exposes an expanded whitelist entry before learning 
     (script) => new URL(script.src).pathname === '/registration-whitelist-model.js',
   );
   assert.ok(modelIndex > appIndex && modelIndex < whitelistIndex);
-  assert.equal(new URL(scripts[modelIndex].src).searchParams.get('v'), '20261223-lists-1');
-  assert.equal(new URL(scripts[whitelistIndex].src).searchParams.get('v'), '20261223-lists-1');
+  const style = document.querySelector('link[href^="/registration-whitelist.css"]');
+  for (const url of [style.href, scripts[modelIndex].src, scripts[whitelistIndex].src])
+    assert.equal(new URL(url).searchParams.get('v'), '20261224-directory-2');
 });
 
 test('the controller starts after asynchronous session restoration without an app init call', async (t) => {
@@ -336,15 +337,15 @@ test('four independent scopes, combined filters, counts, sort and pagination are
   const { find, click, params } = h;
   assert.equal(params().get('identityType'), 'student');
   assert.equal(params().get('order'), 'asc');
-  assert.equal(find('[data-stat="available"] strong').textContent, '11');
-  assert.match(find('[data-whitelist-result]').textContent, /未注册 14 人（可注册 8 人）/);
+  assert.equal(find('[data-stat="available"]'), null);
+  assert.match(find('[data-whitelist-result]').textContent, /未注册 14 人/);
   assert.match(find('tbody').textContent, /待补齐/);
   assert.doesNotMatch(find('tbody').textContent, /不限/);
   const { elements } = find('.whitelist-search-form');
   elements.year.value = '2025';
   elements.search.value = '  申请  ';
   elements.category.value = 'doctor';
-  await click('[data-stat="available"]');
+  await click('[data-stat="unclaimed"]');
   assert.deepEqual(Object.fromEntries(params()), {
     identityType: 'student',
     page: '1',
@@ -353,7 +354,6 @@ test('four independent scopes, combined filters, counts, sort and pagination are
     year: '2025',
     category: 'doctor',
     registered: 'no',
-    status: 'active',
     search: '申请',
   });
   await click('[data-whitelist-next]');
@@ -367,10 +367,10 @@ test('four independent scopes, combined filters, counts, sort and pagination are
   assert.equal(params().has('year'), false);
   assert.equal(params().get('identityType'), 'external');
   assert.equal(params().get('order'), 'asc');
-  assert.match(find('thead').textContent, /院系/);
+  assert.match(find('thead').textContent, /邮箱入学年份培养阶段注册状态来源/);
   await click('[data-whitelist-inbox]');
   assert.equal(params().get('source'), 'application');
-  assert.equal(params().get('status'), 'pending');
+  assert.equal(params().get('status'), 'review');
   await click('[data-type="teacher"]');
   assert.equal(params().get('identityType'), 'teacher');
   assert.equal(find('[data-whitelist-year]').hidden, true);
@@ -379,7 +379,7 @@ test('four independent scopes, combined filters, counts, sort and pagination are
   await click('[data-type="alumni"]');
   assert.equal(params().get('identityType'), 'alumni');
   assert.equal(find('[data-whitelist-year]').hidden, false);
-  assert.match(find('thead').textContent, /离系年份/);
+  assert.match(find('thead').textContent, /入学年份/);
 });
 
 test('a late response from a previous list cannot restore rows or counters', async (t) => {
@@ -435,6 +435,140 @@ test('manual entry enforces the required fields for both student lists and each 
   }
 });
 
+test('the directory lists actual accounts and historical entries and filters only public source labels', async (t) => {
+  const account = {
+    ...record(),
+    id: -25,
+    source: 'temp',
+    status: 'account',
+    accountOnly: true,
+    claimed: true,
+    username: 'temp25',
+    fullName: '',
+    email: 'temp25@example.test',
+    studentId: '',
+    revision: 0,
+  };
+  const entries = [
+    account,
+    {
+      ...record(),
+      id: 2,
+      source: 'account',
+      fullName: '名单外账号',
+      claimed: true,
+      status: 'account',
+    },
+    { ...record(), id: 3, source: 'admin', status: 'pending', entryYear: '2023' },
+  ];
+  const h = await signedIn(t, () =>
+    response({ ...payload(entries), stats: { total: 3, claimed: 2 } }),
+  );
+  assert.deepEqual(
+    [...h.panel.querySelectorAll('thead th')].map((cell) => cell.textContent.trim()),
+    ['姓名', '学号 ↑', '邮箱', '入学年份', '培养阶段', '注册状态', '来源', '操作'],
+  );
+  assert.doesNotMatch(h.panel.textContent, /年级|离系年份|可注册|资格|生效/);
+  assert.match(
+    h.find('tbody').textContent,
+    /temp25.*已注册测试账号.*名单外账号.*已注册白名单.*2023 年.*未注册白名单/,
+  );
+  assert.equal(h.find('[data-stat="conflicts"]').hidden, true);
+  const sourceFilter = h.find('[name="source"]');
+  assert.deepEqual(
+    [...sourceFilter.options].map((option) => [option.value, option.text]),
+    [
+      ['', '全部'],
+      ['whitelist', '白名单'],
+      ['temp', '测试账号'],
+    ],
+  );
+  for (const value of ['whitelist', 'temp']) {
+    sourceFilter.value = value;
+    sourceFilter.dispatchEvent(new h.window.Event('change', { bubbles: true }));
+    await settle();
+    assert.equal(h.params().get('source'), value);
+  }
+  await h.click('tbody button');
+  assert.equal(h.find('dialog [name="fullName"]').value, 'temp25');
+  for (const button of ['edit', 'disable', 'add-stage'])
+    assert.ok(h.find(`[data-whitelist-${button}]`).hidden);
+  assert.match(h.find('[data-whitelist-tip]').textContent, /资料只读/);
+});
+
+test('verify alumni applications only after checking the THUEE mini program name and admission year', async (t) => {
+  const entry = {
+    ...record(),
+    id: 21,
+    status: 'pending',
+    source: 'application',
+    entryYear: '2015',
+    educationLevel: 'master',
+    revision: 3,
+    email: 'alumni@example.test',
+  };
+  const h = await signedIn(t, (r) =>
+    response(r.method === 'PATCH' ? { updated: true } : payload([entry])),
+  );
+  await h.click('[data-type="alumni"]');
+  assert.match(h.find('[data-whitelist-rule]').textContent, /“THUEE人”小程序.*姓名与入学年份/);
+  assert.match(h.find('tbody').textContent, /2015 年/);
+  await h.click('[data-whitelist-inbox]');
+  assert.equal(h.params().get('source'), 'application');
+  assert.equal(h.params().get('status'), 'review');
+  await h.click('tbody button');
+  assert.match(h.find('[data-whitelist-tip]').textContent, /“THUEE人”小程序.*姓名与入学年份/);
+  assert.match(
+    h.find('[data-whitelist-confirm-text]').textContent,
+    /“THUEE人”小程序.*姓名和入学年份均一致/,
+  );
+  await h.submit('.whitelist-record-form');
+  assert.equal(
+    h.requests.some((r) => r.method === 'PATCH'),
+    false,
+  );
+  h.find('[name="confirmed"]').checked = true;
+  await h.submit('.whitelist-record-form');
+  const patch = h.requests.at(-2);
+  assert.equal(patch.url, '/api/admin/registration-whitelist/v2/21?identityType=alumni');
+  assert.deepEqual(JSON.parse(patch.options.body), { action: 'verify', revision: 3 });
+  await h.click('[data-whitelist-inbox]');
+  assert.equal(h.params().has('source'), false);
+  assert.equal(h.params().has('status'), false);
+});
+
+test('identifiable pending entries can be verified from the main list in each identity', async (t) => {
+  const entry = {
+    ...record(),
+    source: 'admin',
+    status: 'pending',
+    studentId: '2023010001',
+    email: 'applicant@example.test',
+    department: '院系',
+    teacherType: 'teaching',
+    revision: 5,
+    entryYear: '2023',
+    educationLevel: 'undergraduate',
+  };
+  const h = await signedIn(t, (r) =>
+    response(r.method === 'PATCH' ? { updated: true } : payload([entry])),
+  );
+  for (const type of ['student', 'external', 'teacher', 'alumni']) {
+    await h.click(`[data-type="${type}"]`);
+    assert.equal(h.find('tbody button').textContent, '查看');
+    await h.click('tbody button');
+    assert.match(h.find('[data-whitelist-summary]').textContent, /白名单.*未注册.*待核实/);
+    assert.equal(h.find('[name="confirmed"]').required, true);
+    h.find('[name="confirmed"]').checked = true;
+    await h.submit('.whitelist-record-form');
+    assert.equal(
+      h.requests.at(-2).url,
+      `/api/admin/registration-whitelist/v2/1?identityType=${type}`,
+    );
+    assert.deepEqual(JSON.parse(h.requests.at(-2).options.body), { action: 'verify', revision: 5 });
+  }
+});
+
 test('verification needs explicit confirmation, targets the current revision and never changes the account', async (t) => {
   const entry = {
     ...record(),
@@ -449,7 +583,7 @@ test('verification needs explicit confirmation, targets the current revision and
   );
   await h.click('tbody button');
   assert.equal(h.find('dialog').open, true);
-  assert.match(h.find('[data-whitelist-summary]').textContent, /本人申请/);
+  assert.match(h.find('[data-whitelist-summary]').textContent, /白名单.*待核实/);
   await h.submit('.whitelist-record-form');
   assert.equal(h.requests.length, 1);
   h.find('[name="confirmed"]').checked = true;
@@ -541,6 +675,11 @@ test('teacher inbox includes incomplete applications and only admins complete th
 test('an active legacy student can supply missing values during registration, while new rosters require all three fields', async (t) => {
   const entry = { ...record(), status: 'active', source: 'legacy', revision: 3 };
   const h = await signedIn(t, () => response(payload([entry])));
+  assert.match(h.find('thead').textContent, /注册状态/);
+  assert.doesNotMatch(h.find('thead').textContent, /注册情况|名单状态/);
+  assert.equal(h.find('[name="status"]'), null);
+  assert.equal(h.find('tbody [data-field="status"]').textContent, '未注册');
+  assert.doesNotMatch(h.find('tbody').textContent, /已生效/);
   assert.match(h.find('[data-whitelist-rule]').textContent, /同一行填齐姓名、学号和邮箱/);
   assert.match(h.find('[data-whitelist-rule]').textContent, /原有名单按已登记项核对/);
   assert.equal(h.find('tbody [data-field="email"]').textContent, '注册时补齐');
@@ -551,6 +690,125 @@ test('an active legacy student can supply missing values during registration, wh
   await h.click('[data-whitelist-close]');
   await h.click('[data-whitelist-upload]');
   assert.match(h.find('[data-whitelist-upload-rule]').textContent, /三项必填/);
+});
+
+test('registered students are never shown as awaiting registration even for missing or disabled records', async (t) => {
+  const entry = { ...record(), source: 'legacy', claimed: true, status: 'disabled', revision: 4 };
+  const h = await signedIn(t, () => response(payload([entry])));
+  assert.equal(h.find('tbody [data-field="email"]').textContent, '未登记');
+  assert.equal(h.find('tbody [data-field="status"]').textContent, '已注册');
+  assert.doesNotMatch(h.find('tbody').textContent, /注册时补齐/);
+  await h.click('tbody button');
+  assert.match(h.find('[data-whitelist-summary]').textContent, /已注册.*名单已停用/);
+  assert.match(h.find('[data-whitelist-tip]').textContent, /不影响已有账号登录/);
+  assert.equal(h.find('[data-whitelist-add-stage]').hidden, true);
+});
+
+test('conflicted records are separately filterable and disclose the reason only in the detail view', async (t) => {
+  const entry = {
+    ...record(),
+    status: 'active',
+    source: 'legacy',
+    accountConflict: '已有账号姓名不同',
+  };
+  const h = await signedIn(t, () =>
+    response({
+      ...payload([entry]),
+      stats: { total: 4, claimed: 2, conflicts: 1, available: 1 },
+      filtered: { total: 1, claimed: 0, conflicts: 1, available: 0 },
+    }),
+  );
+  assert.equal(h.find('[data-stat="unclaimed"] strong').textContent, '1');
+  assert.equal(h.find('[data-stat="conflicts"] strong').textContent, '1');
+  await h.click('[data-stat="conflicts"]');
+  assert.equal(h.params().get('status'), 'conflict');
+  assert.equal(h.params().has('registered'), false);
+  assert.equal(h.find('[name="registered"]').value, 'conflict');
+  assert.match(h.find('[data-whitelist-result]').textContent, /未注册 0 人.*归属待核对 1 人/);
+  assert.equal(h.find('tbody [data-field="status"]').textContent, '归属待核对');
+  assert.doesNotMatch(h.find('tbody').textContent, /已有账号姓名不同|可注册|注册时补齐/);
+  await h.click('tbody button');
+  assert.match(h.find('[data-whitelist-tip]').textContent, /暂不能注册.*已有账号姓名不同/);
+  assert.doesNotMatch(h.find('[data-whitelist-summary]').textContent, /未注册/);
+  await h.click('[data-whitelist-close]');
+  assert.doesNotMatch(h.panel.textContent, /已有账号姓名不同/);
+  await h.click('[data-type="teacher"]');
+  assert.equal(h.find('[data-stat="conflicts"]').hidden, false);
+  assert.equal(h.find('[name="registered"] [value="conflict"]').textContent, '归属待核对');
+});
+
+test('international marker, stage selection and confirmed number addition use the selected entry', async (t) => {
+  const first = {
+    ...record(),
+    source: 'legacy',
+    status: 'active',
+    claimed: true,
+    revision: 2,
+    studentId: '2023081111',
+    entryYear: 2023,
+    educationLevel: 'undergraduate',
+    international: true,
+    email: 'old@example.test',
+  };
+  const second = {
+    ...first,
+    id: 2,
+    revision: 6,
+    studentId: '2027211111',
+    entryYear: 2027,
+    educationLevel: 'master',
+    international: false,
+    email: 'current@example.test',
+  };
+  const entry = { ...first, stages: [first, second] };
+  const h = await signedIn(t, (r) =>
+    response(r.method === 'PATCH' ? { updated: true } : payload([entry])),
+  );
+  const category = h.find('[name="category"]');
+  category.value = 'international';
+  category.dispatchEvent(new h.window.Event('change', { bubbles: true }));
+  await settle();
+  assert.equal(h.params().get('category'), 'international');
+  assert.equal(h.find('tbody').rows.length, 1);
+  assert.match(h.find('tbody [data-field="studentId"]').textContent, /2023081111.*共 2 个学号/);
+  assert.match(h.find('tbody [data-field="educationLevel"]').textContent, /本科生.*国际生/);
+  await h.click('tbody button');
+  const picker = '[data-whitelist-stages]';
+  assert.match(
+    h.find(picker).textContent,
+    /2023 年.*本科生.*国际生.*2023081111.*2027 年.*硕士生.*2027211111/,
+  );
+  const { elements } = h.find('.whitelist-record-form');
+  assert.equal(elements.email.value, first.email);
+  await h.click(`${picker} button:nth-child(2)`);
+  assert.match(h.find(`${picker} [aria-pressed="true"]`).textContent, /2027211111/);
+  assert.equal(elements.email.value, second.email);
+  assert.equal(elements.studentId.value, second.studentId);
+  assert.doesNotMatch(h.find('[data-whitelist-summary]').textContent, /国际生/);
+  await h.click('[data-whitelist-add-stage]');
+  assert.match(h.find('[data-whitelist-summary]').textContent, /2027211111.*current@example.test/);
+  assert.match(h.find('[data-whitelist-confirm-text]').textContent, /同一人/);
+  assert.equal(elements.confirmed.required, true);
+  assert.equal(elements.studentId.value, '');
+  assert.equal(elements.email, undefined);
+  elements.studentId.value = '2030311111';
+  await h.submit('.whitelist-record-form');
+  assert.equal(
+    h.requests.some((r) => r.method === 'PATCH'),
+    false,
+  );
+  elements.confirmed.checked = true;
+  await h.submit('.whitelist-record-form');
+  const patch = h.requests.at(-2);
+  assert.equal(patch.url, '/api/admin/registration-whitelist/v2/2?identityType=student');
+  assert.deepEqual(JSON.parse(patch.options.body), {
+    action: 'addStage',
+    revision: 6,
+    studentId: '2030311111',
+    confirmed: true,
+  });
+  assert.equal(h.find('dialog').open, false);
+  assert.match(h.find('.whitelist-message').textContent, /关联原账号/);
 });
 
 test('claimed incomplete legacy records can only supply missing values in the editor', async (t) => {
@@ -756,9 +1014,9 @@ test('only a department student or teacher workbook can opt in to activation, an
     assert.equal(h.params().get('preview'), '1');
     assert.match(
       h.find('[data-whitelist-mode-help]').textContent,
-      /第一张工作表“本次名单”预检通过。\n4 条新增生效，2 条待核实转为生效。\n1 条重复，0 条停用/,
+      /第一张工作表“本次名单”预检通过。\n4 条新增并通过审核，2 条待核实记录通过审核。\n1 条重复，0 条停用/,
     );
-    assert.match(confirm.textContent, /生效/);
+    assert.match(confirm.textContent, /已核实名单/);
     selectWorkbook(h.window, form);
     form.elements.file.dispatchEvent(new h.window.Event('change', { bubbles: true }));
     assert.equal(form.elements.reviewed.checked, false);
@@ -770,7 +1028,10 @@ test('only a department student or teacher workbook can opt in to activation, an
       h.requests.at(-2).url,
       new RegExp(`identityType=${list}&mode=append&reviewed=1&token=review-preview$`),
     );
-    assert.match(h.find('.whitelist-message').textContent, /4 条新增生效，2 条待核实转为生效/);
+    assert.match(
+      h.find('.whitelist-message').textContent,
+      /4 条新增并通过审核，2 条待核实记录通过审核/,
+    );
     assert.doesNotMatch(h.find('.whitelist-message').textContent, /请核实新增记录/);
   }
 });

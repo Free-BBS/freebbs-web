@@ -27,7 +27,7 @@ const labels = Object.freeze({
   fullName: '姓名',
   studentId: '学号',
   email: '邮箱',
-  entryYear: '入学年级',
+  entryYear: '入学年份',
   educationLevel: '培养阶段',
   department: '所属院系',
   teacherType: '教师类别',

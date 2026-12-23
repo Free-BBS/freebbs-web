@@ -1,6 +1,7 @@
 // Pure whitelist policy. All inputs are values or read-only snapshots; no DB,
 // request, Excel, clock or environment is consulted here.
 const { hash } = require('node:crypto');
+const { studentMetadata } = require('./student-number');
 const {
   RegistrationWhitelistError,
   levels,
@@ -13,6 +14,13 @@ const {
 } = require('./registration-whitelist-identity');
 
 function entryFromRow(row) {
+  const metadata = isStudent(row.identity_type)
+    ? studentMetadata({
+        studentId: row.student_id,
+        entryYear: row.entry_year,
+        educationLevel: row.education_level,
+      })
+    : {};
   return {
     id: row.id,
     revision: Number(row.revision),
@@ -24,6 +32,8 @@ function entryFromRow(row) {
     teacherType: row.teacher_type || '',
     educationLevel: row.education_level || '',
     entryYear: row.entry_year || '',
+    ...metadata,
+    ...(row.account_conflict ? { accountConflict: row.account_conflict } : {}),
     claimed: row.claimed_user_id != null,
     claimedAt: row.claimed_at,
     status: row.status,
@@ -200,10 +210,17 @@ function duplicateRecord(data, rows, editing) {
   )
     throw conflict('该教师已登记其他类别，请先核对原记录');
   const exact = new Set(matches);
+  const sameOwner = (row) =>
+    isStudent(data.identityType) &&
+    row.claimed_user_id != null &&
+    row.identity_type === data.identityType &&
+    row.student_id !== data.studentId &&
+    matches.some((match) => match.claimed_user_id === row.claimed_user_id);
   if (
     relevant.some(
       (row) =>
         !exact.has(row) &&
+        !sameOwner(row) &&
         !(
           row.claimed_user_id == null &&
           (row.status === 'disabled' || isUnreviewedApplication(row))
@@ -275,13 +292,40 @@ function prepareImport(
 
 // A map built in reverse order retains the first row for each key, including
 // when a file has many duplicate rows. Optional IDs never count as a key.
-function duplicateFields(values) {
+function duplicateFields(values, records = null) {
   const index = (field) => new Map(values.map((item, i) => [item?.[field], i]).toReversed());
   const numbers = index('studentId');
   const emails = index('email');
+  // The workbook reader can defer a possible second stage to the DB check.
+  // An import can only repeat the address for proven claims on the same account.
+  const owners =
+    records &&
+    new Map(
+      records
+        .filter((row) => isStudent(row.identity_type) && row.claimed_user_id != null)
+        .map((row) => [fingerprintIdentity(entryFromRow(row)), row.claimed_user_id]),
+    );
+  const sameStudent = (first, next) => {
+    if (
+      !isStudent(next.identityType) ||
+      next.identityType !== first.identityType ||
+      !next.studentId ||
+      !first.studentId ||
+      next.fullName !== first.fullName
+    )
+      return false;
+    if (!owners) return true;
+    const owner = owners.get(fingerprintIdentity(first));
+    return owner != null && owner === owners.get(fingerprintIdentity(next));
+  };
   return values.map((item, i) => {
     if (item?.studentId && numbers.get(item.studentId) !== i) return '学号';
-    if (item?.email && emails.get(item.email) !== i) return '邮箱';
+    if (
+      item?.email &&
+      emails.get(item.email) !== i &&
+      !sameStudent(values[emails.get(item.email)], item)
+    )
+      return '邮箱';
     return null;
   });
 }
@@ -289,7 +333,7 @@ function duplicateFields(values) {
 function planImport(input, records, current = []) {
   const { type, mode, actorId, preview, reviewed, token, rowNumbers, values } = input;
   const candidates = candidateIndex(records);
-  const repeats = duplicateFields(values);
+  const repeats = duplicateFields(values, records);
   const decisions = values.map((data, i) => {
     try {
       if (repeats[i]) throw conflict('学号或邮箱在本批名单中重复');
@@ -338,7 +382,7 @@ function planImport(input, records, current = []) {
   const removed =
     mode === 'replace'
       ? current
-          .filter((row) => !retained.has(row.id) && (!reviewed || row.claimed_user_id == null))
+          .filter((row) => !retained.has(row.id) && row.claimed_user_id == null)
           .map((row) => row.id)
       : [];
   const snapshots = decisions.map((item) => item.snapshot);
@@ -379,7 +423,7 @@ function editPlan(entry, body) {
   // A metadata-only edit cannot change a registered student's claim or status.
   if (!isStudent(type) || entry.status === 'disabled') throw conflict('已注册记录仅可补齐学生资料');
   if (['entryYear', 'educationLevel', 'department'].every((key) => data[key] === entry[key]))
-    throw conflict('请先补齐入学年级、培养阶段或院系');
+    throw conflict('请先补齐入学年份、培养阶段或院系');
   return { kind: 'metadata', data, status: entry.status };
 }
 
@@ -414,83 +458,45 @@ function changeOwner(plan, row, records) {
   return checkCandidates(plan.lookup, candidates, row).existingUser;
 }
 
-function fieldFilter(column, value, choices, allowUnknown = false) {
-  if (!value) return null;
-  if (allowUnknown && value === 'unknown') return { sql: `${column} IS NULL` };
-  if (!choices.includes(value)) throw new RegistrationWhitelistError('无效的白名单筛选条件');
-  return { sql: `${column} = ?`, args: [value] };
-}
-function yearFilter(year) {
-  if (!year) return null;
-  if (year === 'unknown') return { sql: 'entry_year IS NULL' };
-  if (typeof year !== 'string' || !/^(19|20)\d{2}$/.test(year))
-    throw new RegistrationWhitelistError('无效的年份');
-  return { sql: 'entry_year = ?', args: [year] };
-}
-function registeredFilter(value) {
-  if (!value) return null;
-  if (!['yes', 'no'].includes(value)) throw new RegistrationWhitelistError('无效的注册状态');
-  return { sql: `claimed_user_id IS ${value === 'yes' ? 'NOT NULL' : 'NULL'}` };
-}
-function searchFilter(value) {
-  const search = String(value || '')
-    .trim()
-    .slice(0, 255);
-  if (!search) return null;
-  const pattern = `%${search.replace(/[!%_]/g, '!$&')}%`;
-  return {
-    sql: `(CONVERT(student_id USING utf8mb4) COLLATE utf8mb4_bin LIKE ? ESCAPE '!'
-        OR full_name LIKE ? ESCAPE '!' OR email LIKE ? ESCAPE '!' OR department LIKE ? ESCAPE '!')`,
-    args: [pattern, pattern, pattern.toLowerCase(), pattern],
-  };
-}
-
 function listQuery(type, query = {}) {
   const bound = (value, maximum, fallback) =>
     Math.max(1, Math.min(maximum, Number.parseInt(value, 10) || fallback));
   const page = bound(query.page, 100000, 1);
   const pageSize = bound(query.pageSize, 100, 50);
-  const direction = query.order === 'desc' ? 'DESC' : 'ASC';
-  const filters = [
-    { sql: 'identity_type = ?', args: [listType(type)] },
-    query.status === 'review'
-      ? { sql: "status IN ('pending','incomplete')" }
-      : fieldFilter('status', query.status, ['incomplete', 'pending', 'active', 'disabled']),
-    fieldFilter('source', query.source, ['application', 'admin', 'legacy']),
-    registeredFilter(query.registered),
-    yearFilter(query.year),
-    type === 'teacher'
-      ? fieldFilter('teacher_type', query.category, Object.keys(staff))
-      : fieldFilter('education_level', query.category, Object.keys(levels), true),
-    searchFilter(query.search),
-  ].filter(Boolean);
-  // Student identifiers are fixed-width decimal strings. Sort before pagination.
+  const choice = (value, choices) => {
+    if (value && !choices.includes(value))
+      throw new RegistrationWhitelistError('无效的白名单筛选条件');
+    return value || '';
+  };
+  const categories = type === 'teacher' ? Object.keys(staff) : [...Object.keys(levels), 'unknown'];
+  const { year } = query;
+  if (year && year !== 'unknown' && (typeof year !== 'string' || !/^(19|20)\d{2}$/.test(year)))
+    throw new RegistrationWhitelistError('无效的年份');
   return {
+    type: listType(type),
     page,
     pageSize,
     offset: (page - 1) * pageSize,
-    order: isStudent(type)
-      ? `student_id IS NULL, student_id ${direction}, id`
-      : `full_name ${direction}, id`,
-    where: filters.map((f) => f.sql).join(' AND '),
-    params: filters.flatMap((f) => f.args ?? []),
-  };
-}
-
-function listResult({ page, pageSize }, rows, filtered, stats, years) {
-  const counts = (row) => ({
-    total: Number(row.total),
-    claimed: Number(row.claimed),
-    available: Number(row.available),
-  });
-  return {
-    entries: rows.map(entryFromRow),
-    page,
-    pageSize,
-    total: Number(filtered.total),
-    stats: counts(stats),
-    filtered: counts(filtered),
-    years: years.map((row) => row.entry_year),
+    order: query.order === 'desc' ? -1 : 1,
+    category: choice(
+      query.category,
+      isStudent(type) ? [...categories, 'international'] : categories,
+    ),
+    status: choice(query.status, [
+      'incomplete',
+      'pending',
+      'active',
+      'disabled',
+      'review',
+      'conflict',
+    ]),
+    registered: choice(query.registered, ['yes', 'no']),
+    source: choice(query.source, ['whitelist', 'temp', 'legacy', 'admin', 'application']),
+    search: String(query.search || '')
+      .trim()
+      .slice(0, 255)
+      .toLowerCase(),
+    year: year || '',
   };
 }
 
@@ -505,5 +511,5 @@ module.exports = Object.freeze({
   planChange,
   changeOwner,
   listQuery,
-  listResult,
+  entryFromRow,
 });

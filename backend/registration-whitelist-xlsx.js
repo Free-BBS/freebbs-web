@@ -139,14 +139,14 @@ async function normalizeSpreadsheetNamespaces(buffer) {
 }
 
 const templates = {
-  student: ['姓名', '学号', '邮箱', '入学年级', '培养阶段'],
-  external: ['姓名', '学号', '邮箱', '入学年级', '培养阶段', '所属院系'],
+  student: ['姓名', '学号', '邮箱', '入学年份', '培养阶段'],
+  external: ['姓名', '学号', '邮箱', '入学年份', '培养阶段', '所属院系'],
   teacher: ['姓名', '工作邮箱', '所属院系', '教师类别'],
-  alumni: ['在校姓名', '长期邮箱', '培养阶段', '入学或离系年份', '原学号'],
+  alumni: ['在校姓名', '长期邮箱', '培养阶段', '入学年份', '原学号'],
 };
 const examples = {
-  student: ['示例学生', '2026000011', 'student@example.test', '2026', '本科生'],
-  external: ['示例同学', '2026000012', 'external@example.test', '2026', '硕士生', '物理系'],
+  student: ['示例学生', '2026010011', 'student@example.test', '2026', '本科生'],
+  external: ['示例同学', '2026210012', 'external@example.test', '2026', '硕士生', '物理系'],
   teacher: ['示例教师', 'faculty@example.test', '电子系', '本系教学'],
   alumni: ['示例系友', 'alumni@example.test', '博士生', '2018', '2018000013'],
 };
@@ -178,7 +178,11 @@ function templatePlan(type) {
           ? '教师类别填写本系管理教师、本系教学教师或其他院系教师。'
           : '年份填写四位数字。培养阶段填写本科生、硕士生或博士生。',
       ],
-      ['同批请勿重复填写学号或邮箱。新增记录需由管理员核实后启用。'],
+      [
+        type === 'alumni'
+          ? '核实前请确认“THUEE人”小程序中有姓名和入学年份一致的账号。'
+          : '同批请勿重复填写学号或邮箱。',
+      ],
       ['以下为虚构示例，无需复制进名单。'],
       [...headers],
       [...examples[type]],
@@ -206,7 +210,7 @@ const aliases = new Map([
   ['原学号', 'studentId'],
   ['原学号（选填）', 'studentId'],
   ['入学或离系年份', 'entryYear'],
-  ['入学年份', 'entryYear'],
+  ['入学年级', 'entryYear'],
   ['年级', 'entryYear'],
   ['院系', 'department'],
   ['院系或书院', 'department'],

@@ -8,6 +8,7 @@ const ExcelJS = require('exceljs');
 const JSZip = require('jszip');
 const mysql = require('mysql2/promise');
 const policy = require('./registration-whitelist-policy');
+const { rosterPeople } = require('./roster-people');
 const {
   assertRegistrationWhitelisted,
   claimRegistrationWhitelist,
@@ -254,29 +255,24 @@ test('immutable filters, sorting, pagination and counts keep list totals separat
   const query = policy.listQuery('student', filters);
   assert.deepEqual(query, policy.listQuery('student', filters));
   assert.equal(query.offset, 40);
-  assert.match(query.order, /student_id DESC/);
-  assert.match(query.where, /status IN \('pending','incomplete'\)/);
-  assert.deepEqual(query.params, [
-    'student',
-    '2025',
-    'doctor',
-    '%张!%%',
-    '%张!%%',
-    '%张!%%',
-    '%张!%%',
-  ]);
-  const counts = frozen({ total: '2', claimed: '0', available: '0' });
-  const stats = frozen({ total: '10', claimed: '2', available: '3' });
-  const payload = policy.listResult(
-    frozen(query),
-    frozen([]),
-    counts,
-    stats,
-    frozen([{ entry_year: '2025' }]),
+  assert.equal(query.order, -1);
+  assert.equal(query.status, 'review');
+  assert.equal(query.search, '张%');
+  const records = frozen(
+    Array.from({ length: 10 }, (_, i) => ({
+      id: i + 1,
+      student_id: String(2025311000 + i),
+      identity_type: 'student',
+      source: 'admin',
+      status: 'pending',
+      full_name: i < 2 ? '张%示例' : '张示例',
+    })),
   );
+  const payload = rosterPeople(query, records, []);
   assert.equal(payload.total, 2);
   assert.equal(payload.stats.total, 10);
-  assert.equal(counts.total, '2');
+  assert.equal(payload.entries.length, 0);
+  assert.equal(rosterPeople({ ...query, offset: 0 }, records, []).entries[0].id, 2);
   assert.equal(filters.page, '3');
   assert.throws(() => policy.listQuery('teacher', { category: 'doctor' }), /无效/);
 });
@@ -618,25 +614,23 @@ test(
     });
 
     await pool.execute(`CREATE TABLE users (id BIGINT UNSIGNED PRIMARY KEY,
-      student_id VARCHAR(10), full_name VARCHAR(64), email VARCHAR(255), username VARCHAR(64))`);
+      student_id VARCHAR(10), full_name VARCHAR(64), email VARCHAR(255), username VARCHAR(64),
+      role VARCHAR(16) DEFAULT 'student', identity_type VARCHAR(16))`);
     const old = await fs.readFile(
       path.join(__dirname, '..', 'database', 'migrations', '025_registration_whitelist.sql'),
       'utf8',
     );
     for (const statement of old.split(';').filter((s) => s.trim())) await pool.query(statement);
     const temp = { studentId: '2025999999', fullName: '已有账号', email: 'temp@example.edu' };
-    const legacy = { studentId: '2025999990', fullName: '原同学', email: 'old@example.edu' };
+    const legacy = { studentId: '2023019990', fullName: '原同学', email: 'old@example.edu' };
     for (const [id, data] of [
       [88, temp],
       [89, legacy],
     ]) {
-      await pool.execute('INSERT INTO users VALUES (?,?,?,?,?)', [
-        id,
-        data.studentId,
-        data.fullName,
-        data.email,
-        `temp${id}`,
-      ]);
+      await pool.execute(
+        'INSERT INTO users (id,student_id,full_name,email,username) VALUES (?,?,?,?,?)',
+        [id, data.studentId, data.fullName, data.email, `temp${id}`],
+      );
       const record = id === 88 ? data : { ...data, email: null };
       await pool.execute(
         'INSERT INTO registration_whitelist (fingerprint,student_id,full_name,email,claimed_user_id) VALUES (?,?,?,?,?)',
@@ -646,6 +640,19 @@ test(
           record.fullName,
           record.email,
           id === 88 ? null : id,
+        ],
+      );
+    }
+    // One old account, three overlapping imports. One partial row was never linked.
+    for (const data of [legacy, { ...legacy, fullName: null }]) {
+      await pool.execute(
+        'INSERT INTO registration_whitelist (fingerprint,student_id,full_name,email,claimed_user_id) VALUES (?,?,?,?,?)',
+        [
+          fingerprintIdentity(data),
+          data.studentId,
+          data.fullName,
+          data.email,
+          data.fullName ? 89 : null,
         ],
       );
     }
@@ -673,16 +680,13 @@ test(
       { ...oldStudent(17), studentId: oldStudent(16).studentId },
       oldStudent(18),
       { ...oldStudent(19), email: oldStudent(18).email },
-      { studentId: '2025888890' },
-      { email: 'account@example.edu' },
+      { studentId: '2025888890', fullName: '不同姓名' },
+      { email: 'account@example.edu', fullName: '不同姓名' },
     ];
-    await pool.execute('INSERT INTO users VALUES (?,?,?,?,?)', [
-      91,
-      '2025888890',
-      '其他账号',
-      'Account@example.edu',
-      'account91',
-    ]);
+    await pool.execute(
+      'INSERT INTO users (id,student_id,full_name,email,username) VALUES (?,?,?,?,?)',
+      [91, '2025888890', '其他账号', 'Account@example.edu', 'account91'],
+    );
     const fixtures = [...eligible, ...blocked];
     await pool.query(
       'INSERT INTO registration_whitelist (fingerprint,student_id,full_name,email,active) VALUES ?',
@@ -830,29 +834,93 @@ test(
 
     const before = await api('?registered=yes');
     assert.deepEqual(await api('/v2?identityType=student&registered=yes'), before);
-    assert.equal(before.total, 2);
+    assert.equal(before.total, 3);
+    const accounts = await api('/v2?identityType=student&source=whitelist&registered=yes');
+    assert.equal(accounts.total, 1);
+    assert.equal(accounts.entries[0].accountOnly, true);
+    assert.equal(accounts.entries[0].id, -91);
+    assert.equal((await api('/v2?source=temp')).total, 2);
+    await change(accounts.entries[0], 'disable', 400);
     assert.equal(before.stats.available, 0);
     assert.equal((await find(temp)).claimed, true);
-    const partial = before.entries.find((e) => e.status === 'incomplete');
-    assert.ok(partial.claimed);
-    await change(partial, 'verify', 409);
-    await change(partial, 'edit', 409, { ...legacy, fullName: '其他人' });
-    await change(partial, 'edit', 200, legacy);
-    assert.equal((await find(legacy)).status, 'pending');
-    await change(await find(legacy), 'verify');
+    const restored = await api('?registered=yes&year=2023&category=undergraduate');
+    assert.equal(restored.total, 1);
+    assert.equal(restored.stats.total, 3);
+    const [originalStage] = restored.entries;
+    assert.equal(originalStage.email, legacy.email);
+    assert.equal(originalStage.status, 'active');
+    assert.equal(originalStage.stages, undefined);
+    const [rawClaims] = await pool.execute(
+      'SELECT * FROM registration_whitelist WHERE student_id=?',
+      [legacy.studentId],
+    );
+    assert.equal(rawClaims.length, 3);
+    assert.equal(rawClaims.filter((r) => r.merged_into_id === originalStage.id).length, 2);
+    assert.ok(
+      rawClaims.every(
+        (r) =>
+          r.claimed_user_id === 89 &&
+          r.email === legacy.email &&
+          r.full_name === legacy.fullName &&
+          r.entry_year === '2023' &&
+          r.education_level === 'undergraduate',
+      ),
+    );
+    await change(originalStage, 'verify', 409);
+    await change(originalStage, 'edit', 409, { ...legacy, fullName: '其他人' });
+    await change(
+      { ...originalStage, id: rawClaims.find((row) => row.merged_into_id).id },
+      'disable',
+      404,
+    );
     await assert.rejects(assertRegistrationWhitelisted(pool, legacy), /不在可注册白名单/);
 
-    assert.equal((await api('?registered=yes&year=unknown')).total, 2);
+    assert.equal((await api('?registered=yes&year=unknown')).total, 0);
     const original = await find(temp);
     await change(original, 'edit', 409, { email: 'change@example.test', entryYear: '2024' });
-    await change(original, 'edit', 200, { entryYear: '2024', educationLevel: 'master' });
-    const yearList = await api('?registered=yes&year=2024&category=master');
+    await change(original, 'edit', 200, { educationLevel: 'master' });
+    const yearList = await api('?registered=yes&year=2025&category=master');
     assert.equal(yearList.total, 1);
     assert.equal(yearList.entries[0].status, 'active');
     assert.equal(yearList.entries[0].claimed, true);
     assert.equal(yearList.entries[0].email, temp.email);
     await change(yearList.entries[0], 'edit', 409, { entryYear: '2021' });
     await assert.rejects(assertRegistrationWhitelisted(pool, temp), /不在可注册白名单/);
+    const addStage = (studentId, expected = 200, confirmed = true) =>
+      change(originalStage, 'addStage', expected, { studentId, confirmed });
+    await addStage('2026219990', 400, false);
+    await addStage(temp.studentId, 409);
+    await addStage('2026219990');
+    await addStage('2026219990', 409);
+    await addStage('2028319990');
+    await addStage('2024089990');
+    const enrolled = await api('?registered=yes&search=2023019990&pageSize=1');
+    assert.equal(enrolled.total, 1);
+    assert.equal(enrolled.stats.claimed, 3);
+    assert.equal(enrolled.entries[0].studentId, legacy.studentId);
+    assert.equal(enrolled.entries[0].stages.length, 4);
+    assert.equal((await api('?category=doctor')).entries[0].entryYear, '2028');
+    assert.equal((await api('?category=master&year=2026')).total, 1);
+    const international = await api('?category=international');
+    assert.equal(international.entries[0].international, true);
+    assert.equal(international.entries[0].educationLevel, '');
+    assert.equal(international.entries[0].entryYear, '2024');
+    const sheetForNumbers = (numbers) =>
+      uploadFixture(numbers.map((id) => [id, legacy.fullName, legacy.email]));
+    const stageSheet = await sheetForNumbers([legacy.studentId, '2026219990', '2028319990']);
+    const repeated = await api('/v2/import', 'POST', stageSheet);
+    assert.equal(repeated.duplicates, 3);
+    assert.equal(repeated.imported, 0);
+    await api('/v2/import', 'POST', await sheetForNumbers([legacy.studentId, '2026219991']), 409);
+    await api(
+      '/v2/import',
+      'POST',
+      await sheetForNumbers([legacy.studentId, legacy.studentId]),
+      400,
+    );
+    assert.equal((await api('?registered=yes&pageSize=1&page=4')).entries.length, 0);
+    await ensureRegistrationWhitelistTables({ getConnection: () => pool.getConnection() });
+    assert.deepEqual(await api('?registered=yes&search=2023019990&pageSize=1'), enrolled);
     const sample = await uploadFixture([[student.studentId, student.fullName, student.email]]);
     const template = await fetch(`${base}/v2/template?identityType=teacher`);
     assert.equal(template.status, 200);
@@ -867,6 +935,8 @@ test(
     await submitWhitelistRequest(pool, student);
     await submitWhitelistRequest(pool, student);
     assert.equal((await api('?source=application')).total, 2);
+    assert.equal((await api('/v2?source=application&status=review')).total, 2);
+    assert.equal((await api(`/v2?search=${student.studentId}`)).total, 0);
     await assert.rejects(assertRegistrationWhitelisted(pool, student), /不在可注册白名单/);
     await api('/import', 'POST', sample);
     const pending = await find(student);
@@ -898,6 +968,10 @@ test(
       const contested = assert.rejects(
         assertRegistrationWhitelisted(second, student, { lock: true }),
         /不在可注册白名单/,
+      );
+      await first.execute(
+        "INSERT INTO users (id,student_id,full_name,email,username) VALUES (123,?,?,?,'new123')",
+        [student.studentId, student.fullName, student.email],
       );
       await claimRegistrationWhitelist(first, student, 123);
       await first.commit();
@@ -1027,6 +1101,35 @@ test(
     assert.equal((await find(other(5))).status, 'pending');
     assert.equal((await find(student)).claimed, true);
     assert.equal((await find(teacher)).status, 'active');
+    const contestedId = { studentId: temp.studentId, fullName: '同号但姓名冲突' };
+    const emailOnly = { email: 'account@example.edu' };
+    for (const data of [contestedId, emailOnly]) {
+      await pool.execute(
+        `INSERT INTO registration_whitelist
+         (fingerprint,student_id,full_name,email,status,active,source,revision)
+         VALUES (?,?,?,?,'incomplete',0,'legacy',2)`,
+        [
+          fingerprintIdentity(data),
+          data.studentId ?? null,
+          data.fullName ?? null,
+          data.email ?? null,
+        ],
+      );
+    }
+    await ensureRegistrationWhitelistTables({ getConnection: () => pool.getConnection() });
+    const conflicts = await api(`?status=conflict&search=${temp.studentId}`);
+    assert.equal(conflicts.filtered.conflicts, 1);
+    assert.equal(conflicts.filtered.available, 0);
+    assert.match(conflicts.entries[0].accountConflict, /学号已有账号/);
+    assert.equal((await api(`?registered=no&search=${temp.studentId}`)).total, 0);
+    const linked = await api('?registered=yes&search=2025888890');
+    assert.equal(linked.total, 1);
+    assert.equal(linked.entries[0].fullName, '其他账号');
+    assert.equal(linked.entries[0].email, emailOnly.email);
+    assert.deepEqual(
+      (await pool.query('SELECT * FROM users WHERE id <> 123 ORDER BY id'))[0],
+      originalUsers,
+    );
     await change(await find(other(1)), 'recheck');
     await assert.rejects(assertRegistrationWhitelisted(pool, other(1)), /不在可注册白名单/);
     await change(await find(other(1)), 'verify');
@@ -1040,7 +1143,10 @@ test(
     assert.equal(await find(other(6)), undefined);
     await api(`/${valid.id}`, 'DELETE');
     assert.equal((await find(student)).claimed, true);
-    assert.deepEqual((await pool.query('SELECT * FROM users ORDER BY id'))[0], originalUsers);
+    assert.deepEqual(
+      (await pool.query('SELECT * FROM users WHERE id <> 123 ORDER BY id'))[0],
+      originalUsers,
+    );
 
     // A pending application cannot reserve the credentials needed to fix an
     // existing list entry. The administrator still has to explicitly verify it.
@@ -1062,11 +1168,10 @@ test(
     try {
       await registration.beginTransaction();
       await assertRegistrationWhitelisted(registration, teacher, { lock: true });
-      await registration.execute('INSERT INTO users VALUES (90,NULL,?,?,?)', [
-        teacher.fullName,
-        teacher.email,
-        'teacher90',
-      ]);
+      await registration.execute(
+        "INSERT INTO users (id,student_id,full_name,email,username,role) VALUES (90,NULL,?,?,?,'teacher')",
+        [teacher.fullName, teacher.email, 'teacher90'],
+      );
       await claimRegistrationWhitelist(registration, teacher, 90);
       await registration.commit();
     } finally {
@@ -1183,5 +1288,53 @@ test(
     assert.equal((await find(externalTeacher)).status, 'disabled');
     assert.equal((await find(teacher)).claimed, true);
     assert.equal((await find(teacher)).status, 'active');
+
+    // Accounts predating any whitelist row get an independent read-only entry.
+    await pool.query(
+      `INSERT INTO users (id,student_id,full_name,email,username,role,identity_type) VALUES
+       (101,'2023010101','在校同学','stage@example.test','stage101','student',NULL),
+       (102,NULL,'测试用户',NULL,'temp102','student',NULL),
+       (103,NULL,'教师用户','staff@example.test','staff103','teacher',NULL),
+       (104,NULL,'系友用户','alum@example.test','alum104','student','alumni'),
+       (105,'2024080105','外系同学','ext@example.test','other105','student','external')`,
+    );
+    const userSnapshot = async () => (await pool.query('SELECT * FROM users ORDER BY id'))[0];
+    const snapshot = await userSnapshot();
+    for (const [type, username] of [
+      ['student', 'stage101'],
+      ['student', 'temp102'],
+      ['teacher', 'staff103'],
+      ['alumni', 'alum104'],
+      ['external', 'other105'],
+    ]) {
+      const response = await api(`/v2?identityType=${type}&search=${username}&registered=yes`);
+      assert.equal(response.total, 1);
+      assert.equal(response.entries[0].accountOnly, true);
+      assert.equal(response.entries[0].source, username === 'temp102' ? 'temp' : 'account');
+    }
+    const target = { studentId: '2026210101', fullName: '在校同学', email: 'stage@example.test' };
+    await pool.execute(
+      `INSERT INTO registration_whitelist
+       (fingerprint,student_id,full_name,email,status,active,source,revision)
+       VALUES (?,?,?,?,'pending',0,'legacy',2)`,
+      [fingerprintIdentity(target), target.studentId, target.fullName, target.email],
+    );
+    const attach = {
+      action: 'addStage',
+      revision: 0,
+      confirmed: true,
+      studentId: target.studentId,
+    };
+    await api('/v2/-101?identityType=external', 'PATCH', attach, 409);
+    await api('/v2/-101?identityType=student', 'PATCH', attach);
+    await api('/v2/-101?identityType=student', 'PATCH', attach, 409);
+    const one = await api('/v2?search=stage101');
+    assert.equal(one.total, 1);
+    assert.deepEqual(
+      one.entries[0].stages.map(({ studentId }) => studentId),
+      [target.studentId, '2023010101'],
+    );
+    await assert.rejects(assertRegistrationWhitelisted(pool, target), /不在可注册白名单/);
+    assert.deepEqual(await userSnapshot(), snapshot);
   },
 );

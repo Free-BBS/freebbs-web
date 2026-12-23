@@ -32,6 +32,9 @@
         "backend/registration-account.js",
         "backend/registration-whitelist-identity.js",
         "backend/registration-whitelist-policy.js",
+        "backend/student-number.js",
+        "backend/roster-people.js",
+        "backend/claimed-student-roster.js",
         "public/auth-identity-model.js",
         "public/registration-whitelist-model.js"
       ],

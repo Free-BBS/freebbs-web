@@ -1,6 +1,10 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const express = require('express');
+const { planClaimedStudents } = require('./claimed-student-roster');
+const { linkLegacyOwners } = require('./legacy-roster-owners');
+const { addStudentStage, addAccountStage } = require('./student-enrollment');
+const { rosterPeople } = require('./roster-people');
 const {
   RegistrationWhitelistError,
   listType,
@@ -8,6 +12,7 @@ const {
   validateIdentity,
   validateRegistrationIdentity,
   fingerprintIdentity,
+  isStudent,
 } = require('./registration-whitelist-identity');
 const {
   createWhitelistTemplate,
@@ -27,7 +32,6 @@ const {
   planChange,
   changeOwner,
   listQuery,
-  listResult,
 } = require('./registration-whitelist-policy');
 
 const schemaPromises = new WeakMap();
@@ -51,6 +55,7 @@ async function migrate(pool) {
     '025_registration_whitelist.sql',
     '079_registration_identity_lists.sql',
     '081_restore_legacy_student_whitelist.sql',
+    '082_registration_claim_groups.sql',
   ];
   const migrations = await Promise.all(
     files.map((file) =>
@@ -66,13 +71,18 @@ async function migrate(pool) {
   const execute = (statement) =>
     connection.query(statement).catch((error) => {
       // Two app instances can both observe the missing column before the atomic ALTER.
-      if (error.code !== 'ER_DUP_FIELDNAME' || statement !== 'EXECUTE list_ddl') throw error;
+      if (
+        error.code !== 'ER_DUP_FIELDNAME' ||
+        !['EXECUTE list_ddl', 'EXECUTE merge_stmt'].includes(statement)
+      )
+        throw error;
     });
   try {
     await inSequence(statements, execute);
   } finally {
     connection.release();
   }
+  await withWhitelistLock(pool, (db) => reconcileClaims(db));
 }
 
 async function ensureRegistrationWhitelistTables(pool) {
@@ -108,6 +118,46 @@ async function withWhitelistLock(pool, action) {
   }
 }
 
+// Reconcile historical claims on startup and a single owner during signup.
+// All writes are inside the whitelist lock and the caller's transaction.
+async function reconcileClaims(connection, ownerId = null) {
+  await linkLegacyOwners(connection, ownerId);
+  const [rows] = await connection.execute(
+    `SELECT w.*, u.student_id AS user_student_id, u.email AS user_email,
+            u.full_name AS user_full_name
+     FROM registration_whitelist w
+     LEFT JOIN users u ON u.id = w.claimed_user_id
+     WHERE w.claimed_user_id IS NOT NULL AND w.merged_into_id IS NULL
+       AND w.identity_type IN ('student','external')
+       ${ownerId == null ? '' : 'AND w.claimed_user_id = ?'}
+     ORDER BY w.id`,
+    ownerId == null ? [] : [ownerId],
+  );
+  const save = async (row) => {
+    const [result] = await connection.execute(
+      `UPDATE registration_whitelist SET student_id=?, full_name=?, email=?,
+         entry_year=?, education_level=?, department=?, merged_into_id=?, status=?, active=?, revision=revision+1
+       WHERE id=? AND revision=? AND claimed_user_id IS NOT NULL AND merged_into_id IS NULL`,
+      [
+        row.studentId,
+        row.fullName,
+        row.email,
+        row.entryYear || null,
+        row.educationLevel || null,
+        row.department || null,
+        row.mergedIntoId,
+        row.status,
+        row.active,
+        row.id,
+        row.revision,
+      ],
+    );
+    if (result.affectedRows !== 1)
+      throw new RegistrationWhitelistError('名单已变化，请重新核对', { status: 409 });
+  };
+  await inSequence(planClaimedStudents(rows), save);
+}
+
 // The caller holds the transaction across the final check, user insert and claim.
 async function assertRegistrationWhitelisted(database, identity, { lock = false } = {}) {
   const match = registrationMatch(identity);
@@ -138,8 +188,8 @@ async function assertRegistrationWhitelisted(database, identity, { lock = false 
 
 async function claimRegistrationWhitelist(connection, identity, userId) {
   const entry = await assertRegistrationWhitelisted(connection, identity, { lock: true });
-  // Claim every matching old row within the signup transaction. Fill only the
-  // primary row so overlapping records keep distinct fingerprints.
+  // Claim every matching row in this transaction. Only the primary takes the
+  // complete fingerprint. Reconciliation fills the other rows without key collisions.
   const claim = async ({ id, revision }) => {
     const fill = entry.backfill && id === entry.id;
     const fields = fill ? 'student_id=?, full_name=?, email=?, fingerprint=?,' : '';
@@ -158,6 +208,7 @@ async function claimRegistrationWhitelist(connection, identity, userId) {
       });
   };
   await inSequence(entry.claims || [entry], claim);
+  if (isStudent(entry.identityType)) await reconcileClaims(connection, userId);
 }
 
 function recordValues(data, source) {
@@ -224,7 +275,7 @@ async function lookupCandidates(connection, values) {
     }`;
     const params = [...emails, ...numbers];
     const [entries] = await connection.execute(
-      `SELECT * FROM registration_whitelist WHERE ${where}`,
+      `SELECT * FROM registration_whitelist WHERE merged_into_id IS NULL AND (${where})`,
       params,
     );
     const [users] = await connection.execute(
@@ -299,7 +350,7 @@ async function importRegistrationWhitelist(pool, identities, options) {
     const [current] =
       input.mode === 'replace'
         ? await connection.execute(
-            "SELECT id, revision, claimed_user_id FROM registration_whitelist WHERE identity_type = ? AND status = 'active' ORDER BY id",
+            "SELECT id, revision, claimed_user_id FROM registration_whitelist WHERE identity_type = ? AND status = 'active' AND merged_into_id IS NULL ORDER BY id",
             [input.type],
           )
         : [[]];
@@ -332,39 +383,58 @@ async function writeChange(connection, id, actorId, { kind, data, status, source
 }
 
 async function changeEntry(pool, type, id, body, actorId, options) {
+  if (/^-[1-9]\d{0,15}$/.test(id) && body?.action === 'addStage')
+    return withWhitelistLock(pool, (db) => addAccountStage(db, -Number(id), type, body, actorId));
   if (!/^[1-9]\d{0,15}$/.test(id)) throw new RegistrationWhitelistError('无效的白名单记录');
   return withWhitelistLock(pool, async (connection) => {
     const [[row]] = await connection.execute(
-      'SELECT * FROM registration_whitelist WHERE id=? AND identity_type=? FOR UPDATE',
+      'SELECT * FROM registration_whitelist WHERE id=? AND identity_type=? AND merged_into_id IS NULL FOR UPDATE',
       [id, type],
     );
+    if (body?.action === 'addStage') return addStudentStage(connection, row, body, actorId);
     const plan = planChange(row, body, options);
     const records = plan.lookup ? await lookupCandidates(connection, [plan.lookup]) : [];
     return writeChange(connection, id, actorId, plan, changeOwner(plan, row, records));
   });
 }
 
-async function listEntries(pool, type, query) {
-  const selection = listQuery(type, query);
-  const { where, params, order, pageSize, offset } = selection;
-  const count = `SELECT COUNT(*) AS total,COUNT(claimed_user_id) AS claimed,
-      COALESCE(SUM(claimed_user_id IS NULL AND status='active' AND active=1 AND
-      (identity_type<>'teacher' OR (teacher_type IN ('management','teaching','other') AND TRIM(full_name)<>'' AND TRIM(email)<>'' AND TRIM(department)<>''))),0) AS available
-      FROM registration_whitelist WHERE `;
-  const [[rows], [[filtered]], [[stats]], [years]] = await Promise.all([
-    pool.execute(
-      `SELECT * FROM registration_whitelist WHERE ${where}
-      ORDER BY ${order} LIMIT ${pageSize} OFFSET ${offset}`,
-      params,
-    ),
-    pool.execute(count + where, params),
-    pool.execute(`${count}identity_type = ?`, [type]),
-    pool.execute(
-      'SELECT DISTINCT entry_year FROM registration_whitelist WHERE identity_type = ? AND entry_year IS NOT NULL ORDER BY entry_year DESC',
+// Read both sides of the directory from the same snapshot. A concurrent signup
+// must not show as an unclaimed place plus a second, unrelated account.
+async function listEntries(pool, type, query, directory) {
+  const filters = listQuery(type, query);
+  const connection = await pool.getConnection();
+  try {
+    const [columns] = await connection.execute(
+      "SELECT LOWER(column_name) AS name FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='users'",
+    );
+    const fields = [
+      'id',
+      'username',
+      'full_name',
+      'student_id',
+      'email',
+      'grade',
+      'role',
+      'identity_type',
+      'email_verified_at',
+    ].filter((key) => columns.some((column) => column.name === key));
+    await connection.query('START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY');
+    const [users] = await connection.execute(`SELECT ${fields.join(',')} FROM users`);
+    const [rows] = await connection.execute(
+      `SELECT id,revision,identity_type,full_name,student_id,email,department,teacher_type,
+              education_level,entry_year,claimed_user_id,claimed_at,status,active,source
+       FROM registration_whitelist WHERE merged_into_id IS NULL AND
+           (identity_type=? OR claimed_user_id IS NOT NULL) ORDER BY id`,
       [type],
-    ),
-  ]);
-  return listResult(selection, rows, filtered, stats, years);
+    );
+    await connection.commit();
+    return rosterPeople(filters, rows, users, directory);
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
 }
 
 function createRegistrationWhitelistRouter({ pool, requireAdmin }) {
@@ -407,7 +477,7 @@ function createRegistrationWhitelistRouter({ pool, requireAdmin }) {
   });
   router.get(
     ['/', '/v2'],
-    json((request, type) => listEntries(pool, type, request.query)),
+    json((request, type) => listEntries(pool, type, request.query, request.path === '/v2')),
   );
   router.post(
     ['/', '/v2'],

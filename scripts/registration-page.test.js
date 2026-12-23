@@ -1331,6 +1331,10 @@ for (const [type, extra] of registrationExamples) {
     });
     await h.element('send-email-code').dispatch('click');
     assert.match(h.element('registration-eligibility-note').textContent, /未匹配.*申请加入白名单/);
+    assert.equal(
+      h.element('registration-eligibility-note').textContent.includes('THUEE人'),
+      type === 'alumni',
+    );
     assert.equal(h.element('auth-request-toggle').textContent, '申请加入白名单');
     assert.equal(h.element('auth-account-fields').hidden, false);
     await h.element('auth-request-toggle').dispatch('click');
@@ -1514,6 +1518,28 @@ test('a direct whitelist application keeps its intent when switching identities 
   assert.equal(h.element('auth-page-title').textContent, '教师注册');
   assert.equal(h.element('auth-account-fields').hidden, false);
   assert(h.identityLinks.every((link) => !link.href.includes('request=')));
+});
+
+test('only alumni see the mini program name and entry year requirement before registration or application', async () => {
+  assert.doesNotMatch(readPublic('register.html'), /离系年份|年级/);
+  for (const [identity] of registrationExamples) {
+    for (const request of [false, true]) {
+      const h = harness('register', '', { identity, request });
+      const checkNotice = () => {
+        const text = h.element('registration-eligibility-note').textContent;
+        if (identity === 'alumni') {
+          assert.match(text, /“THUEE人”小程序注册账号.*姓名和入学年份.*一致.*通过系友认证/);
+        } else {
+          assert.doesNotMatch(text, /THUEE人/);
+        }
+        assert.equal(h.element('auth-entry-year-field').hidden, identity !== 'alumni');
+        assert.equal(h.requests.length, 0);
+      };
+      checkNotice();
+      await h.element('auth-request-toggle').dispatch('click');
+      checkNotice();
+    }
+  }
 });
 
 test('teachers provide their name, department and work email without choosing a teacher role', async () => {

@@ -1201,6 +1201,24 @@ test(
         assert.equal(rows[0].full_name, fields.fullName);
         assert.equal(rows[0].email, fields.email);
         assert.ok(rows.every((row) => row.claimed_user_id === created.data.user.id));
+        assert.ok(
+          rows.every(
+            (row) =>
+              row.email === fields.email &&
+              row.full_name === fields.fullName &&
+              row.student_id === fields.studentId,
+          ),
+        );
+        assert.equal(rows[0].merged_into_id, null);
+        assert.equal(rows[1].merged_into_id, rows[0].id);
+        const roster = await request(
+          `/admin/registration-whitelist/v2?identityType=student&search=${fields.studentId}`,
+          1,
+        );
+        assert.equal(roster.status, 200);
+        assert.equal(roster.data.total, 1);
+        assert.equal(roster.data.entries[0].email, fields.email);
+        assert.equal(roster.data.entries[0].claimed, true);
         assert.equal((await post('register', account)).status, 403);
         assert.equal(
           (

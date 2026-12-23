@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
 const { projectMainSiteAuthority, isMainSiteRootAdminUid } = require('./development-integration');
+const { studentNumberInfo } = require('./student-number');
 
 const INSTITUTION = '清华大学电子系';
 const EDUCATIONS = Object.freeze({ undergraduate: '本科', master: '硕士', doctor: '博士' });
@@ -66,15 +67,14 @@ function normalizeCertification(body = {}, now = Date.now()) {
 }
 
 function certificationSuggestion(studentId) {
-  if (!/^20\d{8}$/.test(String(studentId || ''))) return null;
-  const code = studentId.slice(4, 6);
-  const education = { '01': 'undergraduate', 21: 'master', 31: 'doctor' }[code];
-  const teacher = ['99', '96', '66'].includes(code);
+  const { entryYear, educationLevel: education } = studentNumberInfo(studentId);
+  if (!entryYear) return null;
+  const teacher = ['99', '96', '66'].includes(String(studentId).trim().slice(4, 6));
   if (!education && !teacher) return null;
   return {
     type: teacher ? 'teacher' : 'education',
     education: education || null,
-    year: Number(studentId.slice(0, 4)),
+    year: Number(entryYear),
     institution: INSTITUTION,
     className: '',
   };

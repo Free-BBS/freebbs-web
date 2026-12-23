@@ -42,7 +42,7 @@ test('filters and numeric pagination are applied to one identity before building
     { kind: 'select', list: 'external' },
     {
       kind: 'metric',
-      key: 'available',
+      key: 'unclaimed',
       filters: { year: '2025', search: ' 张 ', category: 'doctor' },
     },
     { kind: 'move', delta: 1 },
@@ -57,7 +57,6 @@ test('filters and numeric pagination are applied to one identity before building
     search: '张',
     category: 'doctor',
     registered: 'no',
-    status: 'active',
   });
   assert.equal(selected.page, 2);
   assert.equal(selected.order, 'asc');
@@ -86,10 +85,10 @@ test('statistics, row projections and year ordering leave the server payload int
   const view = decide(model.listView, result);
   assert.deepEqual(
     view.totals.map((t) => t.value),
-    [32, 16, 16, 12],
+    [32, 16, 16],
   );
   assert.equal(view.totals.find((t) => t.pressed).key, 'unclaimed');
-  assert.match(view.result, /未注册 7 人（可注册 5 人）/);
+  assert.match(view.result, /未注册 7 人/);
   assert.deepEqual(
     view.years.map(([k]) => k),
     ['', '2026', '2025', '2023', 'unknown'],
@@ -98,6 +97,186 @@ test('statistics, row projections and year ordering leave the server payload int
   assert.equal(view.next, false);
   assert.equal(view.prev, false);
   assert.equal(state.payload, null);
+});
+
+test('registration outcomes take priority over eligibility and account conflicts are counted separately', () => {
+  const state = run();
+  const active = { ...student, claimed: false };
+  const entries = [
+    ...['active', 'incomplete', 'pending', 'disabled'].map((status) => ({ ...active, status })),
+    { ...active, accountConflict: '姓名不一致', email: '' },
+    { ...student, status: 'disabled', email: '' },
+    student,
+  ];
+  const stats = { total: 7, claimed: 2, available: 1, conflicts: 1 };
+  const view = decide(model.listView, {
+    ...state,
+    payload: { entries, stats, total: 7, pageSize: 10 },
+  });
+  assert.deepEqual(
+    view.totals.map((item) => item.value),
+    [7, 2, 4, 1],
+  );
+  assert.match(view.result, /未注册 4 人 · 归属待核对 1 人/);
+  const texts = (field) =>
+    view.rows.map((row) => row.cells.find((cell) => cell.key === field).text);
+  assert.deepEqual(texts('status'), [
+    '未注册',
+    '未注册',
+    '未注册',
+    '未注册',
+    '归属待核对',
+    '已注册',
+    '已注册',
+  ]);
+  assert.deepEqual(texts('email').slice(-3), ['未登记', '未登记', student.email]);
+  const conflicts = apply(state, {
+    kind: 'metric',
+    key: 'conflicts',
+    filters: { registered: 'no' },
+  });
+  assert.equal(decide(model.listRequest, conflicts).params.status, 'conflict');
+  assert.equal(conflicts.filters.registered, 'conflict');
+  const used = apply(conflicts, {
+    kind: 'search',
+    filters: { registered: 'yes' },
+  });
+  assert.equal(decide(model.listRequest, used).params.status, undefined);
+  assert.equal(used.filters.registered, 'yes');
+});
+
+test('switching stages changes both the id and revision and ignores stale selections', () => {
+  const other = { ...student, id: 9, revision: 6, studentId: '2029210001' };
+  const entry = { ...student, stages: [student, other] };
+  const record = run({ kind: 'record', entry });
+  const select = { kind: 'stage', id: other.id, version: record.dialog.version };
+  const switched = apply(record, select);
+  assert.equal(switched.dialog.entry.studentId, other.studentId);
+  assert.equal(apply(switched, { ...select, id: student.id }), switched);
+  assert.equal(apply(record, { ...select, id: 99 }), record);
+  const busy = apply(record, { kind: 'submit' });
+  assert.equal(apply(busy, select), busy);
+  const disable = apply(switched, { kind: 'disable' });
+  assert.deepEqual(decide(model.recordRequest, disable, {}), {
+    method: 'PATCH',
+    params: { identityType: 'student' },
+    path: '/9',
+    body: { action: 'disable', revision: 6 },
+  });
+  const add = apply(switched, { kind: 'addStage' });
+  assert.equal(apply(add, { ...select, id: student.id, version: add.dialog.version }), add);
+  for (const studentId of [student.studentId, other.studentId, '202912', 'invalid'])
+    assert.ok(decide(model.recordRequest, add, { studentId, confirmed: true }).error);
+});
+
+test('only complete, claimed, active student entries allow a confirmed additional number', () => {
+  for (const list of ['student', 'external']) {
+    const select = { kind: 'select', list };
+    const input = { studentId: '2030310001', confirmed: true, email: 'irrelevant@example.test' };
+    const adding = run(select, { kind: 'record', entry: student }, { kind: 'addStage' });
+    assert.equal(decide(model.recordRequest, adding, { ...input, confirmed: false }), null);
+    assert.deepEqual(decide(model.recordRequest, adding, input), {
+      path: '/5',
+      method: 'PATCH',
+      params: { identityType: list },
+      body: { action: 'addStage', revision: 2, studentId: input.studentId, confirmed: true },
+    });
+    for (const change of [
+      { claimed: false },
+      { email: '' },
+      { studentId: '' },
+      { fullName: '' },
+      { status: 'incomplete' },
+      { status: 'disabled' },
+      { status: 'pending' },
+    ]) {
+      const state = run(select, { kind: 'record', entry: { ...student, ...change } });
+      assert.equal(decide(model.recordView, state).canAddStage, false);
+      assert.equal(apply(state, { kind: 'addStage' }), state);
+    }
+  }
+  for (const list of ['alumni', 'teacher']) {
+    const state = run({ kind: 'select', list }, { kind: 'record', entry: student });
+    assert.equal(apply(state, { kind: 'addStage' }), state);
+    assert.equal(
+      decide(model.header, state).categories.some(([key]) => key === 'international'),
+      false,
+    );
+    assert.equal(
+      decide(model.header, state).registrationOptions.some(([key]) => key === 'conflict'),
+      true,
+    );
+  }
+});
+
+test('synthetic account rows are immutable except for adding a confirmed, distinct number', () => {
+  const account = {
+    ...student,
+    id: -12,
+    status: 'account',
+    source: 'account',
+    accountOnly: true,
+    revision: 0,
+  };
+  for (const entry of [account, { ...student, accountOnly: true }, { ...student, id: -12 }]) {
+    const state = run({ kind: 'record', entry });
+    const view = decide(model.recordView, state);
+    assert.equal(view.canEdit, false);
+    assert.equal(view.canDisable, false);
+    assert.equal(view.canAddStage, true);
+    assert.ok(view.fields.every((field) => field.disabled));
+    for (const action of ['edit', 'disable', 'verify', 'recheck']) {
+      const changed = { ...state, dialog: { ...state.dialog, action } };
+      assert.equal(decide(model.recordRequest, changed, { confirmed: true }), null);
+    }
+    assert.equal(apply(state, { kind: 'disable' }), state);
+    assert.equal(apply(state, { kind: 'edit' }), state);
+  }
+  const adding = run({ kind: 'record', entry: account }, { kind: 'addStage' });
+  assert.deepEqual(
+    decide(model.recordRequest, adding, { confirmed: true, studentId: '2029210001' }),
+    {
+      method: 'PATCH',
+      path: '/-12',
+      params: { identityType: 'student' },
+      body: { action: 'addStage', revision: 0, studentId: '2029210001', confirmed: true },
+    },
+  );
+  for (const entry of [
+    { ...account, studentId: '' },
+    { ...account, fullName: '', username: 'temp01' },
+    { ...student, accountMatch: true },
+  ]) {
+    const state = run({ kind: 'record', entry });
+    assert.equal(decide(model.recordView, state).canAddStage, false);
+    assert.equal(apply(state, { kind: 'addStage' }), state);
+  }
+});
+
+test('grouped unregistered records remain selectable without counting absent or duplicate numbers', () => {
+  const original = { ...student, claimed: false };
+  const other = { ...original, id: 22, revision: 7, status: 'pending' };
+  const unknown = { ...original, id: 33, studentId: '' };
+  const entry = { ...original, stages: [original, other, unknown] };
+  const state = run({ kind: 'record', entry });
+  const view = decide(model.listView, {
+    ...state,
+    payload: { entries: [entry], pageSize: 10, total: 1 },
+  });
+  assert.equal(view.rows[0].cells.find((cell) => cell.key === 'studentId').note, '共 3 份记录');
+  const choices = decide(model.recordView, state).stages;
+  assert.equal(choices.length, 3);
+  assert.match(choices[1].label, /记录 2/);
+  assert.equal(choices[2].number, '学号未登记');
+  const switched = apply(state, { kind: 'stage', version: state.dialog.version, id: other.id });
+  assert.deepEqual(decide(model.recordRequest, switched, { confirmed: true }), {
+    path: '/22',
+    method: 'PATCH',
+    params: { identityType: 'student' },
+    body: { action: 'verify', revision: 7 },
+  });
+  const busy = apply(switched, { kind: 'submit' });
+  assert.equal(apply(busy, { kind: 'stage', id: original.id, version: busy.dialog.version }), busy);
 });
 
 test('expired list generations and discarded admin sessions reject late data', () => {
@@ -150,7 +329,7 @@ test('student identity triples and locked legacy values are independent of suppl
 
 test('teacher application collects three provided values and requires an administrative category before activation', () => {
   const inbox = run({ kind: 'select', list: 'teacher' }, { kind: 'inbox' });
-  assert.equal(inbox.filters.status, 'review');
+  assert.equal(decide(model.listRequest, inbox).params.status, 'review');
   const entry = apply(inbox, { kind: 'record', entry: teacher });
   const view = decide(model.recordView, entry);
   assert.equal(view.title, '教师 · 补齐教师类别');

@@ -73,7 +73,7 @@
     item('year').hidden = !view.showYear;
     item('year').querySelector('span').textContent = view.year;
     item('category').textContent = view.category;
-    fillOptions(search.elements.status, view.statuses);
+    fillOptions(search.elements.registered, view.registrationOptions);
     fillOptions(search.elements.category, view.categories);
     const heading = control('tr');
     heading.append(
@@ -93,9 +93,11 @@
   function renderRow({ cells, action, aria, entry }) {
     const row = control('tr');
     row.append(
-      ...cells.map(({ key, label, text, status }) => {
+      ...cells.map(({ key, label, text, note, status }) => {
         const cell = control('td', { textContent: text });
         Object.assign(cell.dataset, { field: key, label, ...(status ? { status } : {}) });
+        if (note)
+          cell.append(control('span', { className: 'whitelist-row-note', textContent: note }));
         return cell;
       }),
     );
@@ -125,9 +127,13 @@
     item('size').value = String(state.pageSize);
     item('count').textContent = state.session ? view.count : '等待加载';
     item('result').textContent = view.result;
+    item('inbox').textContent = view.inboxLabel;
     item('page').textContent = view.pageLabel;
     item('prev').disabled = !view.prev;
     item('next').disabled = !view.next;
+    const conflicts = find('[data-stat="conflicts"]');
+    conflicts.hidden = !view.showConflicts;
+    if (conflicts.hidden) conflicts.querySelector('strong').textContent = '—';
     view.totals.forEach(({ key, pressed, value }) => {
       const button = find(`[data-stat="${key}"]`);
       button.querySelector('strong').textContent = value;
@@ -156,17 +162,36 @@
     return wrapper;
   }
 
+  function stageButton({ id, version, selected, label, number }) {
+    const button = control('button', { type: 'button' });
+    button.setAttribute('aria-pressed', selected);
+    button.append(
+      control('span', { textContent: label }),
+      control('span', { textContent: number }),
+    );
+    button.addEventListener('click', () => {
+      dispatch({ kind: 'stage', id, version });
+      item('stages').querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
+    });
+    return button;
+  }
+
   function renderRecord(view) {
     find('h3').textContent = view.title;
+    item('stage-picker').hidden = !view.stages.length;
+    item('stage-label').textContent = view.stageLabel;
+    item('stages').replaceChildren(...view.stages.map(stageButton));
     item('summary').textContent = view.summary;
     find('.whitelist-fields').replaceChildren(...view.fields.map(fieldControl));
     item('tip').textContent = view.tip;
     record.elements.confirmed.required = view.confirm;
     record.querySelector('.whitelist-confirm').hidden = !view.confirm;
+    item('confirm-text').textContent = view.confirmText;
     const submitButton = record.querySelector('[type="submit"]');
     submitButton.textContent = view.submit;
     submitButton.classList.toggle('whitelist-danger', view.danger);
     submitButton.hidden = !view.submit;
+    item('add-stage').hidden = !view.canAddStage;
     item('edit').hidden = !view.canEdit;
     item('edit').textContent = view.editLabel;
     item('disable').hidden = !view.canDisable;
@@ -190,7 +215,9 @@
       record.reset();
       upload.reset();
       find('.whitelist-fields').replaceChildren();
+      item('stages').replaceChildren();
       item('summary').textContent = '';
+      item('tip').textContent = '';
       item('mode-help').textContent = '';
     }
     dialog.inert = busy;
@@ -309,6 +336,7 @@
   item('retry').addEventListener('click', runSearch);
   item('template').addEventListener('click', downloadTemplate);
   item('add').addEventListener('click', () => dispatch({ kind: 'record', entry: null }));
+  item('add-stage').addEventListener('click', () => dispatch({ kind: 'addStage' }));
   item('import').addEventListener('click', () => sheet(true));
   dialog.addEventListener('cancel', (event) => {
     event.preventDefault();
