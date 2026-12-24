@@ -11,19 +11,21 @@
     );
   }
 
+  const alumniRequirement =
+    '申请核实时，须在“THUEE人”小程序中有姓名和入学年份一致的账号，才能通过系友认证。';
   const identities = immutable({
     student: {
       label: '本系学生',
       fields: ['auth-student-id'],
       login: '已有本系学生账号可直接登录。',
       register:
-        '请填写姓名、学号和邮箱。原有白名单只核对已登记项，缺项在注册时补齐，无需再次申请。',
+        '请填写姓名、学号和清华邮箱。原有白名单只核对已登记项，缺项在注册时补齐，无需再次申请。',
     },
     external: {
       label: '外系学生',
-      fields: ['auth-student-id'],
+      fields: ['auth-student-id', 'auth-department'],
       login: '使用本人账号登录，首次注册无需选课或邀请。',
-      register: '请用外系学生白名单登记的姓名、学号和邮箱核验身份，无需选课或邀请。',
+      register: '请填写姓名、学号、就读院系和清华邮箱，无需选课或邀请。',
     },
     teacher: {
       label: '教师',
@@ -33,17 +35,14 @@
       fields: ['auth-department'],
       login: '请使用教师账号或已绑定的工作邮箱登录。',
       register: '请按教师白名单填写姓名、所属院系和工作邮箱。',
-      request: '请填写姓名、所属院系和工作邮箱。管理员核实后，您可使用该邮箱注册。',
     },
     alumni: {
       label: '系友',
-      nameLabel: '在校姓名',
-      emailLabel: '预留长期邮箱',
-      numberLabel: '原学号（选填）',
-      numberPlaceholder: '不记得可留空',
-      fields: ['auth-student-id', 'auth-education-level', 'auth-entry-year'],
-      login: '请使用本人账号或已绑定的长期邮箱登录。',
-      register: '请按系友白名单填写在系经历和长期邮箱。无需提供企业信息。',
+      emailLabel: '联系邮箱',
+      fields: ['auth-education-level', 'auth-entry-year'],
+      login: '请使用本人账号或已绑定的联系邮箱登录。',
+      register:
+        '请填写姓名、在系培养阶段、入学年份及联系邮箱。有多段在系经历时，填写其中一组即可。',
     },
   });
 
@@ -70,7 +69,8 @@
     return Object.freeze({
       mode,
       type,
-      requesting: registration && params.get('request') === '1',
+      requesting: false,
+      submitted: false,
       invitation:
         registration && type === 'student'
           ? (new URLSearchParams(hash?.slice(1)).get('training-invite') ?? undefined)
@@ -80,7 +80,14 @@
   }
 
   function toggleApplication(state) {
-    return Object.freeze({ ...state, requesting: state.mode === 'register' && !state.requesting });
+    return Object.freeze({
+      ...state,
+      requesting: state.mode === 'register' && !state.requesting,
+      submitted: false,
+    });
+  }
+  function applicationSent(state) {
+    return state.requesting ? Object.freeze({ ...state, submitted: true }) : state;
   }
   function withChallenge(state, required) {
     return Object.freeze({
@@ -89,11 +96,11 @@
     });
   }
 
-  function describe({ type, mode, requesting, invitation }) {
+  function describe({ type, mode, requesting, invitation, submitted }) {
     const identity = identities[type];
     const titles = {
       login: '登录',
-      register: requesting ? '白名单申请' : '注册',
+      register: '注册',
       remake: '找回密码',
     };
     const pending = {
@@ -101,8 +108,10 @@
       register: requesting ? '正在提交申请...' : '正在注册...',
       remake: '正在重设密码...',
     };
+    const review =
+      '未匹配到白名单，请先核对身份和填写的资料。确认无误后，请阅读社区公约并点击“提交核实”。';
     const note = requesting
-      ? identity.request || '填写真实身份信息并阅读社区公约后提交。经办人核实后，请回到此处注册。'
+      ? review + (type === 'alumni' ? alumniRequirement : '')
       : identity.register;
     const identityFields = ['auth-full-name', ...identity.fields, 'auth-email'];
     const registrationFields = [
@@ -118,19 +127,21 @@
       pending: pending[mode],
       login: identity.login,
       loginPlaceholder: identity.loginPlaceholder || '',
-      eligibility: note + (invitation ? '学培部邀请仍须核对本系学生白名单。' : ''),
-      emailLabel: identity.emailLabel || '预留邮箱',
+      eligibility: submitted
+        ? '已提交核实，无需重复提交。审核通过后请返回注册。'
+        : note + (invitation ? '学培部邀请仍须核对本系学生白名单。' : ''),
+      emailLabel: identity.emailLabel || '清华邮箱',
       emailPlaceholder: identity.emailPlaceholder || '',
       nameLabel: identity.nameLabel || '姓名',
-      numberLabel: identity.numberLabel || '学号',
-      numberPlaceholder: identity.numberPlaceholder || '20 开头的 10 位数字',
-      sectionTitle: requesting ? '申请人信息' : '核验身份',
-      toggle: requesting ? '返回注册' : '申请加入白名单',
-      submit: requesting ? '提交白名单申请' : '同意公约并注册',
+      numberLabel: '学号',
+      numberPlaceholder: '20 开头的 10 位数字',
+      sectionTitle: requesting ? '核对身份资料' : '核验身份',
+      departmentLabel: type === 'external' ? '就读院系' : '所属院系',
+      submit: requesting ? '提交核实' : '同意公约并注册',
       optionalFields: extraFields.map((id) => ({
         id,
         active: identity.fields.includes(id),
-        required: identity.fields.includes(id) && !(type === 'alumni' && id === 'auth-student-id'),
+        required: identity.fields.includes(id),
       })),
       identityFields,
       registrationFields,
@@ -145,7 +156,6 @@
     const type = typeFor(target.searchParams.get('identity') || state.type);
     const params = new URLSearchParams({
       identity: type,
-      ...(path === '/register' && state.requesting ? { request: '1' } : {}),
       ...(next ? { next } : {}),
     });
     // A student invitation stays out of the query string and other portals.
@@ -169,11 +179,8 @@
 
   function validationErrors(type, fields, values) {
     const value = (id) => String(values[id] ?? '');
-    const alumni = type === 'alumni';
-    const studentNumber = alumni ? /^\d{0,10}$/ : /^20\d{8}$/;
-    const invalidNumber = alumni
-      ? '原学号须为最多 10 位数字，也可以留空'
-      : '学号必须是 20 开头的 10 位数字';
+    const studentNumber = /^20\d{8}$/;
+    const invalidNumber = '学号必须是 20 开头的 10 位数字';
     const errors = {
       'auth-username': /^[A-Za-z0-9_]{3,64}$/.test(value('auth-username').trim())
         ? ''
@@ -186,7 +193,7 @@
       'auth-department':
         value('auth-department').trim() && value('auth-department').trim().length <= 128
           ? ''
-          : '请输入所属院系，最多 128 个字符',
+          : `请输入${type === 'external' ? '就读院系' : '所属院系'}，最多 128 个字符`,
       'auth-education-level': ['undergraduate', 'master', 'doctor'].includes(
         value('auth-education-level'),
       )
@@ -194,7 +201,7 @@
         : '请选择在系培养阶段',
       'auth-entry-year': /^(19|20)\d{2}$/.test(value('auth-entry-year').trim())
         ? ''
-        : '请输入四位入学或离系年份',
+        : '请填写四位入学年份，如 2018',
       'auth-email':
         value('auth-email').trim().length <= 128 &&
         /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value('auth-email').trim())
@@ -290,13 +297,14 @@
     const fields = matches.find(([matched]) => matched)?.[1] || [fallback];
     if (!fields.every((id) => submitFields.includes(id))) return null;
     const stale = sent && fields.some((id) => sent[id] !== current[id]);
-    const mismatch = !stale && !state.requesting && code === 'registration_not_whitelisted';
+    const mismatch =
+      !stale && !state.requesting && status === 403 && code === 'registration_not_whitelisted';
+    const existing =
+      !stale && (code === 'registration_identity_claimed' || /该邮箱已被注册/.test(message));
     return immutable({
       fields: stale ? [] : fields,
-      message: mismatch ? '请核对白名单登记信息' : message || '请求失败',
-      hint: mismatch
-        ? '未匹配到有效白名单。请核对身份和填写的信息，尚未登记可申请加入白名单。'
-        : '',
+      message: existing ? '已有账号，请直接登录或找回密码。' : message || '请求失败',
+      review: mismatch,
     });
   }
 
@@ -308,6 +316,7 @@
   const api = Object.freeze({
     fromLocation,
     toggleApplication,
+    applicationSent,
     withChallenge,
     describe,
     authLink,

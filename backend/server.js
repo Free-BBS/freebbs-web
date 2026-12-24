@@ -3080,6 +3080,9 @@ app.use(
     pool,
     requireAuth,
     requireAdmin,
+    lockAdminStateAndTarget,
+    getPermissionCatalog,
+    resolvePlatformAuthority: (uid) => developmentRuntime?.resolvePlatformAuthority?.(uid),
     withDatabaseTransaction,
     createUniqueUserUid,
   }),
@@ -3106,7 +3109,12 @@ app.use(
 );
 app.use(
   '/api/admin/registration-whitelist',
-  createRegistrationWhitelistRouter({ pool, requireAdmin }),
+  createRegistrationWhitelistRouter({
+    pool,
+    requireAdmin,
+    lockAdminStateAndTarget,
+    createUniqueUserUid,
+  }),
 );
 app.use(
   '/api',

@@ -292,8 +292,11 @@ password: free-bbs
 | 签到 / 资产玩法        | `public/electromagnetic.html`、`public/inventory.html`、`public/data/shop-items.json`、`public/app.js` | 需要用户、签到、资产相关 API 和数据库表。 |
 | 管理用户与白名单       | `public/adminusers.html`                                                                               | 需要管理员鉴权和用户管理 API。            |
 
-[四类身份注册与白名单管理](docs/registration-whitelist.md)说明注册字段、本人申请、管理员核实与导入流程。
-部署前执行迁移 079、080、081。081 恢复旧本系名单原有的注册资格。注册答题默认暂停，在后端设置 `REGISTRATION_CHALLENGE_ENABLED=true` 并重启可恢复。运行 `npm run test:auth` 检查登录、注册和白名单规则。
+[四类身份注册与白名单管理](docs/registration-whitelist.md)说明注册字段、未匹配后提交核实、管理员审核、导入及教师授权。已有账号和 `temp` 系列账号照常登录。新本系学生名单须填齐姓名、学号、清华邮箱，外系学生还须填写就读院系。已核实的本系旧名单即使只有学号也可注册，空项可在注册时或导入时补齐。系友名单仅含姓名、培养阶段、入学年份，联系邮箱在注册时验证。
+
+服务启动时检查迁移 079 至 082。081 恢复符合条件的旧本系名单资格。082 保留重复记录的归并关系，以及系友同一行多段经历的关联。管理页同时列出已有账号与原名单，支持同一学生的多个学号，待核实申请单独处理。管理员可在 `/teacher#manage` 管理教师的学情概览查看权及各门课程的资料权限。
+
+注册答题默认暂停，在后端设置 `REGISTRATION_CHALLENGE_ENABLED=true` 并重启可恢复。运行 `npm run test:auth` 检查登录、注册和白名单规则。
 
 ## CI/CD 和部署
 

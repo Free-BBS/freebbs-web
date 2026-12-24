@@ -9,6 +9,8 @@
   const message = find('.whitelist-message');
   const search = find('.whitelist-search-form');
   const dialog = find('dialog');
+  const temp = find('.whitelist-temp-form');
+  const credentials = item('credentials');
   const upload = find('.whitelist-upload-form');
   const record = find('.whitelist-record-form');
   const table = find('tbody');
@@ -29,6 +31,7 @@
     const response = await fetch(url, {
       method: spec.method,
       redirect: 'error',
+      ...(spec.path === '/temp' ? { cache: 'no-store' } : {}),
       headers: {
         Authorization: `Bearer ${token}`,
         ...(spec.body ? { 'Content-Type': spec.contentType || 'application/json' } : {}),
@@ -69,11 +72,12 @@
       button.setAttribute('aria-pressed', button.dataset.type === state.type),
     );
     item('rule').textContent = view.rule;
+    item('temp').hidden = !view.canCreateTemp;
     search.elements.search.placeholder = view.search;
     item('year').hidden = !view.showYear;
     item('year').querySelector('span').textContent = view.year;
     item('category').textContent = view.category;
-    fillOptions(search.elements.status, view.statuses);
+    fillOptions(search.elements.registered, view.registrationOptions);
     fillOptions(search.elements.category, view.categories);
     const heading = control('tr');
     heading.append(
@@ -93,9 +97,11 @@
   function renderRow({ cells, action, aria, entry }) {
     const row = control('tr');
     row.append(
-      ...cells.map(({ key, label, text, status }) => {
+      ...cells.map(({ key, label, text, note, status }) => {
         const cell = control('td', { textContent: text });
         Object.assign(cell.dataset, { field: key, label, ...(status ? { status } : {}) });
+        if (note)
+          cell.append(control('span', { className: 'whitelist-row-note', textContent: note }));
         return cell;
       }),
     );
@@ -125,9 +131,13 @@
     item('size').value = String(state.pageSize);
     item('count').textContent = state.session ? view.count : '等待加载';
     item('result').textContent = view.result;
+    item('inbox').textContent = view.inboxLabel;
     item('page').textContent = view.pageLabel;
     item('prev').disabled = !view.prev;
     item('next').disabled = !view.next;
+    const conflicts = find('[data-stat="conflicts"]');
+    conflicts.hidden = !view.showConflicts;
+    if (conflicts.hidden) conflicts.querySelector('strong').textContent = '—';
     view.totals.forEach(({ key, pressed, value }) => {
       const button = find(`[data-stat="${key}"]`);
       button.querySelector('strong').textContent = value;
@@ -156,17 +166,36 @@
     return wrapper;
   }
 
+  function stageButton({ id, version, selected, label, number }) {
+    const button = control('button', { type: 'button' });
+    button.setAttribute('aria-pressed', selected);
+    button.append(
+      control('span', { textContent: label }),
+      control('span', { textContent: number }),
+    );
+    button.addEventListener('click', () => {
+      dispatch({ kind: 'stage', id, version });
+      item('stages').querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
+    });
+    return button;
+  }
+
   function renderRecord(view) {
     find('h3').textContent = view.title;
+    item('stage-picker').hidden = !view.stages.length;
+    item('stage-label').textContent = view.stageLabel;
+    item('stages').replaceChildren(...view.stages.map(stageButton));
     item('summary').textContent = view.summary;
     find('.whitelist-fields').replaceChildren(...view.fields.map(fieldControl));
     item('tip').textContent = view.tip;
     record.elements.confirmed.required = view.confirm;
     record.querySelector('.whitelist-confirm').hidden = !view.confirm;
+    item('confirm-text').textContent = view.confirmText;
     const submitButton = record.querySelector('[type="submit"]');
     submitButton.textContent = view.submit;
     submitButton.classList.toggle('whitelist-danger', view.danger);
     submitButton.hidden = !view.submit;
+    item('add-stage').hidden = !view.canAddStage;
     item('edit').hidden = !view.canEdit;
     item('edit').textContent = view.editLabel;
     item('disable').hidden = !view.canDisable;
@@ -180,29 +209,58 @@
     item('mode-help').textContent = view.help;
     item('import').hidden = !view.ready;
     item('import').textContent = view.label;
-    item('import').classList.toggle('whitelist-danger', view.danger);
     upload.querySelector('[type="submit"]').hidden = view.ready;
+  }
+  function renderTemp(view) {
+    find('h3').textContent = view.title;
+    item('temp-tip').textContent = view.tip;
+    item('temp-note').textContent = view.note;
+    temp.querySelector('[type="submit"]').hidden = !view.create;
+    credentials.hidden = !view.showCredentials;
+    item('copy').hidden = !view.showCredentials;
+    item('close').textContent = view.showCredentials ? '关闭并清除' : '关闭';
+  }
+  async function copyTemp() {
+    if (!credentials.value || credentials.hidden || !dialog.open) return;
+    const { version } = state.dialog;
+    try {
+      await navigator.clipboard.writeText(credentials.value);
+      if (version === state.dialog.version) item('copy').textContent = '已复制登录信息';
+    } catch {
+      if (version !== state.dialog.version) return;
+      credentials.focus();
+      credentials.select();
+      item('copy').textContent = '已选中，请手动复制';
+    }
   }
   function renderDialog(previous) {
     const { action, version, busy, error } = state.dialog;
     const fresh = version !== previous.dialog.version;
     if (fresh) {
+      credentials.value = '';
+      item('copy').textContent = '复制登录信息';
+      item('close').textContent = '关闭';
       record.reset();
       upload.reset();
       find('.whitelist-fields').replaceChildren();
+      item('stages').replaceChildren();
       item('summary').textContent = '';
+      item('tip').textContent = '';
       item('mode-help').textContent = '';
     }
     dialog.inert = busy;
     dialog.setAttribute('aria-busy', busy);
     find('.whitelist-feedback').textContent = error;
     upload.hidden = action !== 'upload';
-    record.hidden = !action || !upload.hidden;
+    const tempState = model.tempView(state);
+    temp.hidden = !tempState;
+    record.hidden = !action || !upload.hidden || !temp.hidden;
     if (!action) {
       if (dialog.open) dialog.close();
       return;
     }
-    if (!upload.hidden) renderUpload(model.uploadView(state));
+    if (tempState) renderTemp(tempState);
+    else if (!upload.hidden) renderUpload(model.uploadView(state));
     else if (fresh) renderRecord(model.recordView(state));
     if (!dialog.open) dialog.showModal();
   }
@@ -234,11 +292,26 @@
     dispatch({ kind: 'submit' });
     try {
       const result = await request(spec);
+      if (spec.path === '/temp') {
+        if (state.dialog.version !== version || !dialog.open) return;
+        // Keep the initial password out of list queries, model state and persistent storage.
+        const text = model.tempCredentials(result);
+        dispatch({
+          kind: 'tempCreated',
+          version,
+          username: result.username,
+          complete: Boolean(text),
+        });
+        if (state.dialog.action === 'tempResult') {
+          credentials.value = text;
+          item('copy').focus();
+        }
+        return;
+      }
       if (spec.params.preview)
         return dispatch({
           kind: 'preview',
           version,
-          mode: spec.params.mode,
           reviewed: spec.params.reviewed === '1',
           file: spec.body,
           result,
@@ -282,7 +355,6 @@
     submit(
       model.uploadRequest(state, {
         commit,
-        mode: upload.elements.mode.value,
         reviewed: upload.elements.reviewed.checked,
         file: upload.elements.file.files[0],
       }),
@@ -301,7 +373,7 @@
   all('[data-type]').forEach((button) =>
     button.addEventListener('click', () => dispatch({ kind: 'select', list: button.dataset.type })),
   );
-  ['clear', 'inbox', 'close', 'disable', 'edit', 'upload'].forEach((kind) =>
+  ['clear', 'inbox', 'close', 'disable', 'edit', 'upload', 'temp'].forEach((kind) =>
     item(kind).addEventListener('click', () => dispatch({ kind })),
   );
   item('prev').addEventListener('click', () => dispatch({ kind: 'move', delta: -1 }));
@@ -309,15 +381,21 @@
   item('retry').addEventListener('click', runSearch);
   item('template').addEventListener('click', downloadTemplate);
   item('add').addEventListener('click', () => dispatch({ kind: 'record', entry: null }));
+  item('add-stage').addEventListener('click', () => dispatch({ kind: 'addStage' }));
   item('import').addEventListener('click', () => sheet(true));
+  item('copy').addEventListener('click', copyTemp);
+  onSubmit(temp, () => submit(model.tempRequest(state)));
+  window.addEventListener('pagehide', () => dispatch({ kind: 'dismissTemp' }));
+  dialog.addEventListener('close', () => {
+    if (!dialog.open) dispatch({ kind: 'dismissTemp' });
+  });
   dialog.addEventListener('cancel', (event) => {
     event.preventDefault();
     dispatch({ kind: 'close' });
   });
   upload.addEventListener('change', (event) =>
     dispatch({
-      kind: 'mode',
-      mode: upload.elements.mode.value,
+      kind: 'uploadOptions',
       reviewed: upload.elements.reviewed.checked,
       fileChanged: event.target === upload.elements.file,
     }),

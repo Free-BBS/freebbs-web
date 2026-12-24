@@ -4,6 +4,7 @@ const JSZip = require('jszip');
 const {
   RegistrationWhitelistError,
   labels,
+  fieldLabel,
   types,
   required,
   levels,
@@ -98,17 +99,15 @@ function validateXlsxArchive(buffer) {
     throw invalid();
 }
 
-function cellText(cell) {
+function cellText(cell, keepLines = false) {
   const { value } = cell;
+  const clean = (text) => (keepLines ? text : text.trim());
   if (value == null) return '';
-  if (typeof value === 'string') return value.trim();
+  if (typeof value === 'string') return clean(value);
   if (typeof value === 'number' && Number.isSafeInteger(value)) return String(value);
   if (value && Array.isArray(value.richText))
-    return value.richText
-      .map((part) => part.text)
-      .join('')
-      .trim();
-  if (value && value.hyperlink && typeof value.text === 'string') return value.text.trim();
+    return clean(value.richText.map((part) => part.text).join(''));
+  if (value && value.hyperlink && typeof value.text === 'string') return clean(value.text);
   throw new Error('请使用文本，不支持公式、日期或错误值');
 }
 
@@ -139,16 +138,16 @@ async function normalizeSpreadsheetNamespaces(buffer) {
 }
 
 const templates = {
-  student: ['姓名', '学号', '邮箱', '入学年级', '培养阶段'],
-  external: ['姓名', '学号', '邮箱', '入学年级', '培养阶段', '所属院系'],
+  student: ['姓名', '学号', '清华邮箱', '入学年份', '培养阶段'],
+  external: ['姓名', '学号', '清华邮箱', '就读院系', '入学年份', '培养阶段'],
   teacher: ['姓名', '工作邮箱', '所属院系', '教师类别'],
-  alumni: ['在校姓名', '长期邮箱', '培养阶段', '入学或离系年份', '原学号'],
+  alumni: ['姓名', '培养阶段', '入学年份'],
 };
 const examples = {
-  student: ['示例学生', '2026000011', 'student@example.test', '2026', '本科生'],
-  external: ['示例同学', '2026000012', 'external@example.test', '2026', '硕士生', '物理系'],
+  student: ['示例学生', '2026010011', 'student@example.test', '2026', '本科生'],
+  external: ['示例同学', '2026210012', 'external@example.test', '物理系', '2026', '硕士生'],
   teacher: ['示例教师', 'faculty@example.test', '电子系', '本系教学'],
-  alumni: ['示例系友', 'alumni@example.test', '博士生', '2018', '2018000013'],
+  alumni: ['示例系友', '博士生', '2018'],
 };
 
 function templatePlan(type) {
@@ -172,16 +171,28 @@ function templatePlan(type) {
     guideColumns: headers.map((_, index) => ({ width: index === 0 ? 62 : 30 })),
     guideRows: [
       [`${types[type]}白名单。第一张表第 2 行起填写，保留表头。`],
-      [`必填项为${headers.slice(0, length).join('、')}。其余列可选。`],
+      [
+        `必填项为${headers.slice(0, length).join('、')}。${headers.length > length ? '其余列可选。' : ''}`,
+      ],
       [
         type === 'teacher'
           ? '教师类别填写本系管理教师、本系教学教师或其他院系教师。'
           : '年份填写四位数字。培养阶段填写本科生、硕士生或博士生。',
       ],
-      ['同批请勿重复填写学号或邮箱。新增记录需由管理员核实后启用。'],
+      [
+        type === 'alumni'
+          ? '核实前请确认“THUEE人”小程序中有姓名和入学年份一致的账号。'
+          : '同批请勿重复填写学号或邮箱。',
+      ],
       ['以下为虚构示例，无需复制进名单。'],
       [...headers],
       [...examples[type]],
+      ...(type === 'alumni'
+        ? [
+            ['同一人有多段经历时，两列按相同顺序用顿号、逗号或换行分隔。'],
+            ['多段经历示例', '本科生、硕士生', '2018、2022'],
+          ]
+        : []),
     ],
   };
 }
@@ -202,13 +213,17 @@ async function createWhitelistTemplate(type) {
 const aliases = new Map([
   ['在校姓名', 'fullName'],
   ['工作邮箱', 'email'],
+  ['清华邮箱', 'email'],
+  ['预留邮箱', 'email'],
+  ['联系邮箱', 'email'],
   ['长期邮箱', 'email'],
   ['原学号', 'studentId'],
   ['原学号（选填）', 'studentId'],
   ['入学或离系年份', 'entryYear'],
-  ['入学年份', 'entryYear'],
+  ['入学年级', 'entryYear'],
   ['年级', 'entryYear'],
   ['院系', 'department'],
+  ['就读院系', 'department'],
   ['院系或书院', 'department'],
 
   ...Object.entries(labels).flatMap(([key, label]) => [
@@ -234,6 +249,8 @@ function columnMapping(type, headers) {
   const fields = headers.flatMap((header, index) => {
     if (!header || ['备注', 'notes'].includes(header)) return [];
     const key = aliases.get(header);
+    // Ignore retired alumni columns before reading any cell values from them.
+    if (type === 'alumni' && (key === 'email' || key === 'studentId')) return [];
     if (!allowed.has(key))
       throw new RegistrationWhitelistError(`不适用的表头“${header}”，请使用当前名单的模板`);
     return [[key, index + 1]];
@@ -244,7 +261,7 @@ function columnMapping(type, headers) {
   const missing = required[type].filter((key) => !columns[key]);
   if (missing.length)
     throw new RegistrationWhitelistError(
-      `第一行缺少必填表头“${missing.map((key) => labels[key]).join('、')}”`,
+      `第一行缺少必填表头“${missing.map((key) => fieldLabel(type, key)).join('、')}”`,
     );
   return columns;
 }
@@ -266,8 +283,34 @@ function normalizeRow(type, { row, fields, error }) {
   }
 }
 
+function alumniRows(rawRows) {
+  const split = (value) => value.split(/\r\n|[\r\n、，,]/, MAX_ROWS + 1);
+  // Check the expanded size before allocating a record for every enrollment.
+  rawRows.reduce((total, { fields }) => {
+    const count = fields
+      ? Math.max(split(fields.educationLevel).length, split(fields.entryYear).length)
+      : 1;
+    if (total + count > MAX_ROWS)
+      throw new RegistrationWhitelistError(`系友名单拆分后最多 ${MAX_ROWS} 条经历`);
+    return total + count;
+  }, 0);
+  return rawRows.flatMap((input) => {
+    if (input.error) return [input];
+    const { row, fields } = input;
+    const stages = split(fields.educationLevel).map((level) => level.trim());
+    const years = split(fields.entryYear).map((year) => year.trim());
+    if (stages.length !== years.length || stages.includes('') || years.includes(''))
+      return [{ row, error: '培养阶段和入学年份须一一对应，数量相同且不能有空项' }];
+    return stages.map((educationLevel, i) => ({
+      row,
+      fields: { fullName: fields.fullName, educationLevel, entryYear: years[i] },
+    }));
+  });
+}
+
 function workbookEntries(type, rawRows) {
-  const rows = rawRows.map((input) => normalizeRow(type, input));
+  const records = type === 'alumni' ? alumniRows(rawRows) : rawRows;
+  const rows = records.map((input) => normalizeRow(type, input));
   const identities = rows.map((item) => item.identity);
   const repeated = duplicateFields(identities);
   const errors = rows
@@ -297,14 +340,17 @@ function worksheetColumns(type, sheet) {
     throw new RegistrationWhitelistError(`第一行表头无效，${error.message}`);
   }
 }
-function worksheetRows(sheet, columns) {
+function worksheetRows(type, sheet, columns) {
   const rows = Array.from({ length: sheet.rowCount - 1 }, (_, i) => i + 2);
   return rows.flatMap((row) => {
     const cells = sheet.getRow(row);
     if (!cells.hasValues) return [];
     try {
       const fields = Object.fromEntries(
-        Object.entries(columns).map(([key, index]) => [key, cellText(cells.getCell(index))]),
+        Object.entries(columns).map(([key, index]) => [
+          key,
+          cellText(cells.getCell(index), type === 'alumni' && key !== 'fullName'),
+        ]),
       );
       return [{ row, fields }];
     } catch (error) {
@@ -338,7 +384,7 @@ async function parseRegistrationWhitelist(buffer, type = 'student') {
     throw new RegistrationWhitelistError('第一张工作表与当前名单类别不符，请切换到相应名单');
   return {
     worksheetName: sheet.name,
-    ...workbookEntries(type, worksheetRows(sheet, worksheetColumns(type, sheet))),
+    ...workbookEntries(type, worksheetRows(type, sheet, worksheetColumns(type, sheet))),
   };
 }
 

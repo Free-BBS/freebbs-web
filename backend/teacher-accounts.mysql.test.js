@@ -100,6 +100,7 @@ test(
     await ensureUsernameChangeTables(pool);
     const teacherObservers = require('./teacher-observers');
     await teacherObservers.ensureTeacherObservers(pool);
+    await require('./registration-whitelist').ensureRegistrationWhitelistTables(pool);
     await ensurePrivacyPolicySchema(pool);
     const privacyPolicyService = createPrivacyPolicyService({ pool });
     await ensureUserCertificationTables(pool);
@@ -154,9 +155,28 @@ test(
     };
     const app = express();
     app.use(express.json());
+    const source = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+    const access = {
+      ...require('./development-integration'),
+      developmentRuntime: null,
+      pool,
+    };
+    vm.runInNewContext(
+      source.slice(
+        source.indexOf('class AdminUserUpdateError'),
+        source.indexOf('async function lockAndValidateRoleChange('),
+      ) +
+        source.slice(
+          source.indexOf('async function getPermissionCatalog('),
+          source.indexOf('async function addUserResponsibilities('),
+        ),
+      access,
+    );
     app.use(
       '/api/teacher-observer',
       teacherObservers.createTeacherObserverRouter({
+        lockAdminStateAndTarget: access.lockAdminStateAndTarget,
+        getPermissionCatalog: access.getPermissionCatalog,
         pool,
         requireAuth,
         requireAdmin,
@@ -197,7 +217,6 @@ test(
         issueToken: (user) => `test:${user.id}`,
       }),
     );
-    const source = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
     function registerActualRoute(begin, end, additions = {}) {
       const start = source.indexOf(begin);
       const finish = source.indexOf(end, start);
@@ -1249,15 +1268,16 @@ test(
         // fields are needed on the activity or course tables for this projection.
         for (const sql of [
           'ALTER TABLE discussion_posts ADD board_id BIGINT, ADD created_at DATETIME',
-          'CREATE TABLE discussion_boards (id BIGINT PRIMARY KEY, name VARCHAR(64), is_active TINYINT)',
+          'CREATE TABLE discussion_boards (id BIGINT PRIMARY KEY, name VARCHAR(64), is_active TINYINT, slug VARCHAR(64), sort_order INT)',
           'CREATE TABLE discussion_comments (user_id BIGINT,post_id BIGINT,is_deleted TINYINT,created_at DATETIME)',
-          'CREATE TABLE courses (id BIGINT PRIMARY KEY,name VARCHAR(96),is_active TINYINT,sort_order INT)',
+          'CREATE TABLE courses (id BIGINT PRIMARY KEY,name VARCHAR(96),is_active TINYINT,sort_order INT,slug VARCHAR(64))',
+          'CREATE TABLE course_material_managers (course_id BIGINT,user_id BIGINT,PRIMARY KEY(course_id,user_id))',
           'CREATE TABLE course_map_nodes (course_id BIGINT,document_markdown TEXT)',
           'CREATE TABLE learning_analytics_events (course_id BIGINT,user_id BIGINT,created_at DATETIME)',
           'CREATE TABLE learning_assessment_attempts (course_id BIGINT,user_id BIGINT,created_at DATETIME)',
           'CREATE TABLE surveys (id BIGINT PRIMARY KEY,title VARCHAR(160),status VARCHAR(12),opens_at DATETIME,closes_at DATETIME)',
           'CREATE TABLE survey_entries (id BIGINT PRIMARY KEY,survey_id BIGINT,user_id BIGINT,created_at DATETIME)',
-          "INSERT INTO courses VALUES (1,'测试课程',1,1),(2,'未开放',0,2)",
+          "INSERT INTO courses VALUES (1,'测试课程',1,1,'course-one'),(2,'未开放',0,2,'hidden')",
           "INSERT INTO course_map_nodes VALUES (1,'章节正文'),(1,NULL)",
           "INSERT INTO surveys VALUES (1,'未发布','draft',NOW(),NOW())",
         ])
@@ -1279,6 +1299,103 @@ test(
           200,
         );
         assert.equal((await call(overview, user.id)).status, 403);
+        const grant = (uid, previousCourseManagerSlugs, courseManagerSlugs, actor = 1) =>
+          call(
+            `${manage}/${uid}/courses`,
+            actor,
+            {
+              previousCourseManagerSlugs,
+              courseManagerSlugs,
+              isAdmin: true,
+              enabled: true,
+            },
+            'PUT',
+          );
+        const me = (id) => call('/teacher-observer/me', id);
+        const { canManageCourse } = require('./course-maps');
+        // A pre-provisioned teacher can have no real name on file. Assigning
+        // a course should not require a profile edit or restore observation.
+        assert.equal((await grant(user.uid, [], ['course-one'])).status, 200);
+        assert.equal((await getUserById(user.id)).full_name, '');
+        assert.equal((await call(overview, user.id)).status, 403);
+        assert.equal(await canManageCourse(pool, user, 1), true);
+
+        const [{ insertId }] = await pool.execute(
+          `INSERT INTO users (uid,username,full_name,email,password_hash,role,identity_type)
+           VALUES ('u_department','department_teacher','管理教师','department@example.test',?,'teacher','teacher')`,
+          [hashPassword('separate-teacher-password')],
+        );
+        const target = await getUserById(insertId);
+        const [claim] = await pool.execute(
+          `INSERT INTO registration_whitelist (fingerprint,identity_type,full_name,email,department,
+             teacher_type,active,status,source,claimed_user_id,claimed_at)
+           VALUES (REPEAT('f',64),'teacher','管理教师','department@example.test','电子系',
+             'management',1,'active','admin',?,NOW())`,
+          [target.id],
+        );
+        assert.equal((await call(overview, target.id)).status, 403);
+        await pool.execute(
+          'UPDATE registration_whitelist SET reviewed_at=NOW(),reviewed_by=1 WHERE id=?',
+          [claim.insertId],
+        );
+        assert.equal((await call(overview, target.id)).status, 200);
+        const manager = (await me(target.id)).body;
+        assert.equal(manager.teacherType, 'management');
+        assert.equal(manager.canObserve, true);
+        assert.deepEqual(manager.managedCourses, []);
+        assert.equal(await canManageCourse(pool, target, 1), false);
+        assert.equal((await grant(user.uid, ['course-one'], [], target.id)).status, 403);
+        assert.equal((await grant('u_admin', [], ['course-one'])).status, 403);
+        assert.equal((await call('/teacher-observer/me', target.id, profile, 'PUT')).status, 200);
+        assert.equal((await call(overview, target.id)).status, 200);
+        await pool.execute(
+          "UPDATE registration_whitelist SET status='disabled',active=0 WHERE id=?",
+          [claim.insertId],
+        );
+        assert.equal((await call(overview, target.id)).status, 403);
+
+        await pool.execute(
+          'INSERT INTO course_material_managers (course_id,user_id) VALUES (2,?)',
+          [target.id],
+        );
+        const routes = await call(manage, 1);
+        assert.equal(routes.status, 200);
+        assert.deepEqual(routes.body.courses, [{ slug: 'course-one', name: '测试课程' }]);
+        assert.deepEqual(
+          routes.body.accounts.find(({ uid }) => uid === target.uid).courseManagerSlugs,
+          [],
+        );
+        for (const category of ['teaching', 'other', 'management']) {
+          await pool.execute(
+            "UPDATE registration_whitelist SET status='active',active=1,teacher_type=? WHERE id=?",
+            [category, claim.insertId],
+          );
+          const expected = category === 'management';
+          assert.equal((await call(overview, target.id)).status, expected ? 200 : 403);
+          assert.equal((await grant(target.uid, [], ['hidden'])).status, 400);
+          assert.equal((await grant(target.uid, [], ['course-one'])).status, 200);
+          assert.equal((await grant(target.uid, [], [])).status, 409);
+          assert.equal(await canManageCourse(pool, target, 1), true);
+          const assigned = (await me(target.id)).body;
+          assert.deepEqual(assigned.managedCourses, [{ slug: 'course-one', name: '测试课程' }]);
+          assert.equal(assigned.canObserve, expected);
+          assert.equal((await call(overview, target.id)).status, expected ? 200 : 403);
+          assert.equal((await grant(target.uid, ['course-one'], [])).status, 200);
+          assert.equal(await canManageCourse(pool, target, 1), false);
+        }
+        assert.equal(
+          (await call(`${manage}/${target.uid}`, 1, { enabled: false }, 'PUT')).status,
+          200,
+        );
+        assert.equal((await call(overview, target.id)).status, 403);
+        assert.equal((await me(target.id)).body.canObserve, false);
+        assert.equal((await getUserById(target.id)).is_admin, 0);
+        assert.equal(await canManageCourse(pool, user, 1), true);
+        const [retained] = await pool.execute(
+          'SELECT course_id FROM course_material_managers WHERE user_id=?',
+          [target.id],
+        );
+        assert.deepEqual(retained, [{ course_id: 2 }]);
       },
     );
   },

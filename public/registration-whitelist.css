@@ -71,7 +71,7 @@ body.adminusers-page .registration-whitelist-panel {
   display: none !important;
 }
 
-.whitelist-content :is(button, input, select) {
+.whitelist-content :is(button, input, select, textarea) {
   box-sizing: border-box;
   min-width: 0;
   padding: var(--space-2) var(--space-3);
@@ -88,7 +88,7 @@ body.adminusers-page .registration-whitelist-panel {
   background: var(--ui-surface-soft);
   color: var(--ui-muted);
 }
-.whitelist-content :is(button, input, select):focus-visible {
+.whitelist-content :is(button, input, select, textarea):focus-visible {
   outline: 2px solid var(--ui-focus);
   outline-offset: 2px;
 }
@@ -157,7 +157,7 @@ body.adminusers-page .registration-whitelist-panel {
 }
 .whitelist-stats {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
   gap: var(--space-2);
 }
 .whitelist-stats button {
@@ -244,6 +244,12 @@ body.adminusers-page .registration-whitelist-panel {
 .whitelist-table td[data-field='studentId'] {
   font-variant-numeric: tabular-nums;
 }
+.whitelist-table .whitelist-row-note {
+  display: block;
+  color: var(--ui-accent);
+  font-size: var(--text-caption);
+  line-height: 1.5;
+}
 .whitelist-table td:is([data-field='email'], [data-field='fullName'], [data-field='department']) {
   white-space: normal;
   min-width: 70px;
@@ -253,7 +259,7 @@ body.adminusers-page .registration-whitelist-panel {
 .whitelist-table td[data-field='email'] {
   min-width: 145px;
 }
-.whitelist-table td[data-status='active'] {
+.whitelist-table td[data-status='claimed'] {
   color: var(--ui-accent);
   font-weight: 600;
 }
@@ -267,7 +273,7 @@ body.adminusers-page .registration-whitelist-panel {
   border: 1px solid currentColor;
   vertical-align: middle;
 }
-.whitelist-table td[data-status='active']::before {
+.whitelist-table td[data-status='claimed']::before {
   background: currentColor;
 }
 .whitelist-table th:last-child,
@@ -283,10 +289,10 @@ body.adminusers-page .registration-whitelist-panel {
 .whitelist-table td:last-child:not(.whitelist-empty) {
   background: var(--ui-surface);
 }
-.whitelist-table td[data-status='disabled'] {
+.whitelist-table td[data-status='unclaimed'] {
   color: var(--ui-muted);
 }
-.whitelist-table td[data-status='incomplete'] {
+.whitelist-table td[data-status='conflict'] {
   color: var(--ui-danger);
 }
 .whitelist-table .whitelist-empty {
@@ -332,8 +338,48 @@ body.adminusers-page .registration-whitelist-panel {
 .whitelist-dialog .whitelist-actions {
   justify-content: flex-end;
 }
+.whitelist-temp-form [data-whitelist-temp-note] {
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  color: var(--ui-accent);
+  background: var(--ui-accent-soft);
+  line-height: 1.6;
+}
+.whitelist-dialog .whitelist-temp-form textarea {
+  width: 100%;
+  resize: vertical;
+  line-height: 1.7;
+  font-variant-numeric: tabular-nums;
+}
 .whitelist-dialog .whitelist-feedback {
   padding-top: var(--space-3);
+}
+.whitelist-dialog [data-whitelist-stages] {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(136px, 100%), 1fr));
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+.whitelist-dialog [data-whitelist-stages] button {
+  display: grid;
+  gap: var(--space-1);
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.whitelist-dialog [data-whitelist-stages] button span:last-child {
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+.whitelist-dialog [data-whitelist-summary] {
+  overflow-wrap: anywhere;
+}
+.whitelist-dialog .whitelist-confirm {
+  flex-wrap: nowrap;
+}
+.whitelist-dialog .whitelist-confirm input {
+  flex-shrink: 0;
 }
 .whitelist-fields {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -421,6 +467,9 @@ body.adminusers-page .registration-whitelist-panel {
   .whitelist-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .whitelist-stats:has([data-stat='conflicts'][hidden]) [data-stat='total'] {
+    grid-column: 1 / -1;
+  }
   .whitelist-stats button {
     padding: var(--space-2);
   }
@@ -429,7 +478,7 @@ body.adminusers-page .registration-whitelist-panel {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .whitelist-search-form .whitelist-keyword,
-  .whitelist-search-form:has([data-whitelist-year][hidden]) .whitelist-actions {
+  .whitelist-search-form:not(:has([data-whitelist-year][hidden])) .whitelist-actions {
     grid-column: 1/-1;
   }
   .whitelist-search-form .whitelist-actions button {

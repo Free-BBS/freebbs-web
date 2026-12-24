@@ -449,7 +449,7 @@ test('sending a code validates the identity beside its fields without a network 
   assert.equal(h.element('send-email-code').disabled, false);
 });
 
-test('whitelist mismatch is shown beside all identity fields and clears after editing one', async () => {
+test('whitelist mismatch is shown once and clears after editing one', async () => {
   const h = harness();
   h.responses.push({
     status: 403,
@@ -459,13 +459,13 @@ test('whitelist mismatch is shown beside all identity fields and clears after ed
     },
   });
   await h.element('send-email-code').dispatch('click');
-  for (const id of ['auth-full-name', 'auth-student-id', 'auth-email']) {
-    assert.equal(h.element(`${id}-error`).hidden, false);
-    assert.match(h.element(`${id}-error`).textContent, /白名单/);
-  }
+  assert.match(h.element('registration-eligibility-note').textContent, /请先核对/);
+  assert.equal(h.element('auth-submit').textContent, '提交核实');
   assert.equal(h.element('auth-message').textContent, '');
   h.element('auth-email').value = 'correct@example.test';
   await h.element('auth-email').dispatch('input');
+  assert.equal(h.element('auth-submit').textContent, '同意公约并注册');
+  assert.equal(h.element('auth-request-toggle').hidden, true);
   for (const id of ['auth-full-name', 'auth-student-id', 'auth-email']) {
     assert.equal(h.element(`${id}-error`).hidden, true);
     assert.equal(h.element(id).attributes['aria-invalid'], 'false');
@@ -1272,13 +1272,14 @@ test('switching types or refreshing replaces the challenge and clears selections
 
 const registrationExamples = [
   ['student', { studentId: '2026012345' }],
-  ['external', { studentId: '2026012345' }],
+  ['external', { studentId: '2026012345', department: '物理系' }],
   ['teacher', { department: '电子系' }],
   ['alumni', { educationLevel: 'master', entryYear: '2018' }],
 ];
 
 function fillIdentity(h, type) {
   const { element } = h;
+  if (type === 'external') element('auth-department').value = ' 物理系 ';
   if (type === 'teacher') {
     element('auth-department').value = ' 电子系 ';
   }
@@ -1325,15 +1326,23 @@ for (const [type, extra] of registrationExamples) {
   test(`${type}: failed whitelist check highlights the existing application action without submitting`, async () => {
     const h = harness('register', '', { identity: type });
     fillIdentity(h, type);
+    assert.equal(h.element('auth-request-toggle').hidden, true);
+    assert.doesNotMatch(h.element('registration-eligibility-note').textContent, /THUEE人|提交核实/);
     h.responses.push({
       status: 403,
       body: { code: 'registration_not_whitelisted', message: '白名单未匹配' },
     });
     await h.element('send-email-code').dispatch('click');
-    assert.match(h.element('registration-eligibility-note').textContent, /未匹配.*申请加入白名单/);
-    assert.equal(h.element('auth-request-toggle').textContent, '申请加入白名单');
-    assert.equal(h.element('auth-account-fields').hidden, false);
-    await h.element('auth-request-toggle').dispatch('click');
+    assert.match(
+      h.element('registration-eligibility-note').textContent,
+      /未匹配.*先核对.*提交核实/,
+    );
+    assert.equal(
+      h.element('registration-eligibility-note').textContent.includes('THUEE人'),
+      type === 'alumni',
+    );
+    assert.equal(h.element('auth-request-toggle').hidden, false);
+    assert.equal(h.element('auth-submit').textContent, '提交核实');
     assert.equal(h.element('auth-account-fields').hidden, true);
     assert.equal(h.element('auth-email').value.trim(), expected.email);
     assert.equal(h.element('auth-full-name').value.trim(), expected.fullName);
@@ -1382,18 +1391,21 @@ for (const [type, extra] of registrationExamples) {
   test(`${type}: whitelist requests share only identity and consent and never log in`, async () => {
     const h = harness('register', '', { identity: type });
     fillIdentity(h, type);
-    await h.element('auth-request-toggle').dispatch('click');
+    h.responses.push({ status: 403, body: { code: 'registration_not_whitelisted' } });
+    await h.element('send-email-code').dispatch('click');
     assert.equal(h.element('auth-code-field').hidden, true);
     assert.equal(h.element('auth-account-fields').hidden, true);
     await h.submit();
-    assert.equal(h.requests.length, 0);
+    assert.equal(h.requests.length, 1);
     assert.equal(h.element('auth-community-agreement-error').hidden, false);
     h.element('auth-community-agreement').checked = true;
     h.responses.push({ status: 202, body: { message: '已提交申请' } });
+    await Promise.all([h.submit(), h.submit()]);
+    assert.equal(h.element('auth-submit').hidden, true);
     await h.submit();
-    assert.equal(h.requests.length, 1);
-    assert.ok(h.requests[0].url.endsWith('/auth/whitelist-request'));
-    assert.deepEqual(h.requests[0].body, {
+    assert.equal(h.requests.length, 2);
+    assert.ok(h.requests[1].url.endsWith('/auth/whitelist-request'));
+    assert.deepEqual(h.requests[1].body, {
       ...expected,
       communityAgreementAccepted: true,
       communityAgreementVersion: agreementVersion,
@@ -1454,13 +1466,13 @@ test('a reloaded form reads the current challenge setting and still displays the
 test('invalid family-specific details stop email requests, and editing a detail clears the old code', async () => {
   for (const [identity, id, invalid] of [
     ['external', 'auth-student-id', ''],
+    ['external', 'auth-department', '  '],
     ['teacher', 'auth-full-name', '  '],
     ['teacher', 'auth-department', '  '],
     ['teacher', 'auth-email', '  '],
     ['teacher', 'auth-email', 'bad-address'],
     ['alumni', 'auth-entry-year', '123'],
     ['alumni', 'auth-education-level', ''],
-    ['alumni', 'auth-student-id', 'a1234'],
   ]) {
     const h = harness('register', '', { identity });
     fillIdentity(h, identity);
@@ -1496,24 +1508,53 @@ test('student training invitation stays in the fragment and cannot replace the c
       l.dataset.identity === 'student' ? hash : '',
     );
   const other = harness('register', '', { hash, identity: 'external' });
+  fillIdentity(other, 'external');
   other.responses.push({ body: {} });
   await other.element('send-email-code').dispatch('click');
   assert.equal(Object.hasOwn(other.requests[0].body, 'trainingInvite'), false);
 });
 
-test('a direct whitelist application keeps its intent when switching identities and has a clear return to registration', async () => {
-  const h = harness('register', '/surveys', { identity: 'teacher', request: true });
-  assert.equal(h.element('auth-page-title').textContent, '教师白名单申请');
-  assert.equal(h.element('auth-account-fields').hidden, true);
-  for (const link of h.identityLinks) {
-    const params = new URL(link.href, h.window.location.origin).searchParams;
-    assert.equal(params.get('request'), '1');
-    assert.equal(params.get('next'), '/surveys');
+test('review requires a recent mismatch, never a URL flag, an existing account or a network error', async () => {
+  for (const result of [
+    { status: 403, body: { code: 'registration_identity_claimed', message: '已有账号' } },
+    { status: 500, body: { code: 'registration_not_whitelisted' } },
+    { status: 429, body: { message: '请求过于频繁' } },
+    new Error('网络中断'),
+  ]) {
+    const h = harness('register', '/surveys', { identity: 'teacher', request: true });
+    fillIdentity(h, 'teacher');
+    assert.equal(h.element('auth-account-fields').hidden, false);
+    h.responses.push(result);
+    await h.element('send-email-code').dispatch('click');
+    assert.equal(h.element('auth-request-toggle').hidden, true);
+    assert.equal(h.element('auth-submit').textContent, '同意公约并注册');
+    assert.equal(h.requests.length, 1);
+    if (result.status === 403)
+      assert.match(h.element('auth-email-error').textContent, /登录或找回密码/);
+    for (const link of h.identityLinks) {
+      const params = new URL(link.href, h.window.location.origin).searchParams;
+      assert.equal(params.has('request'), false);
+      assert.equal(params.get('next'), '/surveys');
+    }
   }
+});
+
+test('only alumni without a whitelist match see the mini program requirement', async () => {
+  assert.doesNotMatch(readPublic('register.html'), /离系年份|年级|在校姓名/);
+  const h = harness('register', '', { identity: 'alumni' });
+  fillIdentity(h, 'alumni');
+  assert.equal(h.element('auth-full-name-label').textContent, '姓名');
+  assert.equal(h.element('auth-email-label').textContent, '联系邮箱');
+  assert.equal(h.element('auth-student-id-field').hidden, true);
+  assert.doesNotMatch(h.element('registration-eligibility-note').textContent, /THUEE人/);
+  h.responses.push({ status: 403, body: { code: 'registration_not_whitelisted' } });
+  await h.element('send-email-code').dispatch('click');
+  assert.match(
+    h.element('registration-eligibility-note').textContent,
+    /“THUEE人”小程序.*姓名和入学年份一致.*通过系友认证/,
+  );
   await h.element('auth-request-toggle').dispatch('click');
-  assert.equal(h.element('auth-page-title').textContent, '教师注册');
-  assert.equal(h.element('auth-account-fields').hidden, false);
-  assert(h.identityLinks.every((link) => !link.href.includes('request=')));
+  assert.doesNotMatch(h.element('registration-eligibility-note').textContent, /THUEE人/);
 });
 
 test('teachers provide their name, department and work email without choosing a teacher role', async () => {
@@ -1527,19 +1568,26 @@ test('teachers provide their name, department and work email without choosing a 
     assert.equal(h.element(id).required, false);
     assert.equal(h.element(`${id}-field`).hidden, true);
   }
-  await h.element('auth-request-toggle').dispatch('click');
-  assert.equal(h.element('auth-full-name').focused, true);
+  fillIdentity(h, 'teacher');
+  h.responses.push({ status: 403, body: { code: 'registration_not_whitelisted' } });
+  await h.element('send-email-code').dispatch('click');
   assert.equal(h.element('auth-account-fields').hidden, true);
   assert.equal(h.element('auth-code-field').hidden, true);
-  assert.match(h.element('registration-eligibility-note').textContent, /姓名、所属院系和工作邮箱/);
-  assert.equal(h.requests.length, 0);
+  assert.equal(h.requests.length, 1);
 });
 
 test('registration and applications explain processing before the form without changing login consent', () => {
   const page = readPublic('register.html');
   const notice = page.slice(page.indexOf('auth-admission-notice'), page.indexOf('<form'));
-  assert.match(notice, /不会自动提交申请/);
-  assert.match(notice, /只在核验和资格管理所需期间保存/);
-  assert.match(notice, /mailto:feedback@free-bbs.cn/);
+  const paragraphs = [...notice.matchAll(/<p>([\s\S]*?)<\/p>/g)].map(([, text]) =>
+    text.replace(/<[^>]+>/g, '').trim(),
+  );
+  assert.deepEqual(paragraphs, [
+    '本站用您填写的身份资料核对院系或管理员提供的名单。',
+    '学生需提供姓名、学号和清华邮箱，外系学生还需提供就读院系；教师需提供姓名、院系和工作邮箱；系友需提供姓名、在系培养阶段、入学年份及联系邮箱。',
+    '本站记录申请来源、核验和名额使用情况，供账号系统及必要的管理员核对，不公开展示名单。相关资料只在核验和资格管理所需期间保存。',
+    '如需核查、更正或申请删除资料，请联系feedback@free-bbs.cn。',
+  ]);
+  assert.match(notice, /href="mailto:feedback@free-bbs\.cn"/);
   assert.doesNotMatch(readPublic('login.html'), /auth-admission-notice/);
 });

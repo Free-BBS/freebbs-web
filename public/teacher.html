@@ -6,7 +6,7 @@
     <meta name="robots" content="noindex" />
     <title>教师工作台 · FREE BBS</title>
     <link rel="icon" href="/assets/favicon-v2-64.png" />
-    <link rel="stylesheet" href="/teacher.css" />
+    <link rel="stylesheet" href="/teacher.css?v=20261224-courses-1" />
   </head>
   <body class="teacher-page">
     <header>
@@ -26,7 +26,8 @@
         <span id="identity"></span>
       </div>
       <nav id="tabs" hidden>
-        <a id="overview-link" href="#overview" hidden>学情概览</a><a href="#profile">教师资料</a>
+        <a id="overview-link" href="#overview" hidden>学情概览</a>
+        <a href="#materials">我的课程</a><a href="#profile">教师资料</a>
       </nav>
       <p id="notice" role="status">正在核对账号权限…</p>
       <section id="overview" hidden>
@@ -103,6 +104,11 @@
         </div>
         <p class="note">不足 5 人的参与数据不展示；讨论板块按发帖与回复总量排序，最多展示 10 个</p>
       </section>
+      <section id="materials" hidden>
+        <h2>我负责的课程资料</h2>
+        <p class="note" id="materials-note"></p>
+        <ul id="material-links"></ul>
+      </section>
       <section id="profile" hidden>
         <form id="teacher-info">
           <label
@@ -146,21 +152,47 @@
           ><button type="submit" disabled>确认创建</button>
         </form>
         <p id="result" role="status"></p>
-        <h2>学情概览查看权限</h2>
+        <h2>教师权限</h2>
+        <p class="note">
+          本系管理教师默认可查看学情概览。课程资料权限按人、按课程授予，与学情概览及全站管理权限相互独立。
+        </p>
         <div class="scroll">
           <table>
             <thead>
               <tr>
                 <th>账号</th>
-                <th>状态</th>
-                <th>权限</th>
+                <th>教师类别</th>
+                <th>学情概览</th>
+                <th>概览权限</th>
+                <th>课程资料权限</th>
               </tr>
             </thead>
             <tbody id="accounts"></tbody>
           </table>
         </div>
+        <dialog id="assignment" aria-labelledby="assignment-heading">
+          <form id="course-access">
+            <h2 id="assignment-heading">课程资料授权</h2>
+            <p id="assignment-account"></p>
+            <p class="note">勾选后可管理该课程的资料。取消勾选并保存将撤销对应权限。</p>
+            <input
+              id="course-search"
+              type="search"
+              aria-label="搜索课程"
+              placeholder="搜索课程名称"
+              autocomplete="off"
+            />
+            <p class="note" id="course-count-selected" aria-live="polite"></p>
+            <div id="course-options" role="group" aria-label="选择授权课程"></div>
+            <p id="course-feedback" role="alert"></p>
+            <div class="actions">
+              <button type="button" id="cancel-access">取消</button>
+              <button type="submit" id="save-access" disabled>保存课程授权</button>
+            </div>
+          </form>
+        </dialog>
       </section>
     </main>
-    <script src="/teacher.js"></script>
+    <script src="/teacher.js?v=20261224-courses-1"></script>
   </body>
 </html>

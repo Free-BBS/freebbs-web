@@ -8,6 +8,9 @@ const ExcelJS = require('exceljs');
 const JSZip = require('jszip');
 const mysql = require('mysql2/promise');
 const policy = require('./registration-whitelist-policy');
+const { validateStoredIdentity } = require('./registration-whitelist-identity');
+const { registrationCodeHash } = require('./verification');
+const { rosterPeople } = require('./roster-people');
 const {
   assertRegistrationWhitelisted,
   claimRegistrationWhitelist,
@@ -38,6 +41,7 @@ function uploadFixture(rows, headers) {
 }
 
 const student = { studentId: '2026000001', fullName: '张同学', email: 'student@example.edu' };
+const external = { ...student, identityType: 'external', department: '物理系' };
 const teacher = {
   identityType: 'teacher',
   fullName: '老师',
@@ -52,6 +56,18 @@ const alumni = {
   entryYear: '2018',
   educationLevel: 'master',
 };
+const alumniHeaders = ['姓名', '培养阶段', '入学年份'];
+const alumniRow = Object.freeze({
+  id: 91,
+  identity_type: 'alumni',
+  full_name: alumni.fullName,
+  entry_year: alumni.entryYear,
+  education_level: alumni.educationLevel,
+  source: 'admin',
+  status: 'active',
+  revision: 1,
+  active: 1,
+});
 
 function frozen(value) {
   if (!value || typeof value !== 'object') return value;
@@ -60,6 +76,172 @@ function frozen(value) {
     Array.isArray(value) ? entries.map(([, item]) => item) : Object.fromEntries(entries),
   );
 }
+
+test('external applicants must give a department without changing the original roster or application key', () => {
+  const previous = frozen({ ...student, identityType: 'external' });
+  const oldKey = crypto.hash(
+    'sha256',
+    JSON.stringify(['external', student.fullName, student.studentId, student.email]),
+  );
+  const other = frozen({ ...external, department: '数学系' });
+  assert.equal(fingerprintIdentity(previous), oldKey);
+  assert.equal(fingerprintIdentity(external), oldKey);
+  assert.equal(fingerprintIdentity(other), oldKey);
+  const request = policy.prepareApplication(external);
+  assert.equal(request.data.department, external.department);
+  assert.deepEqual(request.params, [oldKey, policy.applicationFingerprint(previous)]);
+  assert.deepEqual(request.params, policy.prepareApplication(other).params);
+  assert.throws(() => policy.prepareApplication(previous), /就读院系/);
+  assert.throws(() => policy.prepareImport([previous], { identityType: 'external' }), /就读院系/);
+  assert.equal(validateStoredIdentity(previous).department, '');
+  assert.throws(() => validateStoredIdentity({ ...previous, email: '' }), /邮箱/);
+  assert.throws(() => validateStoredIdentity({ ...teacher, department: '' }), /所属院系/);
+});
+
+test('only a missing department on an exact external roster match is filled and bound to the code', () => {
+  const { identity } = policy.registrationMatch(external);
+  const row = frozen({
+    id: 54,
+    identity_type: 'external',
+    student_id: student.studentId,
+    full_name: student.fullName,
+    email: student.email,
+    revision: 1,
+    status: 'active',
+    active: 1,
+    department: null,
+  });
+  const match = (record, data = identity) => policy.matchedEntry('external', [record], data);
+  for (const department of [null, '', '  ']) {
+    const original = frozen({ ...row, department });
+    const result = match(original);
+    assert.equal(result.department, external.department);
+    assert.equal(result.backfillDepartment, true);
+    assert.equal(original.department, department);
+    const changed = match(original, { ...identity, department: '数学系' });
+    assert.notEqual(
+      registrationCodeHash(result, '123456'),
+      registrationCodeHash(changed, '123456'),
+    );
+  }
+  const current = frozen({ ...row, department: external.department });
+  assert.equal(match(current).department, external.department);
+  assert.equal(match(current).backfillDepartment, undefined);
+  for (const changed of [
+    { full_name: '不同姓名' },
+    { student_id: '2026000002' },
+    { email: 'other@example.test' },
+    { department: '数学系' },
+    { claimed_user_id: 123 },
+    { status: 'disabled' },
+  ]) {
+    assert.throws(() => match({ ...row, ...changed }), /不在可注册白名单/);
+  }
+  assert.throws(
+    () => policy.matchedEntry('external', [row, current], identity),
+    /不在可注册白名单/,
+  );
+  const pending = frozen({ ...row, active: 0, status: 'pending' });
+  assert.throws(() => policy.planChange(pending, { action: 'verify', revision: 1 }), /就读院系/);
+  const input = policy.prepareImport([external], { identityType: 'external', preview: true });
+  assert.equal(policy.planImport(input, [current]).summary.duplicates, 1);
+  assert.throws(() => policy.planImport(input, [{ ...row, department: '数学系' }]), /就读院系/);
+});
+
+test('alumni contact is required for public submissions but absent from the roster and application key', () => {
+  const legacy = frozen({ ...alumni, studentId: '012345' });
+  const roster = validateIdentity(legacy);
+  assert.equal(roster.email, '');
+  assert.equal(roster.studentId, '');
+  assert.deepEqual(roster, validateIdentity({ ...legacy, email: {}, studentId: {} }));
+  assert.equal(fingerprintIdentity(roster), fingerprintIdentity(legacy));
+  const request = policy.prepareApplication(legacy);
+  assert.deepEqual(request.data, roster);
+  assert.deepEqual(request.params, [
+    'alumni',
+    alumni.fullName,
+    alumni.educationLevel,
+    alumni.entryYear,
+  ]);
+  assert.doesNotMatch(request.where, /email|student_id|fingerprint/);
+  const other = frozen({ ...alumni, email: 'other@example.test' });
+  assert.deepEqual(request, policy.prepareApplication(other));
+  assert.equal(policy.applicationFingerprint(legacy), policy.applicationFingerprint(other));
+  assert.equal(validateRegistrationIdentity(legacy).email, alumni.email);
+  assert.equal(validateRegistrationIdentity(legacy).studentId, '');
+  for (const email of [null, '', '   ', 'bad', `${'x'.repeat(128)}@example.edu`]) {
+    assert.throws(() => policy.prepareApplication({ ...alumni, email }), /联系邮箱/);
+    assert.throws(() => policy.registrationMatch({ ...alumni, email }), /联系邮箱/);
+  }
+});
+
+test('alumni admission binds the supplied mailbox to exactly one complete, unclaimed enrollment', () => {
+  const legacy = frozen({ ...alumniRow, email: 'retired@example.test', student_id: '1234567' });
+  const match = (rows, input = alumni) =>
+    policy.matchedEntry('alumni', rows, policy.registrationMatch(input).identity);
+  const entry = match([legacy]);
+  assert.deepEqual(entry, match([alumniRow]));
+  assert.equal(entry.studentId, '');
+  assert.equal(entry.email, alumni.email);
+  const different = match([legacy], { ...alumni, email: 'other@example.test' });
+  assert.notEqual(different.registrationBinding, entry.registrationBinding);
+  assert.notEqual(registrationCodeHash(different, '123456'), registrationCodeHash(entry, '123456'));
+  const other = { ...alumni, entryYear: '2022' };
+  const nextStage = match([{ ...alumniRow, entry_year: other.entryYear }], other);
+  assert.notEqual(nextStage.registrationBinding, entry.registrationBinding);
+  for (const rows of [
+    [legacy, alumniRow],
+    [{ ...alumniRow, claimed_user_id: 99 }, alumniRow],
+    [{ ...alumniRow, education_level: 'doctor' }],
+    [{ ...alumniRow, entry_year: '2022' }],
+    [{ ...alumniRow, full_name: '另一位系友' }],
+    [{ ...alumniRow, active: 0 }],
+  ])
+    assert.throws(() => match(rows), /不在可注册白名单/);
+});
+
+test('alumni imports and reviews deduplicate full enrollments even with old keys', () => {
+  const legacy = frozen({
+    ...alumniRow,
+    email: 'retired@example.test',
+    student_id: '1234567',
+    fingerprint: 'old',
+  });
+  const pending = frozen({
+    ...legacy,
+    id: 92,
+    status: 'pending',
+    active: 0,
+    source: 'application',
+  });
+  const prepare = (values) =>
+    policy.prepareImport(values, { identityType: 'alumni', preview: true });
+  const one = prepare([alumni]);
+  for (const row of [
+    legacy,
+    { ...legacy, claimed_user_id: 12 },
+    { ...legacy, status: 'disabled', active: 0 },
+  ]) {
+    const plan = policy.planImport(one, [pending, row]);
+    assert.equal(plan.summary.duplicates, 1);
+    assert.equal(plan.summary.imported, 0);
+  }
+  const next = { ...alumni, entryYear: '2022', educationLevel: 'doctor' };
+  const plan = policy.planImport(prepare([alumni, next]), [legacy]);
+  assert.equal(plan.summary.duplicates, 1);
+  assert.deepEqual(plan.inserts[0].data, validateIdentity(next));
+  assert.throws(
+    () => policy.planImport(prepare([alumni, { ...alumni, email: 'other@example.test' }]), []),
+    /名单存在冲突/,
+  );
+  const verify = policy.planChange(pending, { action: 'verify', revision: 1 });
+  assert.equal(verify.lookup.email, '');
+  assert.equal(policy.changeOwner(verify, pending, [pending]), null);
+  assert.throws(() => policy.changeOwner(verify, pending, [legacy, pending]), /相同资格已存在/);
+  const adopted = policy.planImport(one, [pending]).adoptions[0];
+  assert.equal(adopted.data.email, '');
+  assert.equal(adopted.data.studentId, '');
+});
 
 test('pure teacher application, review and matching decisions leave frozen records unchanged', () => {
   const input = frozen({ ...teacher, teacherType: 'other', role: 'admin' });
@@ -108,7 +290,7 @@ test('pure teacher application, review and matching decisions leave frozen recor
 test('pure import planning preserves claim history and detects duplicate, stale and conflicting rows', () => {
   const followup = { ...student, email: 'second@example.test', studentId: '2026111000' };
   const identities = frozen([student, followup]);
-  const options = frozen({ mode: 'replace', actorId: 51, preview: true, rowNumbers: [2, 6] });
+  const options = frozen({ reviewed: true, actorId: 51, preview: true, rowNumbers: [2, 6] });
   const existing = frozen([
     {
       id: 1,
@@ -129,12 +311,15 @@ test('pure import planning preserves claim history and detects duplicate, stale 
   const input = frozen(policy.prepareImport(identities, options));
   const preview = policy.planImport(input, existing, current);
   assert.deepEqual(preview, policy.planImport(input, existing, current));
-  assert.deepEqual(preview.removed, [2]);
+  assert.throws(() => policy.prepareImport(identities, { mode: 'replace' }), /不能覆盖/);
   assert.equal(preview.summary.duplicates, 1);
   assert.equal(preview.inserts[0].data.studentId, followup.studentId);
   const commit = frozen({ ...input, preview: false, token: preview.summary.token });
-  assert.deepEqual(policy.planImport(commit, existing, current).removed, [2]);
-  assert.throws(() => policy.planImport(commit, existing, current.slice(0, 1)), /预检/);
+  assert.equal(policy.planImport(commit, existing).summary.duplicates, 1);
+  assert.throws(
+    () => policy.planImport(commit, [{ ...existing[0], revision: 12 }, existing[1]]),
+    /预检/,
+  );
   const collision = frozen([
     ...existing,
     { id: 18, student_id: followup.studentId, email: 'someone@example.test' },
@@ -155,7 +340,7 @@ test('pure import planning preserves claim history and detects duplicate, stale 
   assert.equal(existing[0].claimed_user_id, 17);
 });
 
-test('reviewed previews bind the roster, administrator, mode, review option and matching revisions', () => {
+test('ordinary and reviewed previews bind the roster, administrator, workbook, review option and matching revisions', () => {
   const pending = frozen({
     id: 1,
     revision: 2,
@@ -168,16 +353,21 @@ test('reviewed previews bind the roster, administrator, mode, review option and 
   });
   const next = { ...student, studentId: '2026011111', email: 'second@example.edu' };
   const rows = frozen([student, next]);
-  for (const mode of ['append', 'replace']) {
-    const options = frozen({ mode, actorId: 51, preview: true, reviewed: true });
+  for (const reviewed of [false, true]) {
+    const options = frozen({
+      mode: 'append',
+      actorId: 51,
+      preview: true,
+      reviewed,
+      rowNumbers: [2, 3],
+      workbookDigest: 'book1',
+    });
     const input = frozen(policy.prepareImport(rows, options));
-    const current = frozen(mode === 'append' ? [] : [{ id: 9, revision: 4, claimed_user_id: 18 }]);
-    const plan = policy.planImport(input, [pending], current);
-    assert.deepEqual(plan, policy.planImport(input, [pending], current));
-    assert.deepEqual(plan.removed, []);
+    const plan = policy.planImport(input, [pending]);
+    assert.deepEqual(plan, policy.planImport(input, [pending]));
     assert.equal(plan.summary.imported, 1);
-    assert.equal(plan.summary.activated, 1);
-    assert.equal(plan.summary.duplicates, 0);
+    assert.equal(plan.summary.activated, reviewed ? 1 : undefined);
+    assert.equal(plan.summary.duplicates, reviewed ? 0 : 1);
     assert.ok(plan.summary.token);
     const confirm = (changes = {}, records = [pending], identities = rows) =>
       policy.planImport(
@@ -188,23 +378,79 @@ test('reviewed previews bind the roster, administrator, mode, review option and 
           ...changes,
         }),
         records,
-        current,
       );
-    assert.deepEqual(confirm().activations, [{ id: 1, existingUser: null }]);
-    assert.throws(() => confirm({ token: undefined }), /预检/);
+    assert.deepEqual(confirm().activations, reviewed ? [{ id: 1, existingUser: null }] : []);
+    for (const token of [undefined, '', 'wrong', [plan.summary.token]])
+      assert.throws(() => confirm({ token }), /预检/);
     assert.throws(() => confirm({ actorId: 52 }), /预检/);
-    assert.throws(() => confirm({ mode: mode === 'append' ? 'replace' : 'append' }), /预检/);
-    assert.throws(() => confirm({ reviewed: false }), /预检/);
+    assert.throws(() => confirm({ mode: 'replace' }), /不能覆盖/);
+    assert.throws(() => confirm({ reviewed: !reviewed }), /预检/);
+    assert.throws(() => confirm({ workbookDigest: 'book2' }), /预检/);
     assert.throws(() => confirm({}, [pending], [student]), /预检/);
     assert.throws(() => confirm({}, [{ ...pending, revision: 3 }]), /预检/);
     for (const change of [{ status: 'disabled' }, { status: 'active' }, { claimed_user_id: 7 }]) {
       const records = [{ ...pending, ...change }];
       assert.throws(() => confirm({}, records), /预检/);
-      const duplicate = policy.planImport(input, records, current);
+      const duplicate = policy.planImport(input, records);
       assert.equal(duplicate.summary.duplicates, 1);
-      assert.equal(duplicate.summary.activated, 0);
+      assert.equal(duplicate.summary.activated, reviewed ? 0 : undefined);
     }
   }
+});
+
+test('ordinary append refuses a new repair or changed sibling, but accepts the same rows in another order', () => {
+  const input = frozen(
+    policy.prepareImport([student], { actorId: 51, preview: true, rowNumbers: [2] }),
+  );
+  const number = frozen({
+    id: 23,
+    revision: 3,
+    identity_type: 'student',
+    source: 'legacy',
+    status: 'active',
+    active: 1,
+    student_id: student.studentId,
+  });
+  const name = frozen({ ...number, id: 46, full_name: student.fullName });
+  const mailbox = frozen({ ...number, id: 57, email: student.email });
+  const initial = policy.planImport(input, []);
+  const commit = (plan, records) =>
+    policy.planImport({ ...input, preview: false, token: plan.summary.token }, records);
+  assert.equal(initial.summary.imported, 1);
+  assert.throws(() => commit(initial, [number]), /重新预检/);
+  const preview = policy.planImport(input, [number, name, mailbox]);
+  assert.equal(preview.summary.updated, 1);
+  const unrelated = { ...number, id: 101, student_id: '2023015599' };
+  assert.deepEqual(commit(preview, [mailbox, name, number, unrelated]).updates, preview.updates);
+  assert.throws(() => commit(preview, [number, { ...name, revision: 4 }, mailbox]), /重新预检/);
+  assert.throws(() => commit(preview, [number, mailbox]), /重新预检/);
+  const owner = {
+    id: 52,
+    student_id: student.studentId,
+    email: student.email,
+    full_name: student.fullName,
+  };
+  assert.throws(() => commit(initial, [owner]), /重新预检/);
+  assert.throws(
+    () => policy.prepareImport([student], { singleEntry: true, rowNumbers: [2] }),
+    /单条录入/,
+  );
+});
+
+test('ordinary alumni append binds physical grouping and existing group assignment', () => {
+  const stages = [alumni, { ...alumni, educationLevel: 'doctor', entryYear: '2021' }];
+  const input = policy.prepareImport(stages, {
+    identityType: 'alumni',
+    actorId: 51,
+    rowNumbers: [2, 2],
+    preview: true,
+  });
+  const row = frozen({ ...alumniRow, alumni_group_id: 71 });
+  const { summary } = policy.planImport(input, [row]);
+  const commit = { ...input, preview: false, token: summary.token };
+  assert.equal(policy.planImport(commit, [row]).summary.imported, 1);
+  assert.throws(() => policy.planImport({ ...commit, rowNumbers: [2, 3] }, [row]), /重新预检/);
+  assert.throws(() => policy.planImport(commit, [{ ...row, alumni_group_id: 72 }]), /重新预检/);
 });
 
 test('direct activation needs an explicit admin option and a complete eligible roster', () => {
@@ -254,29 +500,24 @@ test('immutable filters, sorting, pagination and counts keep list totals separat
   const query = policy.listQuery('student', filters);
   assert.deepEqual(query, policy.listQuery('student', filters));
   assert.equal(query.offset, 40);
-  assert.match(query.order, /student_id DESC/);
-  assert.match(query.where, /status IN \('pending','incomplete'\)/);
-  assert.deepEqual(query.params, [
-    'student',
-    '2025',
-    'doctor',
-    '%张!%%',
-    '%张!%%',
-    '%张!%%',
-    '%张!%%',
-  ]);
-  const counts = frozen({ total: '2', claimed: '0', available: '0' });
-  const stats = frozen({ total: '10', claimed: '2', available: '3' });
-  const payload = policy.listResult(
-    frozen(query),
-    frozen([]),
-    counts,
-    stats,
-    frozen([{ entry_year: '2025' }]),
+  assert.equal(query.order, -1);
+  assert.equal(query.status, 'review');
+  assert.equal(query.search, '张%');
+  const records = frozen(
+    Array.from({ length: 10 }, (_, i) => ({
+      id: i + 1,
+      student_id: String(2025311000 + i),
+      identity_type: 'student',
+      source: 'admin',
+      status: 'pending',
+      full_name: i < 2 ? '张%示例' : '张示例',
+    })),
   );
+  const payload = rosterPeople(query, records, []);
   assert.equal(payload.total, 2);
   assert.equal(payload.stats.total, 10);
-  assert.equal(counts.total, '2');
+  assert.equal(payload.entries.length, 0);
+  assert.equal(rosterPeople({ ...query, offset: 0 }, records, []).entries[0].id, 2);
   assert.equal(filters.page, '3');
   assert.throws(() => policy.listQuery('teacher', { category: 'doctor' }), /无效/);
 });
@@ -296,6 +537,22 @@ test('per-list templates have blank text inputs, a separate guide, and round-tri
     const { identities } = await parseRegistrationWhitelist(populated, type);
     assert.equal(identities.length, 1);
     assert.equal(identities[0].identityType, type);
+    if (type === 'alumni') {
+      assert.deepEqual(sheet.getRow(1).values.slice(1), alumniHeaders);
+      assert.equal(identities[0].email, '');
+      assert.equal(identities[0].studentId, '');
+      assert.match(workbook.getWorksheet('填写说明').getCell('A8').value, /相同顺序/);
+    }
+    if (type === 'external') {
+      assert.equal(sheet.getCell('D1').value, '就读院系');
+      assert.match(
+        workbook.getWorksheet('填写说明').getCell('A2').value,
+        /必填项为姓名、学号、清华邮箱、就读院系。/,
+      );
+      assert.equal(identities[0].department, '物理系');
+      assert.equal(identities[0].entryYear, '2026');
+      assert.equal(identities[0].educationLevel, 'master');
+    }
     await assert.rejects(
       parseRegistrationWhitelist(populated, type === 'student' ? 'external' : 'student'),
       /名单类别不符/,
@@ -303,7 +560,69 @@ test('per-list templates have blank text inputs, a separate guide, and round-tri
   }
 });
 
-test('replacement preview retains entries from the first tab even when a later tab has a template name', async () => {
+test('alumni workbooks pair histories by position, retaining source rows and ignoring retired columns', async () => {
+  const rows = [
+    ['示例甲', '本科生、 硕士生', '2018、2022'],
+    ['示例乙', '本科生\n硕士生', '2019\r\n2023'],
+    ['示例甲', '博士生', '2025'],
+    ['示例丙', '本科, 硕士，博士', '2013，2017, 2020'],
+  ];
+  const { identities, rowNumbers } = await parseRegistrationWhitelist(
+    await uploadFixture(rows, alumniHeaders),
+    'alumni',
+  );
+  assert.deepEqual(rowNumbers, [2, 2, 3, 3, 4, 5, 5, 5]);
+  assert.deepEqual(
+    identities.map((data) => [data.fullName, data.educationLevel, data.entryYear]),
+    [
+      ['示例甲', 'undergraduate', '2018'],
+      ['示例甲', 'master', '2022'],
+      ['示例乙', 'undergraduate', '2019'],
+      ['示例乙', 'master', '2023'],
+      ['示例甲', 'doctor', '2025'],
+      ['示例丙', 'undergraduate', '2013'],
+      ['示例丙', 'master', '2017'],
+      ['示例丙', 'doctor', '2020'],
+    ],
+  );
+  const options = { rowNumbers, identityType: 'alumni', mode: 'replace', preview: true };
+  assert.throws(() => policy.prepareImport(identities, options), /不能覆盖/);
+  const legacy = await uploadFixture(
+    [[alumni.fullName, { formula: '1+1' }, '硕士生', alumni.entryYear, '012345']],
+    ['在校姓名', '长期邮箱', '培养阶段', '入学或离系年份', '原学号'],
+  );
+  assert.deepEqual((await parseRegistrationWhitelist(legacy, 'alumni')).identities, [
+    validateIdentity(alumni),
+  ]);
+});
+
+test('alumni workbooks reject uneven, empty, duplicate or invalid histories at their source row', async () => {
+  const invalidRows = [
+    ['示例甲', '本科生、硕士生', '2018'],
+    ['示例乙', '本科生、、硕士生', '2018、2020、2022'],
+    ['示例丙', '本科生、硕士生', '2018、'],
+    ['示例丁', '本科生、硕士生', '2018、2022'],
+    ['示例丁', '本科生', '2018'],
+    ['示例戊', '硕士生, 硕士', '2018、2018'],
+    ['示例己', '本科生、博士生', '2018、202x'],
+    ['示例庚', '本科生\n硕士生', '2018\n'],
+  ];
+  const workbook = await uploadFixture(invalidRows, alumniHeaders);
+  await assert.rejects(parseRegistrationWhitelist(workbook, 'alumni'), (error) => {
+    assert.deepEqual(
+      error.errors.map((issue) => issue.row),
+      [2, 3, 4, 6, 7, 8, 9],
+    );
+    assert.match(error.errors[0].message, /一一对应/);
+    assert.match(error.errors[3].message, /重复/);
+    return true;
+  });
+  const data = ['示例', `${'本科,'.repeat(5000)}本科`, `${'2018,'.repeat(5000)}2018`];
+  const large = await uploadFixture([data, data], alumniHeaders);
+  await assert.rejects(parseRegistrationWhitelist(large, 'alumni'), /拆分后最多 10000 条/);
+});
+
+test('append preview retains entries from the first tab even when a later tab has a template name', async () => {
   const current = {
     name: '本次名单',
     rows: [[student.studentId, student.fullName, student.email]],
@@ -322,13 +641,12 @@ test('replacement preview retains entries from the first tab even when a later t
       await workbookFixture([current, old]),
     );
     const input = policy.prepareImport(identities, {
-      mode: 'replace',
+      mode: 'append',
       actorId: 51,
       preview: true,
       rowNumbers,
     });
     const plan = policy.planImport(input, [active], [{ id: active.id, revision: 1 }]);
-    assert.deepEqual(plan.removed, []);
     assert.equal(plan.summary.deactivate, 0);
     assert.equal(plan.summary.duplicates, 1);
     assert.equal(plan.summary.imported, 0);
@@ -371,12 +689,36 @@ test('supports prefixed legacy Excel files without allowing partial records', as
   );
 });
 
-test('both student lists require all three normalized fields and reject duplicate identifiers', async () => {
+test('external imports require a department and still accept the previous header', async () => {
+  const row = [student.studentId, student.fullName, student.email];
+  await assert.rejects(
+    parseRegistrationWhitelist(await uploadFixture([row]), 'external'),
+    /缺少必填表头“就读院系”/,
+  );
+  const headers = ['学号', '姓名', '邮箱', '所属院系'];
+  const incomplete = await uploadFixture([[...row, '  ']], headers);
+  await assert.rejects(parseRegistrationWhitelist(incomplete, 'external'), (error) => {
+    assert.deepEqual(error.errors, [{ row: 2, message: '缺少就读院系' }]);
+    return true;
+  });
+  const populated = await uploadFixture([[...row, ' 物理系 ']], headers);
+  const { identities } = await parseRegistrationWhitelist(populated, 'external');
+  assert.deepEqual(identities, [validateIdentity(external)]);
+});
+
+test('both student lists require the three common fields and reject duplicate identifiers', async () => {
   for (const type of ['student', 'external']) {
+    const upload = (rows) =>
+      type === 'student'
+        ? uploadFixture(rows)
+        : uploadFixture(
+            rows.map((cells) => (cells.length ? [...cells, external.department] : [])),
+            ['学号', '姓名', '邮箱', '就读院系'],
+          );
     const row = [2026000001, ' 张同学 ', ' Student@Example.edu '];
-    const { identities } = await parseRegistrationWhitelist(await uploadFixture([row, []]), type);
-    assert.deepEqual(identities, [validateIdentity({ ...student, identityType: type })]);
-    const invalid = await uploadFixture([
+    const { identities } = await parseRegistrationWhitelist(await upload([row, []]), type);
+    assert.deepEqual(identities, [validateIdentity(type === 'student' ? student : external)]);
+    const invalid = await upload([
       row,
       ['', '张同学', 'other@example.edu'],
       ['2026000002', '  ', 'other@example.edu'],
@@ -407,8 +749,9 @@ test('pre-existing student fingerprints are stable, other lists require their ow
   assert.notEqual(fingerprintIdentity({ ...student, identityType: 'external' }), legacy);
   for (const [data, keys] of [
     [student, ['fullName', 'studentId', 'email']],
+    [external, ['fullName', 'studentId', 'email', 'department']],
     [teacher, ['fullName', 'email', 'teacherType', 'department']],
-    [alumni, ['fullName', 'email', 'entryYear', 'educationLevel']],
+    [alumni, ['fullName', 'entryYear', 'educationLevel']],
   ]) {
     for (const key of keys) assert.throws(() => validateIdentity({ ...data, [key]: ' ' }), /缺少/);
   }
@@ -417,7 +760,7 @@ test('pre-existing student fingerprints are stable, other lists require their ow
   assert.throws(() => validateIdentity({ ...alumni, entryYear: '2020级' }), /年份/);
   assert.throws(() => validateIdentity({ ...alumni, educationLevel: 'staff' }), /培养阶段/);
   assert.equal(validateIdentity(alumni).studentId, '');
-  assert.equal(validateIdentity({ ...alumni, studentId: '012345' }).studentId, '012345');
+  assert.equal(validateIdentity({ ...alumni, studentId: '012345' }).studentId, '');
 });
 test('public teacher identity checks name, department and work email only, category is administrative', () => {
   const { identityType, fullName, email, department } = teacher;
@@ -514,7 +857,7 @@ test('rejects excess rows and zip archives with invalid or oversized expansion m
 });
 
 test('strict eligibility queries use one active unclaimed row with all matching identity fields', async () => {
-  for (const data of [student, { ...student, identityType: 'external' }, teacher, alumni]) {
+  for (const data of [student, external, teacher, alumni]) {
     let captured;
     const db = {
       execute: async (sql, params) => {
@@ -527,9 +870,37 @@ test('strict eligibility queries use one active unclaimed row with all matching 
       (err) => err.status === 403 && err.code === 'registration_not_whitelisted',
     );
     assert.equal(captured.params[0], data.identityType || 'student');
+    if (data.identityType === 'alumni') {
+      assert.deepEqual(captured.params, [
+        'alumni',
+        data.fullName,
+        data.educationLevel,
+        data.entryYear,
+      ]);
+      assert.match(
+        captured.sql,
+        /full_name = BINARY \? AND education_level = \? AND entry_year = \?/,
+      );
+      assert.doesNotMatch(captured.sql, /email|student_id/);
+      assert.match(captured.sql, /claimed_user_id IS NOT NULL/);
+      continue;
+    }
     assert.match(captured.sql, /identity_type = \? AND email = \? AND full_name = \?/);
     assert.match(captured.sql, /status = 'active' AND active = 1 AND claimed_user_id IS NULL/);
     if (data.studentId) assert.match(captured.sql, /AND student_id = \?/);
+    if (data.identityType === 'external') {
+      assert.match(
+        captured.sql,
+        /NULLIF\(TRIM\(department\), ''\) IS NULL OR TRIM\(department\) = \?/,
+      );
+      assert.deepEqual(captured.params, [
+        'external',
+        data.email,
+        data.fullName,
+        data.studentId,
+        data.department,
+      ]);
+    }
     if (data.teacherType) {
       assert.match(captured.sql, /department = \? AND teacher_type IN/);
       assert.deepEqual(captured.params, [
@@ -618,25 +989,23 @@ test(
     });
 
     await pool.execute(`CREATE TABLE users (id BIGINT UNSIGNED PRIMARY KEY,
-      student_id VARCHAR(10), full_name VARCHAR(64), email VARCHAR(255), username VARCHAR(64))`);
+      student_id VARCHAR(10), full_name VARCHAR(64), email VARCHAR(255), username VARCHAR(64),
+      role VARCHAR(16) DEFAULT 'student', identity_type VARCHAR(16))`);
     const old = await fs.readFile(
       path.join(__dirname, '..', 'database', 'migrations', '025_registration_whitelist.sql'),
       'utf8',
     );
     for (const statement of old.split(';').filter((s) => s.trim())) await pool.query(statement);
     const temp = { studentId: '2025999999', fullName: '已有账号', email: 'temp@example.edu' };
-    const legacy = { studentId: '2025999990', fullName: '原同学', email: 'old@example.edu' };
+    const legacy = { studentId: '2023019990', fullName: '原同学', email: 'old@example.edu' };
     for (const [id, data] of [
       [88, temp],
       [89, legacy],
     ]) {
-      await pool.execute('INSERT INTO users VALUES (?,?,?,?,?)', [
-        id,
-        data.studentId,
-        data.fullName,
-        data.email,
-        `temp${id}`,
-      ]);
+      await pool.execute(
+        'INSERT INTO users (id,student_id,full_name,email,username) VALUES (?,?,?,?,?)',
+        [id, data.studentId, data.fullName, data.email, `temp${id}`],
+      );
       const record = id === 88 ? data : { ...data, email: null };
       await pool.execute(
         'INSERT INTO registration_whitelist (fingerprint,student_id,full_name,email,claimed_user_id) VALUES (?,?,?,?,?)',
@@ -646,6 +1015,19 @@ test(
           record.fullName,
           record.email,
           id === 88 ? null : id,
+        ],
+      );
+    }
+    // One old account, three overlapping imports. One partial row was never linked.
+    for (const data of [legacy, { ...legacy, fullName: null }]) {
+      await pool.execute(
+        'INSERT INTO registration_whitelist (fingerprint,student_id,full_name,email,claimed_user_id) VALUES (?,?,?,?,?)',
+        [
+          fingerprintIdentity(data),
+          data.studentId,
+          data.fullName,
+          data.email,
+          data.fullName ? 89 : null,
         ],
       );
     }
@@ -673,16 +1055,13 @@ test(
       { ...oldStudent(17), studentId: oldStudent(16).studentId },
       oldStudent(18),
       { ...oldStudent(19), email: oldStudent(18).email },
-      { studentId: '2025888890' },
-      { email: 'account@example.edu' },
+      { studentId: '2025888890', fullName: '不同姓名' },
+      { email: 'account@example.edu', fullName: '不同姓名' },
     ];
-    await pool.execute('INSERT INTO users VALUES (?,?,?,?,?)', [
-      91,
-      '2025888890',
-      '其他账号',
-      'Account@example.edu',
-      'account91',
-    ]);
+    await pool.execute(
+      'INSERT INTO users (id,student_id,full_name,email,username) VALUES (?,?,?,?,?)',
+      [91, '2025888890', '其他账号', 'Account@example.edu', 'account91'],
+    );
     const fixtures = [...eligible, ...blocked];
     await pool.query(
       'INSERT INTO registration_whitelist (fingerprint,student_id,full_name,email,active) VALUES ?',
@@ -780,7 +1159,7 @@ test(
       /不在可注册白名单/,
     );
     await assert.rejects(
-      assertRegistrationWhitelisted(pool, { ...oldStudent(12), identityType: 'external' }),
+      assertRegistrationWhitelisted(pool, { ...external, ...oldStudent(12) }),
       /不在可注册白名单/,
     );
     // Preserve the original two-claim baseline for the router tests below.
@@ -814,9 +1193,16 @@ test(
       assert.equal(response.status, status, route + JSON.stringify(result));
       return result;
     }
+    const withQuery = (route, query) => `${route}${route.includes('?') ? '&' : '?'}${query}`;
+    async function appendWorkbook(route, file) {
+      const { token } = await api(withQuery(route, 'preview=1'), 'POST', file);
+      assert.ok(token);
+      return api(withQuery(route, `token=${token}`), 'POST', file);
+    }
     async function find(data) {
       const type = data.identityType || 'student';
-      const result = await api(`?identityType=${type}&search=${encodeURIComponent(data.email)}`);
+      const search = type === 'alumni' ? data.fullName : data.email;
+      const result = await api(`?identityType=${type}&search=${encodeURIComponent(search)}`);
       return result.entries.find((e) => e.fullName === data.fullName);
     }
     async function change(record, action, status = 200, fields = {}) {
@@ -830,45 +1216,127 @@ test(
 
     const before = await api('?registered=yes');
     assert.deepEqual(await api('/v2?identityType=student&registered=yes'), before);
-    assert.equal(before.total, 2);
+    assert.equal(before.total, 3);
+    const accounts = await api('/v2?identityType=student&source=whitelist&registered=yes');
+    assert.equal(accounts.total, 1);
+    assert.equal(accounts.entries[0].accountOnly, true);
+    assert.equal(accounts.entries[0].id, -91);
+    assert.equal((await api('/v2?source=temp')).total, 2);
+    await change(accounts.entries[0], 'disable', 400);
     assert.equal(before.stats.available, 0);
     assert.equal((await find(temp)).claimed, true);
-    const partial = before.entries.find((e) => e.status === 'incomplete');
-    assert.ok(partial.claimed);
-    await change(partial, 'verify', 409);
-    await change(partial, 'edit', 409, { ...legacy, fullName: '其他人' });
-    await change(partial, 'edit', 200, legacy);
-    assert.equal((await find(legacy)).status, 'pending');
-    await change(await find(legacy), 'verify');
+    const restored = await api('?registered=yes&year=2023&category=undergraduate');
+    assert.equal(restored.total, 1);
+    assert.equal(restored.stats.total, 3);
+    const [originalStage] = restored.entries;
+    assert.equal(originalStage.email, legacy.email);
+    assert.equal(originalStage.status, 'active');
+    assert.equal(originalStage.stages, undefined);
+    const [rawClaims] = await pool.execute(
+      'SELECT * FROM registration_whitelist WHERE student_id=?',
+      [legacy.studentId],
+    );
+    assert.equal(rawClaims.length, 3);
+    assert.equal(rawClaims.filter((r) => r.merged_into_id === originalStage.id).length, 2);
+    assert.ok(
+      rawClaims.every(
+        (r) =>
+          r.claimed_user_id === 89 &&
+          r.email === legacy.email &&
+          r.full_name === legacy.fullName &&
+          r.entry_year === '2023' &&
+          r.education_level === 'undergraduate',
+      ),
+    );
+    await change(originalStage, 'verify', 409);
+    await change(originalStage, 'edit', 409, { ...legacy, fullName: '其他人' });
+    await change(
+      { ...originalStage, id: rawClaims.find((row) => row.merged_into_id).id },
+      'disable',
+      404,
+    );
     await assert.rejects(assertRegistrationWhitelisted(pool, legacy), /不在可注册白名单/);
 
-    assert.equal((await api('?registered=yes&year=unknown')).total, 2);
+    assert.equal((await api('?registered=yes&year=unknown')).total, 0);
     const original = await find(temp);
     await change(original, 'edit', 409, { email: 'change@example.test', entryYear: '2024' });
-    await change(original, 'edit', 200, { entryYear: '2024', educationLevel: 'master' });
-    const yearList = await api('?registered=yes&year=2024&category=master');
+    await change(original, 'edit', 200, { educationLevel: 'master' });
+    const yearList = await api('?registered=yes&year=2025&category=master');
     assert.equal(yearList.total, 1);
     assert.equal(yearList.entries[0].status, 'active');
     assert.equal(yearList.entries[0].claimed, true);
     assert.equal(yearList.entries[0].email, temp.email);
     await change(yearList.entries[0], 'edit', 409, { entryYear: '2021' });
     await assert.rejects(assertRegistrationWhitelisted(pool, temp), /不在可注册白名单/);
+    const addStage = (studentId, expected = 200, confirmed = true) =>
+      change(originalStage, 'addStage', expected, { studentId, confirmed });
+    await addStage('2026219990', 400, false);
+    await addStage(temp.studentId, 409);
+    await addStage('2026219990');
+    await addStage('2026219990', 409);
+    await addStage('2028319990');
+    await addStage('2024089990');
+    const enrolled = await api('?registered=yes&search=2023019990&pageSize=1');
+    assert.equal(enrolled.total, 1);
+    assert.equal(enrolled.stats.claimed, 3);
+    assert.equal(enrolled.entries[0].studentId, legacy.studentId);
+    assert.equal(enrolled.entries[0].stages.length, 4);
+    assert.equal((await api('?category=doctor')).entries[0].entryYear, '2028');
+    assert.equal((await api('?category=master&year=2026')).total, 1);
+    const international = await api('?category=international');
+    assert.equal(international.entries[0].international, true);
+    assert.equal(international.entries[0].educationLevel, '');
+    assert.equal(international.entries[0].entryYear, '2024');
+    const sheetForNumbers = (numbers) =>
+      uploadFixture(numbers.map((id) => [id, legacy.fullName, legacy.email]));
+    const stageSheet = await sheetForNumbers([legacy.studentId, '2026219990', '2028319990']);
+    const repeated = await appendWorkbook('/v2/import', stageSheet);
+    assert.equal(repeated.duplicates, 3);
+    assert.equal(repeated.imported, 0);
+    await api(
+      '/v2/import?preview=1',
+      'POST',
+      await sheetForNumbers([legacy.studentId, '2026219991']),
+      409,
+    );
+    await api(
+      '/v2/import',
+      'POST',
+      await sheetForNumbers([legacy.studentId, legacy.studentId]),
+      400,
+    );
+    assert.equal((await api('?registered=yes&pageSize=1&page=4')).entries.length, 0);
+    await ensureRegistrationWhitelistTables({ getConnection: () => pool.getConnection() });
+    assert.deepEqual(await api('?registered=yes&search=2023019990&pageSize=1'), enrolled);
     const sample = await uploadFixture([[student.studentId, student.fullName, student.email]]);
     const template = await fetch(`${base}/v2/template?identityType=teacher`);
     assert.equal(template.status, 200);
     validateXlsxArchive(Buffer.from(await template.arrayBuffer()));
     assert.match(template.headers.get('content-disposition'), /attachment/);
-    await api('/import?mode=replace', 'POST', sample, 409);
+    await api('/import?mode=replace', 'POST', sample, 400);
     assert.equal((await find(temp)).status, 'active');
     const preview = await api('/v2/import?preview=1', 'POST', sample);
     assert.equal(preview.imported, 1);
+    assert.ok(preview.token);
+    for (const route of [
+      '/import',
+      '/v2/import',
+      '/v2/import?singleEntry=true',
+      '/v2/import?token=wrong',
+    ])
+      await api(route, 'POST', sample, 409);
     assert.equal(await find(student), undefined);
     await submitWhitelistRequest(pool, { ...student, fullName: '不同姓名' });
     await submitWhitelistRequest(pool, student);
     await submitWhitelistRequest(pool, student);
     assert.equal((await api('?source=application')).total, 2);
+    assert.equal((await api('/v2?source=application&status=review')).total, 2);
+    assert.equal((await api(`/v2?search=${student.studentId}`)).total, 0);
     await assert.rejects(assertRegistrationWhitelisted(pool, student), /不在可注册白名单/);
-    await api('/import', 'POST', sample);
+    // A new application would now be adopted instead of inserting a new row.
+    await api(`/v2/import?token=${preview.token}`, 'POST', sample, 409);
+    assert.equal((await api('/v2?source=application&status=review')).total, 2);
+    await appendWorkbook('/import', sample);
     const pending = await find(student);
     assert.equal(pending.status, 'pending');
     assert.equal(pending.source, 'admin');
@@ -879,7 +1347,7 @@ test(
       { fullName: '别人' },
       { studentId: '2026000009' },
       { email: 'new@example.edu' },
-      { identityType: 'external' },
+      { identityType: 'external', department: external.department },
     ]) {
       await assert.rejects(
         assertRegistrationWhitelisted(pool, { ...student, ...changed }),
@@ -899,6 +1367,10 @@ test(
         assertRegistrationWhitelisted(second, student, { lock: true }),
         /不在可注册白名单/,
       );
+      await first.execute(
+        "INSERT INTO users (id,student_id,full_name,email,username) VALUES (123,?,?,?,'new123')",
+        [student.studentId, student.fullName, student.email],
+      );
       await claimRegistrationWhitelist(first, student, 123);
       await first.commit();
       await contested;
@@ -908,7 +1380,7 @@ test(
       second.release();
     }
     assert.equal((await find(student)).claimed, true);
-    const duplicate = await api('/import', 'POST', sample);
+    const duplicate = await appendWorkbook('/import', sample);
     assert.equal(duplicate.duplicates, 1);
     assert.equal((await find(student)).claimed, true);
 
@@ -962,7 +1434,8 @@ test(
         /不在可注册白名单/,
       );
     }
-    await api('?identityType=external', 'POST', { ...student, identityType: 'external' }, 409);
+    await api('?identityType=external', 'POST', { ...student, identityType: 'external' }, 400);
+    await api('?identityType=external', 'POST', external, 409);
     const other = (i) => ({
       identityType: 'external',
       studentId: `202500000${i}`,
@@ -984,6 +1457,42 @@ test(
       action: 'verify',
       revision: ext.revision,
     });
+    await assert.rejects(
+      assertRegistrationWhitelisted(pool, { ...other(1), department: '数学系' }),
+      /不在可注册白名单/,
+    );
+    // Recreate a previously approved row without its department. Only the
+    // successful claim may populate it, retaining its original unique key.
+    const legacyExternal = await pool.getConnection();
+    try {
+      await legacyExternal.beginTransaction();
+      await legacyExternal.execute('UPDATE registration_whitelist SET department=NULL WHERE id=?', [
+        ext.id,
+      ]);
+      const entry = await assertRegistrationWhitelisted(legacyExternal, other(1));
+      assert.equal(entry.department, other(1).department);
+      const readClaim = async () => {
+        const [[record]] = await legacyExternal.execute(
+          'SELECT fingerprint,department,claimed_user_id FROM registration_whitelist WHERE id=?',
+          [ext.id],
+        );
+        return record;
+      };
+      assert.equal((await readClaim()).department, null);
+      await legacyExternal.execute(
+        "INSERT INTO users (id,student_id,full_name,email,username,identity_type) VALUES (124,?,?,?,'external124','external')",
+        [other(1).studentId, other(1).fullName, other(1).email],
+      );
+      await claimRegistrationWhitelist(legacyExternal, other(1), 124);
+      assert.deepEqual(await readClaim(), {
+        fingerprint: fingerprintIdentity(other(1)),
+        department: other(1).department,
+        claimed_user_id: 124,
+      });
+    } finally {
+      await legacyExternal.rollback();
+      legacyExternal.release();
+    }
     const filter =
       '?identityType=external&registered=no&year=2025&category=doctor&search=物理&pageSize=2';
     assert.deepEqual(
@@ -1001,46 +1510,86 @@ test(
     assert.equal((await api('?search=%25')).total, 0);
 
     const replace = '/v2/import?identityType=external&mode=replace';
-    const rowFor = (record) => [record.studentId, record.fullName, record.email];
+    const headers = ['学号', '姓名', '邮箱', '就读院系'];
+    const rowFor = (record) => [record.studentId, record.fullName, record.email, record.department];
     const multiSheet = await workbookFixture([
-      { name: '本次名单', rows: [rowFor(other(1))] },
-      { name: '外系学生白名单', rows: [rowFor(other(5))] },
+      { name: '本次名单', headers, rows: [rowFor(other(1))] },
+      { name: '外系学生白名单', headers, rows: [rowFor(other(5))] },
     ]);
-    const retained = await api(`${replace}&preview=1`, 'POST', multiSheet);
+    const append = '/v2/import?identityType=external&mode=append';
+    await api(`${replace}&preview=1`, 'POST', multiSheet, 400);
+    const retained = await api(`${append}&preview=1`, 'POST', multiSheet);
     assert.equal(retained.deactivate, 0);
     assert.equal(retained.duplicates, 1);
     assert.equal(retained.imported, 0);
     assert.equal(retained.worksheetName, '本次名单');
-    await api(`${replace}&token=${retained.token}`, 'POST', multiSheet);
+    await api(`${append}&token=${retained.token}`, 'POST', multiSheet);
     assert.equal((await find(other(1))).status, 'active');
     assert.equal(await find(other(5)), undefined);
-    const next = await uploadFixture([[other(5).studentId, other(5).fullName, other(5).email]]);
-    const impact = await api(`${replace}&preview=1`, 'POST', next);
-    assert.equal(impact.deactivate, 1);
-    await api(replace, 'POST', next, 409);
+    const next = await uploadFixture([rowFor(other(5))], headers);
+    await api(replace, 'POST', next, 400);
+    const nextPreview = await api(`${append}&preview=1`, 'POST', next);
     await change(await find(other(2)), 'verify');
-    await api(`${replace}&token=${impact.token}`, 'POST', next, 409);
-    const current = await api(`${replace}&preview=1`, 'POST', next);
-    assert.equal(current.deactivate, 2);
-    await api(`${replace}&token=${current.token}`, 'POST', next);
-    assert.equal((await find(other(1))).status, 'disabled');
+    // An unrelated row changed. This workbook's plan is still current.
+    await api(`${append}&token=${nextPreview.token}`, 'POST', next);
+    assert.equal((await find(other(1))).status, 'active');
+    assert.equal((await find(other(2))).status, 'active');
     assert.equal((await find(other(5))).status, 'pending');
     assert.equal((await find(student)).claimed, true);
     assert.equal((await find(teacher)).status, 'active');
+    const contestedId = { studentId: temp.studentId, fullName: '同号但姓名冲突' };
+    const emailOnly = { email: 'account@example.edu' };
+    for (const data of [contestedId, emailOnly]) {
+      await pool.execute(
+        `INSERT INTO registration_whitelist
+         (fingerprint,student_id,full_name,email,status,active,source,revision)
+         VALUES (?,?,?,?,'incomplete',0,'legacy',2)`,
+        [
+          fingerprintIdentity(data),
+          data.studentId ?? null,
+          data.fullName ?? null,
+          data.email ?? null,
+        ],
+      );
+    }
+    await ensureRegistrationWhitelistTables({ getConnection: () => pool.getConnection() });
+    const conflicts = await api(`?status=conflict&search=${temp.studentId}`);
+    assert.equal(conflicts.filtered.conflicts, 1);
+    assert.equal(conflicts.filtered.available, 0);
+    assert.match(conflicts.entries[0].accountConflict, /学号已有账号/);
+    assert.equal((await api(`?registered=no&search=${temp.studentId}`)).total, 0);
+    const linked = await api('?registered=yes&search=2025888890');
+    assert.equal(linked.total, 1);
+    assert.equal(linked.entries[0].fullName, '其他账号');
+    assert.equal(linked.entries[0].email, emailOnly.email);
+    assert.deepEqual(
+      (await pool.query('SELECT * FROM users WHERE id <> 123 ORDER BY id'))[0],
+      originalUsers,
+    );
+    // Only a deliberate per-record action can suspend an existing place.
+    await change(await find(other(1)), 'disable');
     await change(await find(other(1)), 'recheck');
     await assert.rejects(assertRegistrationWhitelisted(pool, other(1)), /不在可注册白名单/);
     await change(await find(other(1)), 'verify');
     await assertRegistrationWhitelisted(pool, other(1));
-    const conflictFile = await uploadFixture([
-      [other(6).studentId, other(6).fullName, other(6).email],
-      [other(7).studentId, other(7).fullName, teacher.email],
-    ]);
-    const rejected = await api('/import?identityType=external', 'POST', conflictFile, 409);
+    const conflictFile = await uploadFixture(
+      [rowFor(other(6)), rowFor({ ...other(7), email: teacher.email })],
+      headers,
+    );
+    const rejected = await api(
+      '/import?identityType=external&preview=1',
+      'POST',
+      conflictFile,
+      409,
+    );
     assert.equal(rejected.errors[0].row, 3);
     assert.equal(await find(other(6)), undefined);
     await api(`/${valid.id}`, 'DELETE');
     assert.equal((await find(student)).claimed, true);
-    assert.deepEqual((await pool.query('SELECT * FROM users ORDER BY id'))[0], originalUsers);
+    assert.deepEqual(
+      (await pool.query('SELECT * FROM users WHERE id <> 123 ORDER BY id'))[0],
+      originalUsers,
+    );
 
     // A pending application cannot reserve the credentials needed to fix an
     // existing list entry. The administrator still has to explicitly verify it.
@@ -1062,11 +1611,10 @@ test(
     try {
       await registration.beginTransaction();
       await assertRegistrationWhitelisted(registration, teacher, { lock: true });
-      await registration.execute('INSERT INTO users VALUES (90,NULL,?,?,?)', [
-        teacher.fullName,
-        teacher.email,
-        'teacher90',
-      ]);
+      await registration.execute(
+        "INSERT INTO users (id,student_id,full_name,email,username,role) VALUES (90,NULL,?,?,?,'teacher')",
+        [teacher.fullName, teacher.email, 'teacher90'],
+      );
       await claimRegistrationWhitelist(registration, teacher, 90);
       await registration.commit();
     } finally {
@@ -1090,7 +1638,7 @@ test(
       ],
       ['姓名', '工作邮箱', '所属院系', '教师类别'],
     );
-    const facultyUpload = await api('/import?identityType=teacher', 'POST', facultyWorkbook);
+    const facultyUpload = await appendWorkbook('/import?identityType=teacher', facultyWorkbook);
     assert.equal(facultyUpload.duplicates, 1);
     assert.equal(facultyUpload.imported, 2);
     const resumed = await find(externalTeacher);
@@ -1168,7 +1716,8 @@ test(
       ],
       ['姓名', '工作邮箱', '所属院系', '教师类别'],
     );
-    const trusted = '/v2/import?identityType=teacher&mode=replace&reviewed=1';
+    await api('/v2/import?identityType=teacher&mode=replace&reviewed=1', 'POST', facultyFile, 400);
+    const trusted = '/v2/import?identityType=teacher&mode=append&reviewed=1';
     const facultyPreview = await api(`${trusted}&preview=1`, 'POST', facultyFile);
     assert.equal(facultyPreview.activated, 1);
     assert.equal(facultyPreview.imported, 1);
@@ -1183,5 +1732,308 @@ test(
     assert.equal((await find(externalTeacher)).status, 'disabled');
     assert.equal((await find(teacher)).claimed, true);
     assert.equal((await find(teacher)).status, 'active');
+
+    // Accounts predating any whitelist row get an independent read-only entry.
+    await pool.query(
+      `INSERT INTO users (id,student_id,full_name,email,username,role,identity_type) VALUES
+       (101,'2023010101','在校同学','stage@example.test','stage101','student',NULL),
+       (102,NULL,'测试用户',NULL,'temp102','student',NULL),
+       (103,NULL,'教师用户','staff@example.test','staff103','teacher',NULL),
+       (104,NULL,'系友用户','alum@example.test','alum104','student','alumni'),
+       (105,'2024080105','外系同学','ext@example.test','other105','student','external')`,
+    );
+    const userSnapshot = async () => (await pool.query('SELECT * FROM users ORDER BY id'))[0];
+    const snapshot = await userSnapshot();
+    for (const [type, username] of [
+      ['student', 'stage101'],
+      ['student', 'temp102'],
+      ['teacher', 'staff103'],
+      ['alumni', 'alum104'],
+      ['external', 'other105'],
+    ]) {
+      const response = await api(`/v2?identityType=${type}&search=${username}&registered=yes`);
+      assert.equal(response.total, 1);
+      assert.equal(response.entries[0].accountOnly, true);
+      assert.equal(response.entries[0].source, username === 'temp102' ? 'temp' : 'account');
+    }
+    const target = { studentId: '2026210101', fullName: '在校同学', email: 'stage@example.test' };
+    await pool.execute(
+      `INSERT INTO registration_whitelist
+       (fingerprint,student_id,full_name,email,status,active,source,revision)
+       VALUES (?,?,?,?,'pending',0,'legacy',2)`,
+      [fingerprintIdentity(target), target.studentId, target.fullName, target.email],
+    );
+    const attach = {
+      action: 'addStage',
+      revision: 0,
+      confirmed: true,
+      studentId: target.studentId,
+    };
+    await api('/v2/-101?identityType=external', 'PATCH', attach, 409);
+    await api('/v2/-101?identityType=student', 'PATCH', attach);
+    await api('/v2/-101?identityType=student', 'PATCH', attach, 409);
+    const one = await api('/v2?search=stage101');
+    assert.equal(one.total, 1);
+    assert.deepEqual(
+      one.entries[0].stages.map(({ studentId }) => studentId),
+      [target.studentId, '2023010101'],
+    );
+    await assert.rejects(assertRegistrationWhitelisted(pool, target), /不在可注册白名单/);
+    assert.deepEqual(await userSnapshot(), snapshot);
+
+    // A late legacy row must not turn an ordinary insert into an unconfirmed
+    // repair. Check that the entire workbook rolls back and can be previewed again.
+    const people = [31, 32].map((n) => ({
+      studentId: `20230188${n}`,
+      fullName: `预检同学${n}`,
+      email: `preview-${n}@example.edu`,
+    }));
+    const file = await uploadFixture(people.map(rowFor));
+    const offer = () => api('/v2/import?identityType=student&preview=1', 'POST', file);
+    const confirmOffer = (token, expected = 200) =>
+      api(`/v2/import?identityType=student&token=${token}`, 'POST', file, expected);
+    const proposed = await offer();
+    assert.equal(proposed.imported, 2);
+    const fragment = { studentId: people[1].studentId };
+    await pool.execute(
+      "INSERT INTO registration_whitelist(fingerprint,student_id,source,status,active,revision) VALUES (?,?,'legacy','active',1,3)",
+      [fingerprintIdentity(fragment), fragment.studentId],
+    );
+    const affected = async () =>
+      (
+        await pool.query(
+          'SELECT id,revision,student_id,full_name,email,status FROM registration_whitelist WHERE student_id IN (?) ORDER BY id',
+          [people.map((person) => person.studentId)],
+        )
+      )[0];
+    const beforeConfirm = await affected();
+    const outdated = await confirmOffer(proposed.token, 409);
+    assert.match(outdated.message, /重新预检/);
+    assert.deepEqual(await affected(), beforeConfirm);
+    const revised = await offer();
+    assert.equal(revised.imported, 1);
+    assert.equal(revised.updated, 1);
+    assert.notEqual(proposed.token, revised.token);
+    await pool.execute('UPDATE registration_whitelist SET revision=revision+1 WHERE id=?', [
+      beforeConfirm[0].id,
+    ]);
+    const changed = await affected();
+    await confirmOffer(revised.token, 409);
+    assert.deepEqual(await affected(), changed);
+    const latest = await offer();
+    const applied = await confirmOffer(latest.token);
+    assert.equal(applied.updated, 1);
+    const afterConfirm = await affected();
+    assert.equal(afterConfirm.length, 2);
+    assert.equal(afterConfirm[0].id, beforeConfirm[0].id);
+    assert.equal(afterConfirm[0].email, people[1].email);
+    assert.equal(afterConfirm[0].status, 'active');
+    assert.equal(afterConfirm[1].status, 'pending');
+    await confirmOffer(latest.token, 409);
+    assert.deepEqual(await affected(), afterConfirm);
+
+    // Reproduce the update file against pre-upgrade fragments including
+    // an incomplete place which was never reactivated by 081.
+    const repairs = [41, 42, 43, 44, 45, 46].map((n) => ({
+      studentId: `20230188${n}`,
+      fullName: `旧名单同学${n}`,
+      email: `repair-${n}@example.edu`,
+    }));
+    const fragments = [
+      { studentId: repairs[0].studentId },
+      { ...repairs[1], fullName: null },
+      { ...repairs[2], email: null },
+      { email: repairs[3].email },
+      { ...repairs[4], studentId: null },
+      { studentId: repairs[5].studentId },
+      { ...repairs[5], email: null },
+      { email: repairs[5].email },
+    ];
+    await pool.query(
+      `INSERT INTO registration_whitelist(fingerprint,student_id,full_name,email,source,status,active,revision) VALUES ?`,
+      [
+        fragments.map((part, i) => [
+          fingerprintIdentity(part),
+          part.studentId ?? null,
+          part.fullName ?? null,
+          part.email ?? null,
+          'legacy',
+          i ? 'active' : 'incomplete',
+          i ? 1 : 0,
+          i ? 3 : 2,
+        ]),
+      ],
+    );
+    const readRepairs = async () =>
+      (
+        await pool.query(
+          'SELECT * FROM registration_whitelist WHERE student_id IN (?) OR email IN (?) ORDER BY id',
+          [repairs.map((r) => r.studentId), repairs.map((r) => r.email)],
+        )
+      )[0];
+    const oldRows = await readRepairs();
+    const repairFile = await uploadFixture(repairs.map(rowFor));
+    const repairPreview = await api(`${checked}&preview=1`, 'POST', repairFile);
+    assert.equal(repairPreview.updated, repairs.length);
+    assert.equal(repairPreview.imported, 0);
+    assert.equal(repairPreview.duplicates, 0);
+    const bad = await api(
+      `${checked}&preview=1`,
+      'POST',
+      await uploadFixture([
+        rowFor(repairs[0]),
+        rowFor({ ...repairs[1], email: 'other48@example.edu' }),
+        rowFor({ ...repairs[2], fullName: '另一人' }),
+      ]),
+      409,
+    );
+    assert.match(bad.errors[0].message, /清华邮箱/);
+    assert.match(bad.errors[1].message, /姓名/);
+    assert.deepEqual(await readRepairs(), oldRows);
+    const committed = await api(`${checked}&token=${repairPreview.token}`, 'POST', repairFile);
+    assert.equal(committed.updated, repairs.length);
+    const saved = await readRepairs();
+    assert.deepEqual(
+      saved.map((r) => r.id),
+      oldRows.map((r) => r.id),
+    );
+    assert.equal(saved.filter((r) => !r.merged_into_id).length, repairs.length);
+    for (const record of repairs) {
+      const place = await assertRegistrationWhitelisted(pool, record);
+      assert.equal(place.fullName, record.fullName);
+      assert.equal(place.email, record.email);
+      assert.equal((await api(`/v2?search=${record.studentId}`)).total, 1);
+    }
+    const again = await appendWorkbook('/v2/import', repairFile);
+    assert.equal(again.duplicates, repairs.length);
+    assert.deepEqual(await readRepairs(), saved);
+    assert.deepEqual(await userSnapshot(), snapshot);
+
+    // When a legacy record has only a name, an administrator can explicitly
+    // select it. An upload must never merge two students by that name alone.
+    const chosen = {
+      studentId: '2023018847',
+      fullName: '仅姓名待补齐同学',
+      email: 'manual47@example.test',
+    };
+    const [partial] = await pool.execute(
+      "INSERT INTO registration_whitelist(fingerprint,full_name,source,status,active,revision) VALUES (?,?,'legacy','active',1,3)",
+      [fingerprintIdentity({ fullName: chosen.fullName }), chosen.fullName],
+    );
+    const manual = await api(`/v2/${partial.insertId}?identityType=student`, 'PATCH', {
+      ...chosen,
+      action: 'edit',
+      revision: 3,
+    });
+    assert.equal(manual.updated, 1);
+    assert.equal((await assertRegistrationWhitelisted(pool, chosen)).id, partial.insertId);
+    const unreviewedImport = {
+      studentId: '2023218848',
+      fullName: '旧名单补齐后免审',
+      email: 'manual48@example.test',
+    };
+    const [single] = await pool.execute(
+      "INSERT INTO registration_whitelist(fingerprint,student_id,source,status,active,revision) VALUES (?,?,'legacy','incomplete',0,2)",
+      [fingerprintIdentity({ studentId: unreviewedImport.studentId }), unreviewedImport.studentId],
+    );
+    assert.equal((await api('/v2?identityType=student', 'POST', unreviewedImport)).updated, 1);
+    assert.equal((await assertRegistrationWhitelisted(pool, unreviewedImport)).id, single.insertId);
+    assert.equal((await api('/v2?identityType=student', 'POST', unreviewedImport)).duplicates, 1);
+
+    // The two enrollments share a physical workbook row. A namesake on a
+    // separate row must keep an independent registration and claim.
+    const alumniName = '双经历同名系友';
+    const histories = await uploadFixture(
+      [
+        [alumniName, '本科生、硕士生', '2014、2018', 'old@example.test', '2014011234'],
+        [alumniName, '博士生', '2021', 'other-old@example.test', '2021311234'],
+      ],
+      [...alumniHeaders, '长期邮箱', '原学号'],
+    );
+    const uploadHistories = () => appendWorkbook('/v2/import?identityType=alumni', histories);
+    const listHistories = () =>
+      api(`/v2?identityType=alumni&search=${encodeURIComponent(alumniName)}`);
+    const enrollment = (educationLevel, entryYear) => ({
+      identityType: 'alumni',
+      fullName: alumniName,
+      educationLevel,
+      entryYear,
+      email: 'contact@example.test',
+    });
+    const undergraduate = enrollment('undergraduate', '2014');
+    const master = enrollment('master', '2018');
+    const namesake = { ...enrollment('doctor', '2021'), email: 'separate@example.test' };
+    assert.equal((await uploadHistories()).imported, 3);
+    const importedHistories = await listHistories();
+    assert.equal(importedHistories.total, 2);
+    const history = importedHistories.entries.find((entry) => entry.stages?.length === 2);
+    const separate = importedHistories.entries.find((entry) => !entry.stages);
+    assert.equal(separate.educationLevel, 'doctor');
+    assert.ok(
+      history.stages.every(
+        (stage) => stage.status === 'pending' && !stage.email && !stage.studentId,
+      ),
+    );
+    const firstEnrollment = history.stages.find(
+      (stage) => stage.educationLevel === 'undergraduate',
+    );
+    const nextEnrollment = history.stages.find((stage) => stage.educationLevel === 'master');
+    await change(firstEnrollment, 'verify');
+    assert.equal((await assertRegistrationWhitelisted(pool, undergraduate)).id, firstEnrollment.id);
+    await assert.rejects(assertRegistrationWhitelisted(pool, master), { status: 403 });
+    await change(nextEnrollment, 'verify');
+    await change(separate, 'verify');
+    assert.equal((await assertRegistrationWhitelisted(pool, master)).id, nextEnrollment.id);
+    for (const mismatch of [enrollment('master', '2014'), enrollment('undergraduate', '2018')])
+      await assert.rejects(assertRegistrationWhitelisted(pool, mismatch), { status: 403 });
+
+    const alumniConnection = await pool.getConnection();
+    try {
+      await alumniConnection.beginTransaction();
+      await assertRegistrationWhitelisted(alumniConnection, master, { lock: true });
+      await alumniConnection.execute(
+        `INSERT INTO users (id,student_id,full_name,email,username,role,identity_type)
+         VALUES (106,NULL,?,?,'linked106','student','alumni')`,
+        [alumniName, master.email],
+      );
+      await claimRegistrationWhitelist(alumniConnection, master, 106);
+      await alumniConnection.commit();
+    } catch (error) {
+      await alumniConnection.rollback();
+      throw error;
+    } finally {
+      alumniConnection.release();
+    }
+    const readEnrollments = async () =>
+      (
+        await pool.execute(
+          `SELECT id,student_id,email,education_level,entry_year,claimed_user_id FROM registration_whitelist
+         WHERE identity_type='alumni' AND full_name=? ORDER BY entry_year`,
+          [alumniName],
+        )
+      )[0];
+    const linkedEnrollments = await readEnrollments();
+    assert.deepEqual(
+      linkedEnrollments.map((item) => item.claimed_user_id),
+      [106, 106, null],
+    );
+    assert.ok(linkedEnrollments.every((item) => item.email == null && item.student_id == null));
+    const replayHistories = await uploadHistories();
+    assert.equal(replayHistories.imported, 0);
+    assert.equal(replayHistories.duplicates, 3);
+    assert.deepEqual(await readEnrollments(), linkedEnrollments);
+    for (const claimedStage of [undergraduate, master])
+      await assert.rejects(
+        assertRegistrationWhitelisted(pool, {
+          ...claimedStage,
+          email: 'second-contact@example.test',
+        }),
+        { status: 403 },
+      );
+    assert.equal((await assertRegistrationWhitelisted(pool, namesake)).id, separate.id);
+    const afterClaim = await listHistories();
+    assert.equal(afterClaim.total, 2);
+    assert.equal(afterClaim.entries.filter((entry) => entry.claimed).length, 1);
+    assert.equal(afterClaim.entries.find((entry) => entry.claimed).stages.length, 2);
   },
 );

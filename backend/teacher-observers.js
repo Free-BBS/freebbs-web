@@ -3,7 +3,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
 const { hashPassword } = require('./password');
+const { isMainSiteRootAdminUid, projectMainSiteAuthority } = require('./development-integration');
 const { periods, readOverview } = require('./teacher-overview');
+
 const PENDING = '!teacher-initial';
 const invalidLogin = () => problem(401, '用户名或密码错误');
 function problem(status, message, code) {
@@ -89,12 +91,109 @@ async function publicTeacherDetails(pool, id) {
   );
   return row ? { teacherDisplayName: row.display_name, teacherEducation: row.shared || '' } : {};
 }
+
+// Only a reviewed, claimed, currently active list entry can supply a default.
+// Ambiguous categories confer no access. Re-read on every protected request.
+const accessFields = `o.enabled, o.activated_at, o.changed_by,
+  (SELECT CASE WHEN COUNT(DISTINCT w.teacher_type)=1 THEN MIN(w.teacher_type) END
+   FROM registration_whitelist w WHERE w.claimed_user_id=u.id AND w.claimed_at IS NOT NULL
+     AND w.identity_type='teacher' AND w.active=1 AND w.status='active'
+     AND w.reviewed_by IS NOT NULL AND w.reviewed_at IS NOT NULL
+     AND w.merged_into_id IS NULL) AS teacher_type`;
+
+function teacherAccess(row) {
+  const teacherType = ['management', 'teaching', 'other'].includes(row.teacher_type)
+    ? row.teacher_type
+    : '';
+  // Saving a public profile alone creates a row with enabled=0 but no grant.
+  // An administrator's explicit decision, including revocation, takes precedence.
+  const explicit = row.changed_by != null || row.activated_at != null || row.enabled;
+  const canObserve = explicit
+    ? Boolean(row.enabled && row.activated_at)
+    : teacherType === 'management';
+  return { teacherType, canObserve };
+}
+
+async function teacherDetails(pool, id) {
+  const [[row]] = await pool.execute(
+    `SELECT ${accessFields}, o.display_name, o.education, o.publish_education
+     FROM users u LEFT JOIN teacher_observers o ON o.user_id=u.id
+     WHERE u.id=? AND u.role='teacher'`,
+    [id],
+  );
+  if (!row) throw problem(403, '仅限教师身份');
+  return {
+    ...teacherAccess(row),
+    displayName: row.display_name || '',
+    education: row.education || '',
+    publishEducation: Boolean(row.publish_education),
+  };
+}
+
+async function assignedCourses(pool, id) {
+  const [courses] = await pool.execute(
+    `SELECT c.slug,c.name FROM course_material_managers m
+     JOIN courses c ON c.id=m.course_id
+     WHERE m.user_id=? AND c.is_active=1 ORDER BY c.sort_order,c.id`,
+    [id],
+  );
+  return courses;
+}
+
+function courseChanges(courses, existing, body) {
+  const { courseManagerSlugs: requested, previousCourseManagerSlugs: previous } = body || {};
+  if (
+    ![requested, previous].every(
+      (values) =>
+        Array.isArray(values) &&
+        values.every((slug) => typeof slug === 'string' && slug.length > 0),
+    )
+  )
+    throw problem(400, '请选择有效的课程并提供原有授权');
+  const before = new Set(previous);
+  const after = new Set(requested);
+  const current = new Set(existing.map(({ slug }) => slug));
+  if (before.size !== current.size || [...before].some((slug) => !current.has(slug)))
+    throw problem(409, '课程授权已变化，请刷新后重试');
+  const available = new Set(courses.map(({ slug }) => slug));
+  if ([...after].some((slug) => !available.has(slug)))
+    throw problem(400, '权限配置包含不存在或未启用的课程');
+  return {
+    add: courses.filter(({ slug }) => after.has(slug) && !current.has(slug)).map(({ id }) => id),
+    remove: existing.filter(({ slug }) => !after.has(slug)).map(({ course_id: id }) => id),
+    courseManagerSlugs: courses.filter(({ slug }) => after.has(slug)).map(({ slug }) => slug),
+  };
+}
+
+// Touch only the changed, active courses. Hidden courses retain their grants.
+async function saveCourseChanges(db, userId, { add, remove }) {
+  const marks = (ids) => ids.map(() => '?').join(',');
+  if (remove.length) {
+    const [result] = await db.execute(
+      `DELETE FROM course_material_managers WHERE user_id=? AND course_id IN (${marks(remove)})`,
+      [userId, ...remove],
+    );
+    if (result.affectedRows !== remove.length) throw problem(409, '课程授权已变化，请刷新后重试');
+  }
+  if (add.length) {
+    const [result] = await db.execute(
+      `INSERT INTO course_material_managers (course_id,user_id)
+       SELECT id,? FROM courses WHERE is_active=1 AND id IN (${marks(add)})`,
+      [userId, ...add],
+    );
+    if (result.affectedRows !== add.length) throw problem(409, '课程状态已变化，请刷新后重试');
+  }
+}
+
 function createTeacherObserverRouter({
   pool,
   requireAuth,
   requireAdmin,
   withDatabaseTransaction,
   createUniqueUserUid,
+  lockAdminStateAndTarget,
+  getPermissionCatalog,
+  resolvePlatformAuthority,
   overview = readOverview,
 }) {
   const router = express.Router();
@@ -114,16 +213,8 @@ function createTeacherObserverRouter({
   router.get(
     '/me',
     route(false, async (req, res, user) => {
-      const [[row]] = await pool.execute(
-        'SELECT enabled,activated_at,display_name,education,publish_education FROM teacher_observers WHERE user_id=?',
-        [user.id],
-      );
-      res.json({
-        canObserve: Boolean(row?.enabled && row.activated_at),
-        displayName: row?.display_name || '',
-        education: row?.education || '',
-        publishEducation: Boolean(row?.publish_education),
-      });
+      const details = await teacherDetails(pool, user.id);
+      res.json({ ...details, managedCourses: await assignedCourses(pool, user.id) });
     }),
   );
   router.put(
@@ -152,11 +243,8 @@ function createTeacherObserverRouter({
     route(false, async (req, res, user) => {
       const days = Number(req.query.days || 30);
       if (!periods.includes(days)) throw problem(400, '统计周期只支持 7 或 30 天');
-      const [[member]] = await pool.execute(
-        'SELECT user_id FROM teacher_observers WHERE user_id=? AND enabled=1 AND activated_at IS NOT NULL',
-        [user.id],
-      );
-      if (!member) throw problem(403, '未获学情概览查看权限');
+      const { canObserve } = await teacherDetails(pool, user.id);
+      if (!canObserve) throw problem(403, '未获学情概览查看权限');
       res.json(await overview(pool, days));
     }),
   );
@@ -164,21 +252,34 @@ function createTeacherObserverRouter({
     '/manage',
     route(true, async (req, res) => {
       const [rows] = await pool.execute(
-        `SELECT u.uid,u.username,o.enabled,o.activated_at,
+        `SELECT u.id,u.uid,u.username,${accessFields},
         o.expires_at<=UTC_TIMESTAMP() AS expired, u.password_hash=? AS pending
       FROM users u LEFT JOIN teacher_observers o ON o.user_id=u.id
       WHERE u.role='teacher' AND u.is_admin=0 ORDER BY u.username`,
         [PENDING],
       );
+      const { courses } = await getPermissionCatalog(pool);
+      const [assignments] = await pool.execute(
+        `SELECT m.user_id,c.slug FROM course_material_managers m
+         JOIN courses c ON c.id=m.course_id AND c.is_active=1
+         JOIN users u ON u.id=m.user_id AND u.role='teacher' AND u.is_admin=0
+         ORDER BY c.sort_order,c.id`,
+      );
+      const byTeacher = Map.groupBy(assignments, (item) => item.user_id);
       res.json({
-        accounts: rows.map((r) => ({
-          uid: r.uid,
-          username: r.username,
-          enabled: Boolean(r.enabled),
-          pending: Boolean(r.pending),
-          expired: Boolean(r.expired),
-          active: Boolean(r.activated_at),
-        })),
+        courses: courses.map(({ slug, name }) => ({ slug, name })),
+        accounts: rows
+          .filter((r) => !isMainSiteRootAdminUid(r.uid))
+          .map((r) => ({
+            uid: r.uid,
+            username: r.username,
+            ...teacherAccess(r),
+            courseManagerSlugs: (byTeacher.get(r.id) || []).map(({ slug }) => slug),
+            enabled: Boolean(r.enabled),
+            pending: Boolean(r.pending),
+            expired: Boolean(r.expired),
+            active: Boolean(r.activated_at),
+          })),
       });
     }),
   );
@@ -202,6 +303,38 @@ function createTeacherObserverRouter({
         }
       });
       res.status(201).json({ created: accounts.length });
+    }),
+  );
+  router.put(
+    '/manage/:uid/courses',
+    route(true, async (req, res, admin) => {
+      const [[candidate]] = await pool.execute(
+        "SELECT id FROM users WHERE uid=? AND role='teacher' AND is_admin=0",
+        [req.params.uid],
+      );
+      if (!candidate) throw problem(403, '请选择其他非管理员教师');
+      const courseManagerSlugs = await withDatabaseTransaction(async (db) => {
+        const { targetUser } = await lockAdminStateAndTarget(db, admin.id, candidate.id);
+        const target = await projectMainSiteAuthority(targetUser, resolvePlatformAuthority);
+        if (
+          target.uid !== req.params.uid ||
+          target.role !== 'teacher' ||
+          target.is_admin ||
+          Number(target.id) === Number(admin.id)
+        )
+          throw problem(403, '请选择其他非管理员教师');
+        const { courses } = await getPermissionCatalog(db);
+        const [existing] = await db.execute(
+          `SELECT m.course_id,c.slug FROM course_material_managers m
+           JOIN courses c ON c.id=m.course_id AND c.is_active=1
+           WHERE m.user_id=? FOR UPDATE`,
+          [targetUser.id],
+        );
+        const changes = courseChanges(courses, existing, req.body);
+        await saveCourseChanges(db, targetUser.id, changes);
+        return changes.courseManagerSlugs;
+      });
+      res.json({ ok: true, courseManagerSlugs });
     }),
   );
   router.put(
@@ -233,6 +366,8 @@ function createTeacherObserverRouter({
 }
 module.exports = {
   PENDING,
+  teacherAccess,
+  courseChanges,
   ensureTeacherObservers,
   prepareFirstLogin,
   validateBatch,

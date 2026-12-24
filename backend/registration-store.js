@@ -4,6 +4,7 @@ const { claimTrainingRoster, findTrainingRosterInvitation } = require('./trainin
 const {
   assertRegistrationWhitelisted,
   claimRegistrationWhitelist,
+  registrationIdentityClaimed,
 } = require('./registration-whitelist');
 const { recordCommunityAgreement } = require('./registration-guard');
 const { registrationCodeHash } = require('./verification');
@@ -22,7 +23,23 @@ async function verifyAdmission(db, { identity, trainingInvite }, options) {
 }
 
 async function storeEmailCode(connection, input, { generateEmailCode, buildExpiryDate }) {
-  const { entry } = await verifyAdmission(connection, input, { lock: true });
+  const { entry, error } = await verifyAdmission(connection, input, { lock: true }).catch(
+    (failure) => {
+      if (!['registration_not_whitelisted', 'whitelist_conflict'].includes(failure.code))
+        throw failure;
+      return { error: failure };
+    },
+  );
+  // Check under the same lock as admission, before generating or sending a code.
+  if (await registrationIdentityClaimed(connection, input.identity))
+    return {
+      status: 403,
+      body: {
+        code: 'registration_identity_claimed',
+        message: '该身份已有账号，请直接登录或找回密码',
+      },
+    };
+  if (error) throw error;
   const { email } = entry;
   const [[snapshot]] = await connection.execute(
     `SELECT EXISTS(SELECT 1 FROM users WHERE email = ?) AS registered,
@@ -30,6 +47,16 @@ async function storeEmailCode(connection, input, { generateEmailCode, buildExpir
                    WHERE email = ? AND created_at > NOW() - INTERVAL 60 SECOND) AS recent`,
     [email, email],
   );
+  // A valid partial legacy row must not turn an email-only collision into
+  // confirmation that the address belongs to a registered account.
+  if (snapshot.registered)
+    return {
+      status: 403,
+      body: {
+        code: 'registration_not_whitelisted',
+        message: '该身份不在可注册白名单中，请核对所选身份和预留信息，或提交核实申请',
+      },
+    };
   const denied = emailEligibility(snapshot);
   if (denied) return denied;
   const code = generateEmailCode();

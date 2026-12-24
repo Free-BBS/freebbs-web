@@ -24,7 +24,7 @@
     <link rel="stylesheet" href="/learning-research.css?v=20261011-research-1" />
     <link rel="stylesheet" href="/username-guard.css" />
     <link rel="stylesheet" href="/notifications.css" />
-    <link rel="stylesheet" href="/registration-whitelist.css?v=20261222-lists-3" />
+    <link rel="stylesheet" href="/registration-whitelist.css?v=20261224-directory-7" />
     <link rel="stylesheet" href="/layout-fixes.css" />
     <link rel="stylesheet" href="/admin-navigation.css" />
     <link rel="stylesheet" href="/ui-system.css" />
@@ -276,6 +276,7 @@
                     </button>
                   </div>
                   <div class="whitelist-actions">
+                    <button type="button" data-whitelist-temp disabled hidden>创建测试账号</button>
                     <button type="button" data-whitelist-template disabled>下载模板</button>
                     <button type="button" data-whitelist-add disabled>单条录入</button>
                     <button type="button" data-whitelist-upload class="whitelist-primary" disabled>
@@ -287,17 +288,15 @@
                   按身份分别核实名单。已有账号继续使用。
                 </p>
                 <div class="whitelist-stats" role="group" aria-label="整套名单统计与快捷筛选">
-                  <button type="button" data-stat="total" disabled>
-                    名单总数<strong>—</strong>
-                  </button>
+                  <button type="button" data-stat="total" disabled>总人数<strong>—</strong></button>
                   <button type="button" data-stat="claimed" disabled>
                     已注册<strong>—</strong>
                   </button>
                   <button type="button" data-stat="unclaimed" disabled>
                     未注册<strong>—</strong>
                   </button>
-                  <button type="button" data-stat="available" disabled>
-                    可注册<strong>—</strong>
+                  <button type="button" data-stat="conflicts" disabled hidden>
+                    归属待核对<strong>—</strong>
                   </button>
                 </div>
                 <form class="whitelist-search-form" role="search" autocomplete="off">
@@ -307,14 +306,14 @@
                       type="search"
                       name="search"
                       maxlength="128"
-                      placeholder="姓名、学号或邮箱"
+                      placeholder="姓名、用户名、学号或清华邮箱"
                       disabled
                     />
                   </label>
                   <label data-whitelist-year>
-                    <span>入学年级</span>
+                    <span>入学年份</span>
                     <select name="year" disabled>
-                      <option value="">全部年级</option>
+                      <option value="">全部年份</option>
                     </select>
                   </label>
                   <label>
@@ -332,22 +331,11 @@
                     </select>
                   </label>
                   <label
-                    >名单状态
-                    <select name="status" disabled>
-                      <option value="">全部</option>
-                      <option value="active">已生效</option>
-                      <option value="pending">待核实</option>
-                      <option value="incomplete">待补齐</option>
-                      <option value="disabled">已停用</option>
-                    </select>
-                  </label>
-                  <label
                     >来源
                     <select name="source" disabled>
                       <option value="">全部</option>
-                      <option value="application">本人申请</option>
-                      <option value="admin">管理员录入</option>
-                      <option value="legacy">原有名单</option>
+                      <option value="whitelist">白名单</option>
+                      <option value="temp">测试账号</option>
                     </select>
                   </label>
                   <div class="whitelist-actions">
@@ -376,7 +364,9 @@
                   </table>
                 </div>
                 <div class="whitelist-pagination">
-                  <p class="whitelist-help">仅限未注册且已生效的记录用于新注册。</p>
+                  <p class="whitelist-help">
+                    实际账号与历史名单按人汇总。首次注册须通过白名单核对。
+                  </p>
                   <select data-whitelist-size aria-label="每页记录数" disabled>
                     <option value="10">每页 10 条</option>
                     <option value="25">每页 25 条</option>
@@ -391,15 +381,27 @@
                     <h3 id="whitelist-dialog-title"></h3>
                     <button type="button" data-whitelist-close>关闭</button>
                   </div>
+                  <form class="whitelist-temp-form" autocomplete="off" hidden>
+                    <p class="whitelist-help" data-whitelist-temp-tip aria-live="polite"></p>
+                    <textarea
+                      data-whitelist-credentials
+                      rows="4"
+                      aria-label="测试账号登录信息"
+                      autocomplete="off"
+                      readonly
+                      spellcheck="false"
+                      hidden
+                    ></textarea>
+                    <p data-whitelist-temp-note></p>
+                    <div class="whitelist-actions">
+                      <button type="submit" class="whitelist-primary">确认创建 1 个测试账号</button>
+                      <button type="button" data-whitelist-copy class="whitelist-primary" hidden>
+                        复制登录信息
+                      </button>
+                    </div>
+                  </form>
                   <form class="whitelist-upload-form" hidden>
                     <p class="whitelist-help" data-whitelist-upload-rule></p>
-                    <label
-                      >导入方式
-                      <select name="mode">
-                        <option value="append">追加到本名单</option>
-                        <option value="replace">替换本名单</option>
-                      </select>
-                    </label>
                     <label
                       >Excel 白名单
                       <input
@@ -411,31 +413,47 @@
                       />
                     </label>
                     <p class="whitelist-help">
-                      仅导入 .xlsx 文件的第一张工作表，最多 10,000 行、5 MB。请先预检再确认。
+                      仅导入 .xlsx 文件的第一张工作表，最多 10,000 行、5
+                      MB。预检通过后可追加到本名单。
                     </p>
                     <label class="whitelist-confirm" data-whitelist-reviewed hidden>
                       <input type="checkbox" name="reviewed" autocomplete="off" />
-                      系里已核实名单，导入后直接生效
+                      系里已核实名单，导入时一并通过审核
                     </label>
                     <p data-whitelist-mode-help></p>
                     <div class="whitelist-actions">
                       <button type="submit" class="whitelist-primary">预检文件</button>
                       <button type="button" data-whitelist-import class="whitelist-primary" hidden>
-                        确认导入
+                        确认追加
                       </button>
                     </div>
                   </form>
                   <form class="whitelist-record-form" autocomplete="off" hidden>
+                    <div data-whitelist-stage-picker hidden>
+                      <p
+                        class="whitelist-help"
+                        id="whitelist-stage-label"
+                        data-whitelist-stage-label
+                      >
+                        切换记录查看原始资料
+                      </p>
+                      <div
+                        data-whitelist-stages
+                        role="group"
+                        aria-labelledby="whitelist-stage-label"
+                      ></div>
+                    </div>
                     <p class="whitelist-help" data-whitelist-summary></p>
                     <div class="whitelist-fields"></div>
                     <p class="whitelist-help" data-whitelist-tip></p>
                     <label class="whitelist-confirm" hidden>
                       <input name="confirmed" type="checkbox" />
-                      我已核对真实身份及预留邮箱
+                      <span data-whitelist-confirm-text>我已核对真实身份及清华邮箱</span>
                     </label>
                     <div class="whitelist-actions">
+                      <button type="button" data-whitelist-add-stage hidden>添加学号</button>
                       <button type="button" data-whitelist-edit>更正资料</button>
-                      <button type="button" data-whitelist-disable>停用资格</button>
+                      <button type="button" data-whitelist-disable>停用名单记录</button>
                       <button type="submit" class="whitelist-primary">保存</button>
                     </div>
                   </form>
@@ -636,8 +654,8 @@
     <script src="/request-runtime.js"></script>
     <script src="/ui-state.js"></script>
     <script src="/app.js"></script>
-    <script src="/registration-whitelist-model.js?v=20261223-lists-1"></script>
-    <script src="/registration-whitelist.js?v=20261223-lists-1"></script>
+    <script src="/registration-whitelist-model.js?v=20261224-directory-7"></script>
+    <script src="/registration-whitelist.js?v=20261224-directory-7"></script>
     <script src="/admin-ai-dialog-export.js"></script>
     <script src="/admin-account-credentials.js"></script>
     <script src="/admin-certifications.js"></script>

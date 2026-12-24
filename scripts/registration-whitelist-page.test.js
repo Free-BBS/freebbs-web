@@ -146,8 +146,9 @@ test('the static admin page exposes an expanded whitelist entry before learning 
     (script) => new URL(script.src).pathname === '/registration-whitelist-model.js',
   );
   assert.ok(modelIndex > appIndex && modelIndex < whitelistIndex);
-  assert.equal(new URL(scripts[modelIndex].src).searchParams.get('v'), '20261223-lists-1');
-  assert.equal(new URL(scripts[whitelistIndex].src).searchParams.get('v'), '20261223-lists-1');
+  const style = document.querySelector('link[href^="/registration-whitelist.css"]');
+  for (const url of [style.href, scripts[modelIndex].src, scripts[whitelistIndex].src])
+    assert.equal(new URL(url).searchParams.get('v'), '20261224-directory-7');
 });
 
 test('the controller starts after asynchronous session restoration without an app init call', async (t) => {
@@ -169,7 +170,9 @@ test('the controller starts after asynchronous session restoration without an ap
 
 test('repeated session events and init calls retain one panel and one upload handler', async (t) => {
   const h = harness(t, (request) =>
-    request.method === 'POST' ? response({ imported: 1, duplicates: 0 }) : response(payload()),
+    request.method === 'POST'
+      ? response({ imported: 1, duplicates: 0, token: 'session-preview' })
+      : response(payload()),
   );
   h.admin();
   h.ready.resolve();
@@ -197,7 +200,10 @@ test('repeated session events and init calls retain one panel and one upload han
   await settle();
   const posts = h.requests.filter((r) => r.method === 'POST');
   assert.equal(posts.length, 2, 'one confirmation must cause exactly one import request');
-  assert.match(posts[1].url, /\/v2\/import\?identityType=student&mode=append$/);
+  assert.match(
+    posts[1].url,
+    /\/v2\/import\?identityType=student&mode=append&token=session-preview$/,
+  );
   assert.equal(posts[1].options.body, posts[0].options.body);
 });
 
@@ -336,15 +342,15 @@ test('four independent scopes, combined filters, counts, sort and pagination are
   const { find, click, params } = h;
   assert.equal(params().get('identityType'), 'student');
   assert.equal(params().get('order'), 'asc');
-  assert.equal(find('[data-stat="available"] strong').textContent, '11');
-  assert.match(find('[data-whitelist-result]').textContent, /未注册 14 人（可注册 8 人）/);
+  assert.equal(find('[data-stat="available"]'), null);
+  assert.match(find('[data-whitelist-result]').textContent, /未注册 14 人/);
   assert.match(find('tbody').textContent, /待补齐/);
   assert.doesNotMatch(find('tbody').textContent, /不限/);
   const { elements } = find('.whitelist-search-form');
   elements.year.value = '2025';
   elements.search.value = '  申请  ';
   elements.category.value = 'doctor';
-  await click('[data-stat="available"]');
+  await click('[data-stat="unclaimed"]');
   assert.deepEqual(Object.fromEntries(params()), {
     identityType: 'student',
     page: '1',
@@ -353,7 +359,6 @@ test('four independent scopes, combined filters, counts, sort and pagination are
     year: '2025',
     category: 'doctor',
     registered: 'no',
-    status: 'active',
     search: '申请',
   });
   await click('[data-whitelist-next]');
@@ -367,10 +372,10 @@ test('four independent scopes, combined filters, counts, sort and pagination are
   assert.equal(params().has('year'), false);
   assert.equal(params().get('identityType'), 'external');
   assert.equal(params().get('order'), 'asc');
-  assert.match(find('thead').textContent, /院系/);
+  assert.match(find('thead').textContent, /清华邮箱入学年份培养阶段就读院系注册状态来源/);
   await click('[data-whitelist-inbox]');
   assert.equal(params().get('source'), 'application');
-  assert.equal(params().get('status'), 'pending');
+  assert.equal(params().get('status'), 'review');
   await click('[data-type="teacher"]');
   assert.equal(params().get('identityType'), 'teacher');
   assert.equal(find('[data-whitelist-year]').hidden, true);
@@ -379,7 +384,7 @@ test('four independent scopes, combined filters, counts, sort and pagination are
   await click('[data-type="alumni"]');
   assert.equal(params().get('identityType'), 'alumni');
   assert.equal(find('[data-whitelist-year]').hidden, false);
-  assert.match(find('thead').textContent, /离系年份/);
+  assert.match(find('thead').textContent, /入学年份/);
 });
 
 test('a late response from a previous list cannot restore rows or counters', async (t) => {
@@ -399,7 +404,12 @@ test('manual entry enforces the required fields for both student lists and each 
   const { click, find, submit } = h;
   const samples = {
     student: { fullName: '测试同学', studentId: '2025010001', email: 'ee@example.test' },
-    external: { fullName: '测试同学', studentId: '2025010002', email: 'cross@example.test' },
+    external: {
+      fullName: '测试同学',
+      studentId: '2025010002',
+      email: 'cross@example.test',
+      department: '示例学院',
+    },
     teacher: {
       fullName: '测试教师',
       department: '电子系',
@@ -410,7 +420,6 @@ test('manual entry enforces the required fields for both student lists and each 
       fullName: '测试系友',
       entryYear: '2020',
       educationLevel: 'master',
-      email: 'alumni@example.test',
     },
   };
   for (const [scope, sample] of Object.entries(samples)) {
@@ -430,8 +439,201 @@ test('manual entry enforces the required fields for both student lists and each 
     assert.equal(post.url, `/api/admin/registration-whitelist/v2?identityType=${scope}`);
     const data = JSON.parse(post.options.body);
     for (const [field, value] of Object.entries(sample)) assert.equal(data[field], value);
-    assert.equal(h.params().get('search'), sample.email);
+    if (scope === 'alumni') assert.deepEqual(data, sample);
+    assert.equal(h.params().get('search'), sample.email || sample.fullName);
     assert.equal(find('dialog').open, false);
+  }
+});
+
+test('the directory lists actual accounts and historical entries and filters only public source labels', async (t) => {
+  const account = {
+    ...record(),
+    id: -25,
+    source: 'temp',
+    status: 'account',
+    accountOnly: true,
+    claimed: true,
+    username: 'temp25',
+    fullName: '',
+    email: 'temp25@example.test',
+    studentId: '',
+    revision: 0,
+  };
+  const entries = [
+    account,
+    {
+      ...record(),
+      id: 2,
+      source: 'account',
+      fullName: '名单外账号',
+      claimed: true,
+      status: 'account',
+    },
+    { ...record(), id: 3, source: 'admin', status: 'pending', entryYear: '2023' },
+  ];
+  const h = await signedIn(t, () =>
+    response({ ...payload(entries), stats: { total: 3, claimed: 2 } }),
+  );
+  assert.deepEqual(
+    [...h.panel.querySelectorAll('thead th')].map((cell) => cell.textContent.trim()),
+    ['姓名', '学号 ↑', '清华邮箱', '入学年份', '培养阶段', '注册状态', '来源', '操作'],
+  );
+  assert.doesNotMatch(h.panel.textContent, /年级|离系年份|可注册|资格|生效/);
+  assert.match(
+    h.find('tbody').textContent,
+    /temp25.*已注册测试账号.*名单外账号.*已注册白名单.*2023 年.*未注册白名单/,
+  );
+  assert.equal(h.find('[data-stat="conflicts"]').hidden, true);
+  const sourceFilter = h.find('[name="source"]');
+  assert.deepEqual(
+    [...sourceFilter.options].map((option) => [option.value, option.text]),
+    [
+      ['', '全部'],
+      ['whitelist', '白名单'],
+      ['temp', '测试账号'],
+    ],
+  );
+  for (const value of ['whitelist', 'temp']) {
+    sourceFilter.value = value;
+    sourceFilter.dispatchEvent(new h.window.Event('change', { bubbles: true }));
+    await settle();
+    assert.equal(h.params().get('source'), value);
+  }
+  await h.click('tbody button');
+  assert.equal(h.find('dialog [name="fullName"]').value, 'temp25');
+  for (const button of ['edit', 'disable', 'add-stage'])
+    assert.ok(h.find(`[data-whitelist-${button}]`).hidden);
+  assert.match(h.find('[data-whitelist-tip]').textContent, /资料只读/);
+});
+
+test('alumni rows, stage options, editing and paired spreadsheet fields expose only three identity fields', async (t) => {
+  const base = {
+    ...record(),
+    source: 'admin',
+    status: 'active',
+    revision: 1,
+    studentId: '2018011234',
+    email: 'hidden@example.test',
+    entryYear: '2018',
+    educationLevel: 'undergraduate',
+  };
+  const next = { ...base, id: 2, revision: 5, entryYear: '2022', educationLevel: 'master' };
+  const entry = { ...base, stages: [base, next] };
+  const h = await signedIn(t, (request) =>
+    response(request.method === 'PATCH' ? { updated: true } : payload([entry])),
+  );
+  await h.click('[data-type="alumni"]');
+  assert.equal(h.find('[name="search"]').placeholder, '姓名或用户名');
+  assert.deepEqual(
+    [...h.panel.querySelectorAll('thead th')].map((cell) => cell.textContent.trim()),
+    ['姓名 ↑', '培养阶段', '入学年份', '注册状态', '来源', '操作'],
+  );
+  assert.match(h.find('tbody').textContent, /共 2 段经历/);
+  await h.click('tbody button');
+  const form = h.find('.whitelist-record-form');
+  assert.ok(h.find('[data-whitelist-add-stage]').hidden);
+  assert.doesNotMatch(form.textContent, /邮箱|undefined|hidden@example.test|2018011234/);
+  assert.doesNotMatch(h.find('[data-whitelist-stages]').textContent, /学号/);
+  assert.deepEqual(
+    [...form.querySelectorAll('.whitelist-fields [name]')].map((field) => field.name),
+    ['fullName', 'educationLevel', 'entryYear'],
+  );
+  assert.match(
+    h.find('[data-whitelist-stages]').textContent,
+    /本科生2018 年入学.*硕士生2022 年入学/,
+  );
+  await h.click('[data-whitelist-stages] button:nth-child(2)');
+  assert.equal(form.elements.entryYear.value, '2022');
+  assert.equal(form.elements.educationLevel.value, 'master');
+  await h.click('[data-whitelist-edit]');
+  form.elements.entryYear.value = '2023';
+  await h.submit('.whitelist-record-form');
+  assert.equal(h.requests.at(-2).url, '/api/admin/registration-whitelist/v2/2?identityType=alumni');
+  assert.deepEqual(JSON.parse(h.requests.at(-2).options.body), {
+    action: 'edit',
+    revision: 5,
+    fullName: base.fullName,
+    entryYear: '2023',
+    educationLevel: 'master',
+  });
+  await h.click('[data-whitelist-upload]');
+  assert.match(
+    h.find('[data-whitelist-upload-rule]').textContent,
+    /姓名、培养阶段和入学年份.*同一行.*相同顺序.*一一对应.*本科生、硕士生.*2018、2022/,
+  );
+  assert.doesNotMatch(h.find('[data-whitelist-upload-rule]').textContent, /邮箱|学号|undefined/);
+});
+
+test('verify alumni applications only after checking the THUEE mini program name and admission year', async (t) => {
+  const entry = {
+    ...record(),
+    id: 21,
+    status: 'pending',
+    source: 'application',
+    entryYear: '2015',
+    educationLevel: 'master',
+    revision: 3,
+    email: 'alumni@example.test',
+  };
+  const h = await signedIn(t, (r) =>
+    response(r.method === 'PATCH' ? { updated: true } : payload([entry])),
+  );
+  await h.click('[data-type="alumni"]');
+  assert.match(h.find('[data-whitelist-rule]').textContent, /“THUEE人”小程序.*姓名与入学年份/);
+  assert.match(h.find('tbody').textContent, /2015 年/);
+  await h.click('[data-whitelist-inbox]');
+  assert.equal(h.params().get('source'), 'application');
+  assert.equal(h.params().get('status'), 'review');
+  await h.click('tbody button');
+  assert.match(h.find('[data-whitelist-tip]').textContent, /“THUEE人”小程序.*姓名与入学年份/);
+  assert.match(
+    h.find('[data-whitelist-confirm-text]').textContent,
+    /“THUEE人”小程序.*姓名和入学年份均一致/,
+  );
+  await h.submit('.whitelist-record-form');
+  assert.equal(
+    h.requests.some((r) => r.method === 'PATCH'),
+    false,
+  );
+  h.find('[name="confirmed"]').checked = true;
+  await h.submit('.whitelist-record-form');
+  const patch = h.requests.at(-2);
+  assert.equal(patch.url, '/api/admin/registration-whitelist/v2/21?identityType=alumni');
+  assert.deepEqual(JSON.parse(patch.options.body), { action: 'verify', revision: 3 });
+  await h.click('[data-whitelist-inbox]');
+  assert.equal(h.params().has('source'), false);
+  assert.equal(h.params().has('status'), false);
+});
+
+test('identifiable pending entries can be verified from the main list in each identity', async (t) => {
+  const entry = {
+    ...record(),
+    source: 'admin',
+    status: 'pending',
+    studentId: '2023010001',
+    email: 'applicant@example.test',
+    department: '院系',
+    teacherType: 'teaching',
+    revision: 5,
+    entryYear: '2023',
+    educationLevel: 'undergraduate',
+  };
+  const h = await signedIn(t, (r) =>
+    response(r.method === 'PATCH' ? { updated: true } : payload([entry])),
+  );
+  for (const type of ['student', 'external', 'teacher', 'alumni']) {
+    await h.click(`[data-type="${type}"]`);
+    assert.equal(h.find('tbody button').textContent, '查看');
+    await h.click('tbody button');
+    assert.match(h.find('[data-whitelist-summary]').textContent, /白名单.*未注册.*待核实/);
+    assert.equal(h.find('[name="confirmed"]').required, true);
+    h.find('[name="confirmed"]').checked = true;
+    await h.submit('.whitelist-record-form');
+    assert.equal(
+      h.requests.at(-2).url,
+      `/api/admin/registration-whitelist/v2/1?identityType=${type}`,
+    );
+    assert.deepEqual(JSON.parse(h.requests.at(-2).options.body), { action: 'verify', revision: 5 });
   }
 });
 
@@ -449,7 +651,7 @@ test('verification needs explicit confirmation, targets the current revision and
   );
   await h.click('tbody button');
   assert.equal(h.find('dialog').open, true);
-  assert.match(h.find('[data-whitelist-summary]').textContent, /本人申请/);
+  assert.match(h.find('[data-whitelist-summary]').textContent, /白名单.*待核实/);
   await h.submit('.whitelist-record-form');
   assert.equal(h.requests.length, 1);
   h.find('[name="confirmed"]').checked = true;
@@ -465,7 +667,7 @@ test('verification needs explicit confirmation, targets the current revision and
   assert.deepEqual(JSON.parse(h.requests.at(-2).options.body), { action: 'disable', revision: 7 });
 });
 
-test('teacher inbox includes incomplete applications and only admins complete the category before verification', async (t) => {
+test('teacher inbox approves the category in one confirmed request while keeping applicant details locked', async (t) => {
   let entry = {
     id: 17,
     identityType: 'teacher',
@@ -498,13 +700,26 @@ test('teacher inbox includes incomplete applications and only admins complete th
   assert.equal(h.params().get('source'), 'application');
   assert.equal(h.params().get('status'), 'review');
   assert.match(h.find('tbody').textContent, /模拟教师电子系待补齐teacher@example.test/);
-  assert.equal(h.find('tbody button').textContent, '补齐类别');
+  assert.equal(h.find('tbody button').textContent, '指定类别并审核');
   await h.click('tbody button');
   const { elements } = h.find('.whitelist-record-form');
   assert.equal(elements.email.value, entry.email);
   assert.equal(elements.email.disabled, true);
   assert.equal(elements.fullName.value, entry.fullName);
   assert.equal(elements.department.value, entry.department);
+  assert.equal(elements.fullName.disabled, true);
+  assert.equal(elements.department.disabled, true);
+  assert.equal(elements.teacherType.disabled, false);
+  assert.ok(elements.confirmed.required);
+  assert.match(
+    h.find('[data-whitelist-tip]').textContent,
+    /本系管理教师默认.*学情概览.*按人、按课程/,
+  );
+  assert.match(
+    h.find('[data-whitelist-confirm-text]').textContent,
+    /姓名、所属院系、工作邮箱和教师类别/,
+  );
+  assert.equal(h.find('.whitelist-record-form [type="submit"]').textContent, '确认类别并通过审核');
   assert.ok(elements.teacherType.required);
   assert.deepEqual(
     [...elements.teacherType.options].map((o) => o.text),
@@ -514,25 +729,20 @@ test('teacher inbox includes incomplete applications and only admins complete th
   assert.equal(h.requests.filter((r) => r.method === 'PATCH').length, 0);
   elements.teacherType.value = 'teaching';
   await h.submit('.whitelist-record-form');
+  assert.equal(h.requests.filter((r) => r.method === 'PATCH').length, 0);
+  elements.confirmed.checked = true;
+  await h.submit('.whitelist-record-form');
   const saved = h.requests.at(-2);
   assert.equal(saved.url, '/api/admin/registration-whitelist/v2/17?identityType=teacher');
   assert.deepEqual(JSON.parse(saved.options.body), {
-    action: 'edit',
+    action: 'verify',
     revision: 3,
-    fullName: entry.fullName,
-    department: entry.department,
-    email: entry.email,
+    confirmed: true,
     teacherType: 'teaching',
   });
-  assert.match(h.find('tbody').textContent, /本系教学教师/);
-  assert.equal(h.find('tbody button').textContent, '核实');
-  await h.click('tbody button');
-  assert.equal(elements.teacherType.disabled, true);
-  await h.submit('.whitelist-record-form');
   assert.equal(h.requests.filter((r) => r.method === 'PATCH').length, 1);
-  elements.confirmed.checked = true;
-  await h.submit('.whitelist-record-form');
-  assert.deepEqual(JSON.parse(h.requests.at(-2).options.body), { action: 'verify', revision: 4 });
+  assert.match(h.find('.whitelist-message').textContent, /已确认教师类别并通过审核/);
+  assert.equal(h.find('dialog').open, false);
   assert.equal(entry.status, 'active');
   await h.click('[data-type="student"]');
   assert.equal(h.find('[name="status"] [value="review"]'), null);
@@ -541,16 +751,140 @@ test('teacher inbox includes incomplete applications and only admins complete th
 test('an active legacy student can supply missing values during registration, while new rosters require all three fields', async (t) => {
   const entry = { ...record(), status: 'active', source: 'legacy', revision: 3 };
   const h = await signedIn(t, () => response(payload([entry])));
-  assert.match(h.find('[data-whitelist-rule]').textContent, /同一行填齐姓名、学号和邮箱/);
+  assert.match(h.find('thead').textContent, /注册状态/);
+  assert.doesNotMatch(h.find('thead').textContent, /注册情况|名单状态/);
+  assert.equal(h.find('[name="status"]'), null);
+  assert.equal(h.find('tbody [data-field="status"]').textContent, '未注册');
+  assert.doesNotMatch(h.find('tbody').textContent, /已生效/);
+  assert.match(h.find('[data-whitelist-rule]').textContent, /同一行填齐姓名、学号和清华邮箱/);
   assert.match(h.find('[data-whitelist-rule]').textContent, /原有名单按已登记项核对/);
   assert.equal(h.find('tbody [data-field="email"]').textContent, '注册时补齐');
   assert.equal(h.find('tbody [data-field="studentId"]').textContent, '注册时补齐');
   await h.click('tbody button');
   assert.match(h.find('[data-whitelist-tip]').textContent, /注册时补齐，无需再次人工核实/);
-  assert.match(h.find('[data-whitelist-tip]').textContent, /仍需验证邮箱/);
+  assert.match(h.find('[data-whitelist-tip]').textContent, /仍需验证(清华|工作)邮箱/);
   await h.click('[data-whitelist-close]');
   await h.click('[data-whitelist-upload]');
   assert.match(h.find('[data-whitelist-upload-rule]').textContent, /三项必填/);
+});
+
+test('registered students are never shown as awaiting registration even for missing or disabled records', async (t) => {
+  const entry = { ...record(), source: 'legacy', claimed: true, status: 'disabled', revision: 4 };
+  const h = await signedIn(t, () => response(payload([entry])));
+  assert.equal(h.find('tbody [data-field="email"]').textContent, '未登记');
+  assert.equal(h.find('tbody [data-field="status"]').textContent, '已注册');
+  assert.doesNotMatch(h.find('tbody').textContent, /注册时补齐/);
+  await h.click('tbody button');
+  assert.match(h.find('[data-whitelist-summary]').textContent, /已注册.*名单已停用/);
+  assert.match(h.find('[data-whitelist-tip]').textContent, /不影响已有账号登录/);
+  assert.equal(h.find('[data-whitelist-add-stage]').hidden, true);
+});
+
+test('conflicted records are separately filterable and disclose the reason only in the detail view', async (t) => {
+  const entry = {
+    ...record(),
+    status: 'active',
+    source: 'legacy',
+    accountConflict: '已有账号姓名不同',
+  };
+  const h = await signedIn(t, () =>
+    response({
+      ...payload([entry]),
+      stats: { total: 4, claimed: 2, conflicts: 1, available: 1 },
+      filtered: { total: 1, claimed: 0, conflicts: 1, available: 0 },
+    }),
+  );
+  assert.equal(h.find('[data-stat="unclaimed"] strong').textContent, '1');
+  assert.equal(h.find('[data-stat="conflicts"] strong').textContent, '1');
+  await h.click('[data-stat="conflicts"]');
+  assert.equal(h.params().get('status'), 'conflict');
+  assert.equal(h.params().has('registered'), false);
+  assert.equal(h.find('[name="registered"]').value, 'conflict');
+  assert.match(h.find('[data-whitelist-result]').textContent, /未注册 0 人.*归属待核对 1 人/);
+  assert.equal(h.find('tbody [data-field="status"]').textContent, '归属待核对');
+  assert.doesNotMatch(h.find('tbody').textContent, /已有账号姓名不同|可注册|注册时补齐/);
+  await h.click('tbody button');
+  assert.match(h.find('[data-whitelist-tip]').textContent, /暂不能注册.*已有账号姓名不同/);
+  assert.doesNotMatch(h.find('[data-whitelist-summary]').textContent, /未注册/);
+  await h.click('[data-whitelist-close]');
+  assert.doesNotMatch(h.panel.textContent, /已有账号姓名不同/);
+  await h.click('[data-type="teacher"]');
+  assert.equal(h.find('[data-stat="conflicts"]').hidden, false);
+  assert.equal(h.find('[name="registered"] [value="conflict"]').textContent, '归属待核对');
+});
+
+test('international marker, stage selection and confirmed number addition use the selected entry', async (t) => {
+  const first = {
+    ...record(),
+    source: 'legacy',
+    status: 'active',
+    claimed: true,
+    revision: 2,
+    studentId: '2023081111',
+    entryYear: 2023,
+    educationLevel: 'undergraduate',
+    international: true,
+    email: 'old@example.test',
+  };
+  const second = {
+    ...first,
+    id: 2,
+    revision: 6,
+    studentId: '2027211111',
+    entryYear: 2027,
+    educationLevel: 'master',
+    international: false,
+    email: 'current@example.test',
+  };
+  const entry = { ...first, stages: [first, second] };
+  const h = await signedIn(t, (r) =>
+    response(r.method === 'PATCH' ? { updated: true } : payload([entry])),
+  );
+  const category = h.find('[name="category"]');
+  category.value = 'international';
+  category.dispatchEvent(new h.window.Event('change', { bubbles: true }));
+  await settle();
+  assert.equal(h.params().get('category'), 'international');
+  assert.equal(h.find('tbody').rows.length, 1);
+  assert.match(h.find('tbody [data-field="studentId"]').textContent, /2023081111.*共 2 个学号/);
+  assert.match(h.find('tbody [data-field="educationLevel"]').textContent, /本科生.*国际生/);
+  await h.click('tbody button');
+  const picker = '[data-whitelist-stages]';
+  assert.match(
+    h.find(picker).textContent,
+    /2023 年.*本科生.*国际生.*2023081111.*2027 年.*硕士生.*2027211111/,
+  );
+  const { elements } = h.find('.whitelist-record-form');
+  assert.equal(elements.email.value, first.email);
+  await h.click(`${picker} button:nth-child(2)`);
+  assert.match(h.find(`${picker} [aria-pressed="true"]`).textContent, /2027211111/);
+  assert.equal(elements.email.value, second.email);
+  assert.equal(elements.studentId.value, second.studentId);
+  assert.doesNotMatch(h.find('[data-whitelist-summary]').textContent, /国际生/);
+  await h.click('[data-whitelist-add-stage]');
+  assert.match(h.find('[data-whitelist-summary]').textContent, /2027211111.*current@example.test/);
+  assert.match(h.find('[data-whitelist-confirm-text]').textContent, /同一人/);
+  assert.equal(elements.confirmed.required, true);
+  assert.equal(elements.studentId.value, '');
+  assert.equal(elements.email, undefined);
+  elements.studentId.value = '2030311111';
+  await h.submit('.whitelist-record-form');
+  assert.equal(
+    h.requests.some((r) => r.method === 'PATCH'),
+    false,
+  );
+  elements.confirmed.checked = true;
+  await h.submit('.whitelist-record-form');
+  const patch = h.requests.at(-2);
+  assert.equal(patch.url, '/api/admin/registration-whitelist/v2/2?identityType=student');
+  assert.deepEqual(JSON.parse(patch.options.body), {
+    action: 'addStage',
+    revision: 6,
+    studentId: '2030311111',
+    confirmed: true,
+  });
+  assert.equal(h.find('dialog').open, false);
+  assert.match(h.find('.whitelist-message').textContent, /关联原账号/);
 });
 
 test('claimed incomplete legacy records can only supply missing values in the editor', async (t) => {
@@ -644,6 +978,54 @@ test('template downloads are scoped and named for the selected list', async (t) 
   assert.deepEqual(downloads, ['教师-注册白名单模板.xlsx']);
 });
 
+test('external templates and the application inbox require the department before identity review', async (t) => {
+  let entry = {
+    ...record(),
+    email: 'cross@example.test',
+    studentId: '2025010002',
+    status: 'pending',
+    revision: 1,
+    source: 'application',
+    department: '',
+  };
+  const h = await signedIn(t, (request) => {
+    if (request.method === 'GET') return response(payload([entry]));
+    const data = JSON.parse(request.options.body);
+    if (data.action === 'edit') entry = { ...entry, department: data.department, revision: 2 };
+    return response({ updated: true });
+  });
+  await h.click('[data-type="external"]');
+  assert.match(
+    h.find('[data-whitelist-rule]').textContent,
+    /姓名、学号、清华邮箱、就读院系四项必填/,
+  );
+  await h.click('[data-whitelist-upload]');
+  assert.match(h.find('[data-whitelist-upload-rule]').textContent, /就读院系四项必填.*模板/);
+  await h.click('[data-whitelist-close]');
+  await h.click('[data-whitelist-inbox]');
+  assert.equal(h.find('tbody button').textContent, '补齐院系');
+  await h.click('tbody button');
+  const { elements } = h.find('.whitelist-record-form');
+  assert.equal(elements.department.labels[0].textContent, '就读院系');
+  assert.equal(elements.department.required, true);
+  assert.equal(elements.confirmed.required, false);
+  await h.submit('.whitelist-record-form');
+  assert.equal(
+    h.requests.some((request) => request.method === 'PATCH'),
+    false,
+  );
+  elements.department.value = '示例学院';
+  await h.submit('.whitelist-record-form');
+  assert.equal(h.find('tbody [data-field="department"]').textContent, '示例学院');
+  await h.click('tbody button');
+  assert.equal(elements.department.disabled, true);
+  assert.match(h.find('[data-whitelist-tip]').textContent, /就读院系/);
+  assert.match(h.find('[data-whitelist-confirm-text]').textContent, /就读院系/);
+  elements.confirmed.checked = true;
+  await h.submit('.whitelist-record-form');
+  assert.deepEqual(JSON.parse(h.requests.at(-2).options.body), { action: 'verify', revision: 2 });
+});
+
 test('an external student with known year and stage can still supply a missing department', async (t) => {
   const entry = {
     ...record(),
@@ -671,47 +1053,190 @@ test('an external student with known year and stage can still supply a missing d
   assert.equal(body.department, '示例学院');
 });
 
-test('replacement transmits preview token and invalidates a preflight after a mode change', async (t) => {
+const testAccount = {
+  username: 'temp26',
+  studentId: '2077000026',
+  fullName: '测试学生',
+  initialPassword: 'example-only-not-a-real-password',
+};
+
+test('test accounts are created once after confirmation and credentials never enter roster requests or storage', async (t) => {
+  const pending = deferred();
+  const account = {
+    ...record(),
+    id: -26,
+    source: 'temp',
+    status: 'account',
+    username: testAccount.username,
+    studentId: testAccount.studentId,
+    fullName: testAccount.fullName,
+  };
   const h = await signedIn(t, (r) =>
+    r.method === 'POST'
+      ? pending.promise
+      : response(payload(r.url.includes('source=temp') ? [account] : [])),
+  );
+  const launch = h.find('[data-whitelist-temp]');
+  const credentials = h.find('[data-whitelist-credentials]');
+  for (const list of ['teacher', 'alumni', 'external']) {
+    await h.click(`[data-type="${list}"]`);
+    assert.equal(launch.hidden, true);
+    launch.click();
+    assert.equal(h.find('dialog').open, false);
+  }
+  await h.click('[data-type="student"]');
+  await h.click('[data-whitelist-temp]');
+  assert.equal(h.find('.whitelist-upload-form').hidden, true);
+  assert.equal(h.find('.whitelist-record-form').hidden, true);
+  assert.match(h.find('[data-whitelist-temp-tip]').textContent, /temp.*2077.*本系学生权限相同/);
+  assert.equal(credentials.hidden, true);
+  await h.click('[data-whitelist-close]');
+  assert.ok(h.requests.every((r) => r.method === 'GET'));
+  await h.click('[data-whitelist-temp]');
+  await h.submit('.whitelist-temp-form');
+  await h.submit('.whitelist-temp-form');
+  const posts = h.requests.filter((r) => r.method === 'POST');
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].url, '/api/admin/registration-whitelist/v2/temp?identityType=student');
+  assert.equal(posts[0].options.cache, 'no-store');
+  assert.deepEqual(JSON.parse(posts[0].options.body), { confirmed: true });
+  pending.resolve({ ...response(testAccount), status: 201 });
+  await settle();
+  assert.equal(h.params().get('source'), 'temp');
+  assert.equal(h.params().get('search'), testAccount.username);
+  assert.equal(
+    h.find('tbody [data-field="fullName"] .whitelist-row-note').textContent,
+    testAccount.username,
+  );
+  assert.equal(credentials.hidden, false);
+  assert.equal(credentials.readOnly, true);
+  assert.ok(credentials.value.includes(testAccount.username));
+  assert.ok(credentials.value.includes(testAccount.studentId));
+  assert.ok(credentials.value.includes(testAccount.initialPassword));
+  assert.equal(h.find('.whitelist-temp-form [type="submit"]').hidden, true);
+  await h.submit('.whitelist-temp-form');
+  assert.equal(h.requests.filter((r) => r.method === 'POST').length, 1);
+  assert.equal(JSON.stringify(h.requests).includes(testAccount.initialPassword), false);
+  assert.equal(h.window.localStorage.length, 0);
+  assert.equal(h.window.sessionStorage.length, 0);
+  await h.click('[data-whitelist-copy]');
+  assert.equal(credentials.selectionEnd, credentials.value.length);
+  let copied = '';
+  Object.defineProperty(h.window.navigator, 'clipboard', {
+    value: {
+      writeText: (text) => {
+        copied = text;
+      },
+    },
+  });
+  await h.click('[data-whitelist-copy]');
+  assert.equal(copied, credentials.value);
+  await h.click('[data-whitelist-close]');
+  assert.equal(credentials.value, '');
+  await h.click('[data-whitelist-temp]');
+  assert.equal(credentials.value, '');
+  assert.equal(credentials.hidden, true);
+  h.session({ isAdmin: false });
+  assert.equal(launch.hidden, true);
+  assert.equal(launch.disabled, true);
+});
+
+test('leaving the page or session clears a test password, including a pending result', async (t) => {
+  for (const event of ['pagehide', 'session', 'late']) {
+    const pending = deferred();
+    const h = await signedIn(t, (r) =>
+      r.method === 'POST' ? pending.promise : response(payload()),
+    );
+    await h.click('[data-whitelist-temp]');
+    await h.submit('.whitelist-temp-form');
+    const credentials = h.find('[data-whitelist-credentials]');
+    if (event === 'late') h.window.dispatchEvent(new h.window.Event('pagehide'));
+    pending.resolve(response(testAccount));
+    await settle();
+    if (event !== 'late') assert.ok(credentials.value);
+    if (event === 'session') h.session({ isAdmin: false });
+    if (event === 'pagehide') h.window.dispatchEvent(new h.window.Event('pagehide'));
+    assert.equal(credentials.value, '');
+    assert.equal(h.find('dialog').open, false);
+  }
+});
+
+test('a failed or malformed test account response never presents credentials or retries automatically', async (t) => {
+  for (const result of [
+    response({ message: '号段用尽' }, false),
+    response({ username: 'temp26' }),
+  ]) {
+    const h = await signedIn(t, (r) => (r.method === 'POST' ? result : response(payload())));
+    await h.click('[data-whitelist-temp]');
+    await h.submit('.whitelist-temp-form');
+    assert.equal(h.find('[data-whitelist-credentials]').value, '');
+    assert.equal(h.find('[data-whitelist-copy]').hidden, true);
+    assert.equal(h.requests.filter((r) => r.method === 'POST').length, 1);
+    if (result.ok) {
+      assert.equal(h.find('.whitelist-temp-form [type="submit"]').hidden, true);
+      assert.match(h.find('[data-whitelist-temp-note]').textContent, /避免重复创建/);
+    } else assert.match(h.find('.whitelist-feedback').textContent, /号段用尽/);
+  }
+});
+
+test('all four imports only append and require a fresh preview after changing files', async (t) => {
+  const files = new Map();
+  const h = await signedIn(t, ({ method, options, url }) => {
+    if (method !== 'POST') return response(payload());
+    const result = { worksheetName: '本次名单', imported: 5, duplicates: 1 };
+    if (!url.includes('preview=1')) return response(result);
+    const token = `preview-${files.size + 1}`;
+    files.set(options.body, token);
+    return response({ ...result, token });
+  });
+  const form = h.find('.whitelist-upload-form');
+  for (const list of ['student', 'external', 'teacher', 'alumni']) {
+    await h.click(`[data-type="${list}"]`);
+    await h.click('[data-whitelist-upload]');
+    assert.equal(form.querySelector('[name="mode"]'), null);
+    assert.match(form.textContent, /仅导入 .xlsx 文件的第一张工作表.*追加到本名单/s);
+    assert.doesNotMatch(form.textContent, /替换|覆盖/);
+    selectWorkbook(h.window, form);
+    await h.submit('.whitelist-upload-form');
+    assert.equal(h.params().get('mode'), 'append');
+    assert.match(
+      h.find('[data-whitelist-mode-help]').textContent,
+      /第一张工作表“本次名单”预检通过。\n5 条新增，1 条重复。/,
+    );
+    assert.equal(h.find('[data-whitelist-import]').textContent, '确认追加');
+    selectWorkbook(h.window, form);
+    form.elements.file.dispatchEvent(new h.window.Event('change', { bubbles: true }));
+    assert.equal(h.find('[data-whitelist-import]').hidden, true);
+    await h.submit('.whitelist-upload-form');
+    await h.click('[data-whitelist-import]');
+    const post = h.requests.at(-2);
+    assert.equal(post.method, 'POST');
+    assert.equal(
+      post.url,
+      `/api/admin/registration-whitelist/v2/import?identityType=${list}&mode=append&token=${files.get(post.options.body)}`,
+    );
+    assert.equal(post.options.body, h.requests.at(-3).options.body);
+  }
+});
+
+test('student preflight and completed import report matching legacy records filled in by number', async (t) => {
+  const h = await signedIn(t, (request) =>
     response(
-      r.method === 'POST'
-        ? {
-            token: 'preview-only',
-            worksheetName: '本次名单',
-            deactivate: 3,
-            imported: 5,
-            duplicates: 1,
-          }
+      request.method === 'POST'
+        ? { imported: 3, updated: 7, duplicates: 2, deactivate: 0, token: 'legacy-preview' }
         : payload(),
     ),
   );
-  await h.click('[data-type="external"]');
   await h.click('[data-whitelist-upload]');
-  const form = h.find('.whitelist-upload-form');
-  selectWorkbook(h.window, form);
-  const mode = (value) => {
-    form.elements.mode.value = value;
-    form.elements.mode.dispatchEvent(new h.window.Event('change', { bubbles: true }));
-  };
-  mode('replace');
-  assert.match(form.textContent, /仅导入 .xlsx 文件的第一张工作表/);
-  await h.submit('.whitelist-upload-form');
   assert.match(
-    h.find('[data-whitelist-mode-help]').textContent,
-    /第一张工作表“本次名单”预检通过。\n5 条新增，1 条重复，3 条停用/,
+    h.find('[data-whitelist-upload-rule]').textContent,
+    /姓名、学号和清华邮箱.*三项必填.*按学号匹配旧名单.*补齐空项.*仅有学号.*直接注册.*已有账号.*正常登录/,
   );
-  assert.ok(h.find('[data-whitelist-import]').classList.contains('whitelist-danger'));
-  mode('append');
-  assert.equal(h.find('[data-whitelist-import]').hidden, true);
-  mode('replace');
+  selectWorkbook(h.window, h.find('.whitelist-upload-form'));
   await h.submit('.whitelist-upload-form');
+  assert.match(h.find('[data-whitelist-mode-help]').textContent, /3 条新增，补齐 7 条，2 条重复/);
   await h.click('[data-whitelist-import]');
-  const post = h.requests.at(-2);
-  assert.equal(post.method, 'POST');
-  assert.equal(
-    post.url,
-    '/api/admin/registration-whitelist/v2/import?identityType=external&mode=replace&token=preview-only',
-  );
+  assert.match(h.find('.whitelist-message').textContent, /3 条新增，补齐 7 条，2 条重复/);
 });
 
 test('only a department student or teacher workbook can opt in to activation, and every file starts unchecked', async (t) => {
@@ -750,15 +1275,15 @@ test('only a department student or teacher workbook can opt in to activation, an
     assert.equal(confirm.hidden, false);
     await h.click('input[name="reviewed"]');
     assert.equal(confirm.hidden, true);
-    assert.match(h.find('[data-whitelist-mode-help]').textContent, /仍需验证邮箱/);
+    assert.match(h.find('[data-whitelist-mode-help]').textContent, /仍需验证(清华|工作)邮箱/);
     await h.submit('.whitelist-upload-form');
     assert.equal(h.params().get('reviewed'), '1');
     assert.equal(h.params().get('preview'), '1');
     assert.match(
       h.find('[data-whitelist-mode-help]').textContent,
-      /第一张工作表“本次名单”预检通过。\n4 条新增生效，2 条待核实转为生效。\n1 条重复，0 条停用/,
+      /第一张工作表“本次名单”预检通过。\n4 条新增并通过审核，2 条待核实记录通过审核。\n1 条重复。/,
     );
-    assert.match(confirm.textContent, /生效/);
+    assert.match(confirm.textContent, /已核实名单/);
     selectWorkbook(h.window, form);
     form.elements.file.dispatchEvent(new h.window.Event('change', { bubbles: true }));
     assert.equal(form.elements.reviewed.checked, false);
@@ -770,20 +1295,63 @@ test('only a department student or teacher workbook can opt in to activation, an
       h.requests.at(-2).url,
       new RegExp(`identityType=${list}&mode=append&reviewed=1&token=review-preview$`),
     );
-    assert.match(h.find('.whitelist-message').textContent, /4 条新增生效，2 条待核实转为生效/);
+    assert.match(
+      h.find('.whitelist-message').textContent,
+      /4 条新增并通过审核，2 条待核实记录通过审核/,
+    );
     assert.doesNotMatch(h.find('.whitelist-message').textContent, /请核实新增记录/);
   }
 });
 
-test('a reviewed workbook cannot be confirmed against a server without activation counts or a token', async (t) => {
-  for (const result of [{ activated: 0 }, { token: 'replace-only' }]) {
+test('ordinary append drops a stale token and requires a fresh preview before retrying', async (t) => {
+  const changed = '名单、文件或导入选项发生变化，请重新预检并确认导入范围';
+  const replies = [
+    response({ imported: 1, duplicates: 0, token: 'before' }),
+    { ...response({ message: changed, code: 'whitelist_conflict' }, false), status: 409 },
+    response({ imported: 0, duplicates: 0, updated: 1, token: 'after' }),
+    response({ imported: 0, duplicates: 0, updated: 1 }),
+  ];
+  const h = await signedIn(t, (r) => (r.method === 'POST' ? replies.shift() : response(payload())));
+  await h.click('[data-whitelist-upload]');
+  const form = h.find('.whitelist-upload-form');
+  selectWorkbook(h.window, form);
+  const file = form.elements.file.files[0];
+  await h.submit('.whitelist-upload-form');
+  assert.match(h.find('[data-whitelist-mode-help]').textContent, /1 条新增/);
+  await h.click('[data-whitelist-import]');
+  assert.equal(h.params().get('token'), 'before');
+  assert.equal(h.find('.whitelist-feedback').textContent, changed);
+  assert.equal(h.find('[data-whitelist-import]').hidden, true);
+  assert.equal(form.querySelector('[type="submit"]').hidden, false);
+  assert.equal(form.elements.file.files[0], file);
+  assert.doesNotMatch(h.find('[data-whitelist-mode-help]').textContent, /预检通过/);
+  h.find('[data-whitelist-import]').click();
+  await settle();
+  assert.equal(replies.length, 2);
+  await h.submit('.whitelist-upload-form');
+  assert.equal(h.params().get('preview'), '1');
+  assert.equal(h.params().has('token'), false);
+  assert.match(h.find('[data-whitelist-mode-help]').textContent, /0 条新增，补齐 1 条/);
+  await h.click('[data-whitelist-import]');
+  assert.match(h.requests.at(-2).url, /&token=after$/);
+  assert.match(h.find('.whitelist-message').textContent, /0 条新增，补齐 1 条/);
+  assert.equal(replies.length, 0);
+});
+
+test('no workbook can be confirmed without a token, and reviewed mode also requires activation counts', async (t) => {
+  for (const [reviewed, result] of [
+    [false, { imported: 1, duplicates: 0 }],
+    [false, { token: '   ' }],
+    [true, { activated: 0 }],
+    [true, { token: 'token-only' }],
+  ]) {
     const h = await signedIn(t, (r) => response(r.method === 'POST' ? result : payload()));
     await h.click('[data-whitelist-upload]');
     selectWorkbook(h.window, h.find('.whitelist-upload-form'));
-    await h.click('input[name="reviewed"]');
+    if (reviewed) await h.click('input[name="reviewed"]');
     await h.submit('.whitelist-upload-form');
     assert.equal(h.find('[data-whitelist-import]').hidden, true);
-    assert.match(h.find('.whitelist-feedback').textContent, /服务更新后刷新页面并重新预检/);
+    assert.match(h.find('.whitelist-feedback').textContent, /重新预检/);
     h.find('[data-whitelist-import]').click();
     await settle();
     assert.equal(h.requests.filter((r) => r.method === 'POST').length, 1);
@@ -802,15 +1370,13 @@ test('a legacy server cannot receive a write or return an unrelated list during 
   await h.click('[data-whitelist-upload]');
   const form = h.find('.whitelist-upload-form');
   selectWorkbook(h.window, form);
-  form.elements.mode.value = 'replace';
-  form.elements.mode.dispatchEvent(new h.window.Event('change', { bubbles: true }));
   await h.submit('.whitelist-upload-form');
   assert.match(h.find('.whitelist-feedback').textContent, /新版白名单服务暂不可用/);
   assert.equal(h.find('[data-whitelist-import]').hidden, true);
   assert.equal(h.requests.length, 3);
   assert.equal(
     h.requests.at(-1).url,
-    '/api/admin/registration-whitelist/v2/import?identityType=external&mode=replace&preview=1',
+    '/api/admin/registration-whitelist/v2/import?identityType=external&mode=append&preview=1',
   );
   assert.ok(h.requests.every(({ options }) => options.redirect === 'error'));
 });

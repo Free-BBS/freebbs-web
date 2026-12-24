@@ -262,7 +262,109 @@ html body.auth-page-body.teacher-login .auth-page-title {
 .teacher-page #result {
   overflow-wrap: anywhere;
 }
+.teacher-page #material-links {
+  list-style: none;
+  display: grid;
+  gap: 12px;
+  padding: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+}
+.teacher-page #material-links a {
+  display: block;
+  padding: 16px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: white;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.teacher-page #assignment {
+  box-sizing: border-box;
+  padding: 22px;
+  width: min(520px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.teacher-page #assignment::backdrop {
+  background: rgb(4 33 35 / 42%);
+}
+.teacher-page #assignment :is(h2, p) {
+  margin: 0 0 8px;
+}
+.teacher-page #course-search {
+  margin: 14px 0 8px;
+}
+.teacher-page #course-options {
+  max-height: min(38dvh, 370px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-block: 1px solid var(--line);
+}
+.teacher-page #course-options label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 6px;
+  font-weight: 400;
+  cursor: pointer;
+}
+.teacher-page #course-options label:has(:checked) {
+  background: #e5f1ed;
+}
+.teacher-page #course-options input {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+.teacher-page #course-feedback {
+  color: #a32726;
+}
+.teacher-page #assignment .actions {
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 16px;
+}
+.teacher-page #cancel-access {
+  color: var(--ink);
+  background: #edf2f1;
+}
 @media (max-width: 720px) {
+  .teacher-page #manage :is(table, tbody) {
+    display: block;
+  }
+  .teacher-page #manage thead {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .teacher-page #accounts tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .teacher-page #accounts td {
+    border: 0;
+    padding: 0;
+    text-align: left;
+    white-space: normal;
+  }
+  .teacher-page #accounts td:first-child {
+    grid-column: 1 / -1;
+    font-weight: 700;
+  }
+  .teacher-page #accounts td:nth-child(3)::before {
+    content: '学情概览 · ';
+    color: var(--muted);
+  }
+  .teacher-page #accounts button {
+    width: 100%;
+    min-height: 44px;
+    padding-inline: 8px;
+  }
   .teacher-page .wrap {
     padding: 0 16px;
   }

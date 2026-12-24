@@ -8,8 +8,11 @@ const {
   prepareFirstLogin,
   PENDING,
   createTeacherObserverRouter,
+  teacherAccess,
+  courseChanges,
 } = require('./teacher-observers');
 const { readOverview } = require('./teacher-overview');
+
 const password = crypto.randomBytes(24).toString('base64url');
 const digest = crypto.createHash('sha256').update(password).digest('hex');
 const user = { id: 2, role: 'teacher', is_admin: 0, password_hash: PENDING };
@@ -81,7 +84,7 @@ test('aggregate view emits only allowlisted fields and masks small cohorts', asy
 });
 test('ordinary teacher and revoked teacher cannot see aggregates; observer cannot provision', async (t) => {
   let enabled = false;
-  const pool = { execute: async () => [enabled ? [{ user_id: 2 }] : []] };
+  const pool = { execute: async () => [[{ enabled, changed_by: 1, activated_at: '2026-01-01' }]] };
   const app = express();
   app.use(
     createTeacherObserverRouter({
@@ -98,7 +101,7 @@ test('ordinary teacher and revoked teacher cannot see aggregates; observer canno
   await once(server, 'listening');
   t.after(() => server.close());
   const call = async (path, options) =>
-    fetch('http://127.0.0.1:' + server.address().port + path, options);
+    fetch(`http://127.0.0.1:${server.address().port}${path}`, options);
   assert.equal((await call('/overview')).status, 403);
   enabled = true;
   assert.equal((await call('/overview', { headers: { 'test-role': 'student' } })).status, 403);
@@ -109,4 +112,42 @@ test('ordinary teacher and revoked teacher cannot see aggregates; observer canno
   assert.match(response.headers.get('cache-control'), /no-store/);
   enabled = false;
   assert.equal((await call('/overview')).status, 403);
+});
+
+test('management grants observation by default but profile edits never override explicit decisions', () => {
+  const manager = { teacher_type: 'management', enabled: 0, changed_by: null, activated_at: null };
+  assert.deepEqual(teacherAccess(manager), { teacherType: 'management', canObserve: true });
+  assert.equal(teacherAccess({ ...manager, changed_by: 1 }).canObserve, false);
+  assert.equal(teacherAccess({ ...manager, enabled: 1, changed_by: 1 }).canObserve, false);
+  for (const teacherType of ['teaching', 'other', null]) {
+    assert.equal(teacherAccess({ teacher_type: teacherType }).canObserve, false);
+    assert.equal(
+      teacherAccess({ teacher_type: teacherType, enabled: 1, activated_at: '2026-01-01' })
+        .canObserve,
+      true,
+    );
+  }
+});
+
+test('per-course changes keep unchanged courses and reject stale, invalid or missing selections', () => {
+  const catalog = ['a', 'b', 'c'].map((slug, i) => ({ id: i + 1, slug }));
+  const current = [
+    { course_id: 1, slug: 'a' },
+    { course_id: 2, slug: 'b' },
+  ];
+  const selection = { courseManagerSlugs: ['b', 'c'], previousCourseManagerSlugs: ['b', 'a'] };
+  assert.deepEqual(courseChanges(catalog, current, selection), {
+    add: [3],
+    remove: [1],
+    courseManagerSlugs: ['b', 'c'],
+  });
+  assert.throws(() => courseChanges(catalog, current, {}), { status: 400 });
+  assert.throws(
+    () => courseChanges(catalog, current, { ...selection, courseManagerSlugs: ['hidden'] }),
+    { status: 400 },
+  );
+  assert.throws(
+    () => courseChanges(catalog, current, { ...selection, previousCourseManagerSlugs: ['a'] }),
+    { status: 409 },
+  );
 });
