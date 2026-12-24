@@ -488,7 +488,10 @@ test('all four lists append only and require the same file and list as the previ
       result: { imported: 1, duplicates: 0, deactivate: 3, token: 'test-only' },
     });
     assert.doesNotMatch(decide(model.uploadView, checked).help, /替换|停用/);
-    assert.deepEqual(decide(model.uploadRequest, checked, commit).params, params);
+    assert.deepEqual(decide(model.uploadRequest, checked, commit).params, {
+      ...params,
+      token: 'test-only',
+    });
     assert.ok(decide(model.uploadRequest, checked, { ...commit, file: { ...file } }).error);
     assert.ok(
       decide(
@@ -506,6 +509,23 @@ test('all four lists append only and require the same file and list as the previ
       null,
     );
     assert.equal(decide(model.uploadRequest, apply(checked, { kind: 'submit' }), commit), null);
+  }
+});
+
+test('ordinary append never accepts a missing or invalid preview token', () => {
+  const file = { name: 'local.xlsx', size: 1240 };
+  const state = run({ kind: 'upload' });
+  for (const token of [undefined, null, '', '  ', 1, []]) {
+    const checked = apply(state, {
+      kind: 'preview',
+      version: state.dialog.version,
+      file,
+      result: { imported: 1, duplicates: 0, token },
+    });
+    assert.equal(checked.dialog.preview, null);
+    assert.equal(decide(model.uploadView, checked).ready, false);
+    assert.match(checked.dialog.error, /重新预检/);
+    assert.ok(decide(model.uploadRequest, checked, { file, commit: true }).error);
   }
 });
 

@@ -89,7 +89,8 @@ function studentUpdate(data, records, reviewed) {
       !missing(row) &&
       !differences(row, data).length,
   );
-  const rows = [...enrollment, ...sameRequests];
+  // SQL does not guarantee the order of matching fragments between requests.
+  const rows = [...enrollment, ...sameRequests].toSorted((a, b) => a.id - b.id);
   const available = enrollment.some(
     (row) =>
       (row.status === 'active' && row.active) ||
@@ -102,11 +103,13 @@ function studentUpdate(data, records, reviewed) {
     return [...found][0] || value;
   };
   return {
-    retained: primary.id,
-    snapshot: [
-      owner,
-      ...rows.map((row) => [row.id, row.revision, row.status, row.claimed_user_id]),
-    ],
+    snapshot: rows.map((row) => [
+      row.id,
+      row.revision,
+      row.status,
+      row.source,
+      row.claimed_user_id,
+    ]),
     update: {
       id: primary.id,
       owner,

@@ -148,7 +148,7 @@ test('the static admin page exposes an expanded whitelist entry before learning 
   assert.ok(modelIndex > appIndex && modelIndex < whitelistIndex);
   const style = document.querySelector('link[href^="/registration-whitelist.css"]');
   for (const url of [style.href, scripts[modelIndex].src, scripts[whitelistIndex].src])
-    assert.equal(new URL(url).searchParams.get('v'), '20261224-directory-6');
+    assert.equal(new URL(url).searchParams.get('v'), '20261224-directory-7');
 });
 
 test('the controller starts after asynchronous session restoration without an app init call', async (t) => {
@@ -170,7 +170,9 @@ test('the controller starts after asynchronous session restoration without an ap
 
 test('repeated session events and init calls retain one panel and one upload handler', async (t) => {
   const h = harness(t, (request) =>
-    request.method === 'POST' ? response({ imported: 1, duplicates: 0 }) : response(payload()),
+    request.method === 'POST'
+      ? response({ imported: 1, duplicates: 0, token: 'session-preview' })
+      : response(payload()),
   );
   h.admin();
   h.ready.resolve();
@@ -198,7 +200,10 @@ test('repeated session events and init calls retain one panel and one upload han
   await settle();
   const posts = h.requests.filter((r) => r.method === 'POST');
   assert.equal(posts.length, 2, 'one confirmation must cause exactly one import request');
-  assert.match(posts[1].url, /\/v2\/import\?identityType=student&mode=append$/);
+  assert.match(
+    posts[1].url,
+    /\/v2\/import\?identityType=student&mode=append&token=session-preview$/,
+  );
   assert.equal(posts[1].options.body, posts[0].options.body);
 });
 
@@ -1175,11 +1180,15 @@ test('a failed or malformed test account response never presents credentials or 
 });
 
 test('all four imports only append and require a fresh preview after changing files', async (t) => {
-  const h = await signedIn(t, (r) =>
-    response(
-      r.method === 'POST' ? { worksheetName: '本次名单', imported: 5, duplicates: 1 } : payload(),
-    ),
-  );
+  const files = new Map();
+  const h = await signedIn(t, ({ method, options, url }) => {
+    if (method !== 'POST') return response(payload());
+    const result = { worksheetName: '本次名单', imported: 5, duplicates: 1 };
+    if (!url.includes('preview=1')) return response(result);
+    const token = `preview-${files.size + 1}`;
+    files.set(options.body, token);
+    return response({ ...result, token });
+  });
   const form = h.find('.whitelist-upload-form');
   for (const list of ['student', 'external', 'teacher', 'alumni']) {
     await h.click(`[data-type="${list}"]`);
@@ -1204,8 +1213,9 @@ test('all four imports only append and require a fresh preview after changing fi
     assert.equal(post.method, 'POST');
     assert.equal(
       post.url,
-      `/api/admin/registration-whitelist/v2/import?identityType=${list}&mode=append`,
+      `/api/admin/registration-whitelist/v2/import?identityType=${list}&mode=append&token=${files.get(post.options.body)}`,
     );
+    assert.equal(post.options.body, h.requests.at(-3).options.body);
   }
 });
 
@@ -1213,7 +1223,7 @@ test('student preflight and completed import report matching legacy records fill
   const h = await signedIn(t, (request) =>
     response(
       request.method === 'POST'
-        ? { imported: 3, updated: 7, duplicates: 2, deactivate: 0 }
+        ? { imported: 3, updated: 7, duplicates: 2, deactivate: 0, token: 'legacy-preview' }
         : payload(),
     ),
   );
@@ -1293,15 +1303,55 @@ test('only a department student or teacher workbook can opt in to activation, an
   }
 });
 
-test('a reviewed workbook cannot be confirmed against a server without activation counts or a token', async (t) => {
-  for (const result of [{ activated: 0 }, { token: 'token-only' }]) {
+test('ordinary append drops a stale token and requires a fresh preview before retrying', async (t) => {
+  const changed = '名单、文件或导入选项发生变化，请重新预检并确认导入范围';
+  const replies = [
+    response({ imported: 1, duplicates: 0, token: 'before' }),
+    { ...response({ message: changed, code: 'whitelist_conflict' }, false), status: 409 },
+    response({ imported: 0, duplicates: 0, updated: 1, token: 'after' }),
+    response({ imported: 0, duplicates: 0, updated: 1 }),
+  ];
+  const h = await signedIn(t, (r) => (r.method === 'POST' ? replies.shift() : response(payload())));
+  await h.click('[data-whitelist-upload]');
+  const form = h.find('.whitelist-upload-form');
+  selectWorkbook(h.window, form);
+  const file = form.elements.file.files[0];
+  await h.submit('.whitelist-upload-form');
+  assert.match(h.find('[data-whitelist-mode-help]').textContent, /1 条新增/);
+  await h.click('[data-whitelist-import]');
+  assert.equal(h.params().get('token'), 'before');
+  assert.equal(h.find('.whitelist-feedback').textContent, changed);
+  assert.equal(h.find('[data-whitelist-import]').hidden, true);
+  assert.equal(form.querySelector('[type="submit"]').hidden, false);
+  assert.equal(form.elements.file.files[0], file);
+  assert.doesNotMatch(h.find('[data-whitelist-mode-help]').textContent, /预检通过/);
+  h.find('[data-whitelist-import]').click();
+  await settle();
+  assert.equal(replies.length, 2);
+  await h.submit('.whitelist-upload-form');
+  assert.equal(h.params().get('preview'), '1');
+  assert.equal(h.params().has('token'), false);
+  assert.match(h.find('[data-whitelist-mode-help]').textContent, /0 条新增，补齐 1 条/);
+  await h.click('[data-whitelist-import]');
+  assert.match(h.requests.at(-2).url, /&token=after$/);
+  assert.match(h.find('.whitelist-message').textContent, /0 条新增，补齐 1 条/);
+  assert.equal(replies.length, 0);
+});
+
+test('no workbook can be confirmed without a token, and reviewed mode also requires activation counts', async (t) => {
+  for (const [reviewed, result] of [
+    [false, { imported: 1, duplicates: 0 }],
+    [false, { token: '   ' }],
+    [true, { activated: 0 }],
+    [true, { token: 'token-only' }],
+  ]) {
     const h = await signedIn(t, (r) => response(r.method === 'POST' ? result : payload()));
     await h.click('[data-whitelist-upload]');
     selectWorkbook(h.window, h.find('.whitelist-upload-form'));
-    await h.click('input[name="reviewed"]');
+    if (reviewed) await h.click('input[name="reviewed"]');
     await h.submit('.whitelist-upload-form');
     assert.equal(h.find('[data-whitelist-import]').hidden, true);
-    assert.match(h.find('.whitelist-feedback').textContent, /服务更新后刷新页面并重新预检/);
+    assert.match(h.find('.whitelist-feedback').textContent, /重新预检/);
     h.find('[data-whitelist-import]').click();
     await settle();
     assert.equal(h.requests.filter((r) => r.method === 'POST').length, 1);

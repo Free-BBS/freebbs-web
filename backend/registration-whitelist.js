@@ -1,3 +1,4 @@
+const { hash } = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const express = require('express');
@@ -649,7 +650,11 @@ function createRegistrationWhitelistRouter({
     ['/', '/v2'],
     express.json(),
     json((request, type, actorId) =>
-      importRegistrationWhitelist(pool, [request.body || {}], { identityType: type, actorId }),
+      importRegistrationWhitelist(pool, [request.body || {}], {
+        identityType: type,
+        actorId,
+        singleEntry: true,
+      }),
     ),
   );
   router.post(
@@ -671,6 +676,7 @@ function createRegistrationWhitelistRouter({
         preview: preview === '1',
         reviewed: reviewed === '1',
         token,
+        workbookDigest: hash('sha256', request.body),
         rowNumbers,
         actorId,
       });

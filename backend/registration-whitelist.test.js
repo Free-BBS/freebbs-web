@@ -143,7 +143,7 @@ test('only a missing department on an exact external roster match is filled and 
   );
   const pending = frozen({ ...row, active: 0, status: 'pending' });
   assert.throws(() => policy.planChange(pending, { action: 'verify', revision: 1 }), /就读院系/);
-  const input = policy.prepareImport([external], { identityType: 'external' });
+  const input = policy.prepareImport([external], { identityType: 'external', preview: true });
   assert.equal(policy.planImport(input, [current]).summary.duplicates, 1);
   assert.throws(() => policy.planImport(input, [{ ...row, department: '数学系' }]), /就读院系/);
 });
@@ -214,7 +214,8 @@ test('alumni imports and reviews deduplicate full enrollments even with old keys
     active: 0,
     source: 'application',
   });
-  const prepare = (values) => policy.prepareImport(values, { identityType: 'alumni' });
+  const prepare = (values) =>
+    policy.prepareImport(values, { identityType: 'alumni', preview: true });
   const one = prepare([alumni]);
   for (const row of [
     legacy,
@@ -339,7 +340,7 @@ test('pure import planning preserves claim history and detects duplicate, stale 
   assert.equal(existing[0].claimed_user_id, 17);
 });
 
-test('reviewed previews bind the roster, administrator, mode, review option and matching revisions', () => {
+test('ordinary and reviewed previews bind the roster, administrator, workbook, review option and matching revisions', () => {
   const pending = frozen({
     id: 1,
     revision: 2,
@@ -352,15 +353,21 @@ test('reviewed previews bind the roster, administrator, mode, review option and 
   });
   const next = { ...student, studentId: '2026011111', email: 'second@example.edu' };
   const rows = frozen([student, next]);
-  for (const mode of ['append']) {
-    const options = frozen({ mode, actorId: 51, preview: true, reviewed: true });
+  for (const reviewed of [false, true]) {
+    const options = frozen({
+      mode: 'append',
+      actorId: 51,
+      preview: true,
+      reviewed,
+      rowNumbers: [2, 3],
+      workbookDigest: 'book1',
+    });
     const input = frozen(policy.prepareImport(rows, options));
-    const current = frozen(mode === 'append' ? [] : [{ id: 9, revision: 4, claimed_user_id: 18 }]);
-    const plan = policy.planImport(input, [pending], current);
-    assert.deepEqual(plan, policy.planImport(input, [pending], current));
+    const plan = policy.planImport(input, [pending]);
+    assert.deepEqual(plan, policy.planImport(input, [pending]));
     assert.equal(plan.summary.imported, 1);
-    assert.equal(plan.summary.activated, 1);
-    assert.equal(plan.summary.duplicates, 0);
+    assert.equal(plan.summary.activated, reviewed ? 1 : undefined);
+    assert.equal(plan.summary.duplicates, reviewed ? 0 : 1);
     assert.ok(plan.summary.token);
     const confirm = (changes = {}, records = [pending], identities = rows) =>
       policy.planImport(
@@ -371,23 +378,79 @@ test('reviewed previews bind the roster, administrator, mode, review option and 
           ...changes,
         }),
         records,
-        current,
       );
-    assert.deepEqual(confirm().activations, [{ id: 1, existingUser: null }]);
-    assert.throws(() => confirm({ token: undefined }), /预检/);
+    assert.deepEqual(confirm().activations, reviewed ? [{ id: 1, existingUser: null }] : []);
+    for (const token of [undefined, '', 'wrong', [plan.summary.token]])
+      assert.throws(() => confirm({ token }), /预检/);
     assert.throws(() => confirm({ actorId: 52 }), /预检/);
     assert.throws(() => confirm({ mode: 'replace' }), /不能覆盖/);
-    assert.throws(() => confirm({ reviewed: false }), /预检/);
+    assert.throws(() => confirm({ reviewed: !reviewed }), /预检/);
+    assert.throws(() => confirm({ workbookDigest: 'book2' }), /预检/);
     assert.throws(() => confirm({}, [pending], [student]), /预检/);
     assert.throws(() => confirm({}, [{ ...pending, revision: 3 }]), /预检/);
     for (const change of [{ status: 'disabled' }, { status: 'active' }, { claimed_user_id: 7 }]) {
       const records = [{ ...pending, ...change }];
       assert.throws(() => confirm({}, records), /预检/);
-      const duplicate = policy.planImport(input, records, current);
+      const duplicate = policy.planImport(input, records);
       assert.equal(duplicate.summary.duplicates, 1);
-      assert.equal(duplicate.summary.activated, 0);
+      assert.equal(duplicate.summary.activated, reviewed ? 0 : undefined);
     }
   }
+});
+
+test('ordinary append refuses a new repair or changed sibling, but accepts the same rows in another order', () => {
+  const input = frozen(
+    policy.prepareImport([student], { actorId: 51, preview: true, rowNumbers: [2] }),
+  );
+  const number = frozen({
+    id: 23,
+    revision: 3,
+    identity_type: 'student',
+    source: 'legacy',
+    status: 'active',
+    active: 1,
+    student_id: student.studentId,
+  });
+  const name = frozen({ ...number, id: 46, full_name: student.fullName });
+  const mailbox = frozen({ ...number, id: 57, email: student.email });
+  const initial = policy.planImport(input, []);
+  const commit = (plan, records) =>
+    policy.planImport({ ...input, preview: false, token: plan.summary.token }, records);
+  assert.equal(initial.summary.imported, 1);
+  assert.throws(() => commit(initial, [number]), /重新预检/);
+  const preview = policy.planImport(input, [number, name, mailbox]);
+  assert.equal(preview.summary.updated, 1);
+  const unrelated = { ...number, id: 101, student_id: '2023015599' };
+  assert.deepEqual(commit(preview, [mailbox, name, number, unrelated]).updates, preview.updates);
+  assert.throws(() => commit(preview, [number, { ...name, revision: 4 }, mailbox]), /重新预检/);
+  assert.throws(() => commit(preview, [number, mailbox]), /重新预检/);
+  const owner = {
+    id: 52,
+    student_id: student.studentId,
+    email: student.email,
+    full_name: student.fullName,
+  };
+  assert.throws(() => commit(initial, [owner]), /重新预检/);
+  assert.throws(
+    () => policy.prepareImport([student], { singleEntry: true, rowNumbers: [2] }),
+    /单条录入/,
+  );
+});
+
+test('ordinary alumni append binds physical grouping and existing group assignment', () => {
+  const stages = [alumni, { ...alumni, educationLevel: 'doctor', entryYear: '2021' }];
+  const input = policy.prepareImport(stages, {
+    identityType: 'alumni',
+    actorId: 51,
+    rowNumbers: [2, 2],
+    preview: true,
+  });
+  const row = frozen({ ...alumniRow, alumni_group_id: 71 });
+  const { summary } = policy.planImport(input, [row]);
+  const commit = { ...input, preview: false, token: summary.token };
+  assert.equal(policy.planImport(commit, [row]).summary.imported, 1);
+  assert.throws(() => policy.planImport({ ...commit, rowNumbers: [2, 3] }, [row]), /重新预检/);
+  assert.throws(() => policy.planImport(commit, [{ ...row, alumni_group_id: 72 }]), /重新预检/);
 });
 
 test('direct activation needs an explicit admin option and a complete eligible roster', () => {
@@ -1130,6 +1193,12 @@ test(
       assert.equal(response.status, status, route + JSON.stringify(result));
       return result;
     }
+    const withQuery = (route, query) => `${route}${route.includes('?') ? '&' : '?'}${query}`;
+    async function appendWorkbook(route, file) {
+      const { token } = await api(withQuery(route, 'preview=1'), 'POST', file);
+      assert.ok(token);
+      return api(withQuery(route, `token=${token}`), 'POST', file);
+    }
     async function find(data) {
       const type = data.identityType || 'student';
       const search = type === 'alumni' ? data.fullName : data.email;
@@ -1221,10 +1290,15 @@ test(
     const sheetForNumbers = (numbers) =>
       uploadFixture(numbers.map((id) => [id, legacy.fullName, legacy.email]));
     const stageSheet = await sheetForNumbers([legacy.studentId, '2026219990', '2028319990']);
-    const repeated = await api('/v2/import', 'POST', stageSheet);
+    const repeated = await appendWorkbook('/v2/import', stageSheet);
     assert.equal(repeated.duplicates, 3);
     assert.equal(repeated.imported, 0);
-    await api('/v2/import', 'POST', await sheetForNumbers([legacy.studentId, '2026219991']), 409);
+    await api(
+      '/v2/import?preview=1',
+      'POST',
+      await sheetForNumbers([legacy.studentId, '2026219991']),
+      409,
+    );
     await api(
       '/v2/import',
       'POST',
@@ -1243,6 +1317,14 @@ test(
     assert.equal((await find(temp)).status, 'active');
     const preview = await api('/v2/import?preview=1', 'POST', sample);
     assert.equal(preview.imported, 1);
+    assert.ok(preview.token);
+    for (const route of [
+      '/import',
+      '/v2/import',
+      '/v2/import?singleEntry=true',
+      '/v2/import?token=wrong',
+    ])
+      await api(route, 'POST', sample, 409);
     assert.equal(await find(student), undefined);
     await submitWhitelistRequest(pool, { ...student, fullName: '不同姓名' });
     await submitWhitelistRequest(pool, student);
@@ -1251,7 +1333,10 @@ test(
     assert.equal((await api('/v2?source=application&status=review')).total, 2);
     assert.equal((await api(`/v2?search=${student.studentId}`)).total, 0);
     await assert.rejects(assertRegistrationWhitelisted(pool, student), /不在可注册白名单/);
-    await api('/import', 'POST', sample);
+    // A new application would now be adopted instead of inserting a new row.
+    await api(`/v2/import?token=${preview.token}`, 'POST', sample, 409);
+    assert.equal((await api('/v2?source=application&status=review')).total, 2);
+    await appendWorkbook('/import', sample);
     const pending = await find(student);
     assert.equal(pending.status, 'pending');
     assert.equal(pending.source, 'admin');
@@ -1295,7 +1380,7 @@ test(
       second.release();
     }
     assert.equal((await find(student)).claimed, true);
-    const duplicate = await api('/import', 'POST', sample);
+    const duplicate = await appendWorkbook('/import', sample);
     assert.equal(duplicate.duplicates, 1);
     assert.equal((await find(student)).claimed, true);
 
@@ -1438,13 +1523,15 @@ test(
     assert.equal(retained.duplicates, 1);
     assert.equal(retained.imported, 0);
     assert.equal(retained.worksheetName, '本次名单');
-    await api(append, 'POST', multiSheet);
+    await api(`${append}&token=${retained.token}`, 'POST', multiSheet);
     assert.equal((await find(other(1))).status, 'active');
     assert.equal(await find(other(5)), undefined);
     const next = await uploadFixture([rowFor(other(5))], headers);
     await api(replace, 'POST', next, 400);
+    const nextPreview = await api(`${append}&preview=1`, 'POST', next);
     await change(await find(other(2)), 'verify');
-    await api(append, 'POST', next);
+    // An unrelated row changed. This workbook's plan is still current.
+    await api(`${append}&token=${nextPreview.token}`, 'POST', next);
     assert.equal((await find(other(1))).status, 'active');
     assert.equal((await find(other(2))).status, 'active');
     assert.equal((await find(other(5))).status, 'pending');
@@ -1489,7 +1576,12 @@ test(
       [rowFor(other(6)), rowFor({ ...other(7), email: teacher.email })],
       headers,
     );
-    const rejected = await api('/import?identityType=external', 'POST', conflictFile, 409);
+    const rejected = await api(
+      '/import?identityType=external&preview=1',
+      'POST',
+      conflictFile,
+      409,
+    );
     assert.equal(rejected.errors[0].row, 3);
     assert.equal(await find(other(6)), undefined);
     await api(`/${valid.id}`, 'DELETE');
@@ -1546,7 +1638,7 @@ test(
       ],
       ['姓名', '工作邮箱', '所属院系', '教师类别'],
     );
-    const facultyUpload = await api('/import?identityType=teacher', 'POST', facultyWorkbook);
+    const facultyUpload = await appendWorkbook('/import?identityType=teacher', facultyWorkbook);
     assert.equal(facultyUpload.duplicates, 1);
     assert.equal(facultyUpload.imported, 2);
     const resumed = await find(externalTeacher);
@@ -1689,6 +1781,57 @@ test(
     await assert.rejects(assertRegistrationWhitelisted(pool, target), /不在可注册白名单/);
     assert.deepEqual(await userSnapshot(), snapshot);
 
+    // A late legacy row must not turn an ordinary insert into an unconfirmed
+    // repair. Check that the entire workbook rolls back and can be previewed again.
+    const people = [31, 32].map((n) => ({
+      studentId: `20230188${n}`,
+      fullName: `预检同学${n}`,
+      email: `preview-${n}@example.edu`,
+    }));
+    const file = await uploadFixture(people.map(rowFor));
+    const offer = () => api('/v2/import?identityType=student&preview=1', 'POST', file);
+    const confirmOffer = (token, expected = 200) =>
+      api(`/v2/import?identityType=student&token=${token}`, 'POST', file, expected);
+    const proposed = await offer();
+    assert.equal(proposed.imported, 2);
+    const fragment = { studentId: people[1].studentId };
+    await pool.execute(
+      "INSERT INTO registration_whitelist(fingerprint,student_id,source,status,active,revision) VALUES (?,?,'legacy','active',1,3)",
+      [fingerprintIdentity(fragment), fragment.studentId],
+    );
+    const affected = async () =>
+      (
+        await pool.query(
+          'SELECT id,revision,student_id,full_name,email,status FROM registration_whitelist WHERE student_id IN (?) ORDER BY id',
+          [people.map((person) => person.studentId)],
+        )
+      )[0];
+    const beforeConfirm = await affected();
+    const outdated = await confirmOffer(proposed.token, 409);
+    assert.match(outdated.message, /重新预检/);
+    assert.deepEqual(await affected(), beforeConfirm);
+    const revised = await offer();
+    assert.equal(revised.imported, 1);
+    assert.equal(revised.updated, 1);
+    assert.notEqual(proposed.token, revised.token);
+    await pool.execute('UPDATE registration_whitelist SET revision=revision+1 WHERE id=?', [
+      beforeConfirm[0].id,
+    ]);
+    const changed = await affected();
+    await confirmOffer(revised.token, 409);
+    assert.deepEqual(await affected(), changed);
+    const latest = await offer();
+    const applied = await confirmOffer(latest.token);
+    assert.equal(applied.updated, 1);
+    const afterConfirm = await affected();
+    assert.equal(afterConfirm.length, 2);
+    assert.equal(afterConfirm[0].id, beforeConfirm[0].id);
+    assert.equal(afterConfirm[0].email, people[1].email);
+    assert.equal(afterConfirm[0].status, 'active');
+    assert.equal(afterConfirm[1].status, 'pending');
+    await confirmOffer(latest.token, 409);
+    assert.deepEqual(await affected(), afterConfirm);
+
     // Reproduce the update file against pre-upgrade fragments including
     // an incomplete place which was never reactivated by 081.
     const repairs = [41, 42, 43, 44, 45, 46].map((n) => ({
@@ -1761,7 +1904,7 @@ test(
       assert.equal(place.email, record.email);
       assert.equal((await api(`/v2?search=${record.studentId}`)).total, 1);
     }
-    const again = await api('/v2/import', 'POST', repairFile);
+    const again = await appendWorkbook('/v2/import', repairFile);
     assert.equal(again.duplicates, repairs.length);
     assert.deepEqual(await readRepairs(), saved);
     assert.deepEqual(await userSnapshot(), snapshot);
@@ -1807,7 +1950,7 @@ test(
       ],
       [...alumniHeaders, '长期邮箱', '原学号'],
     );
-    const uploadHistories = () => api('/v2/import?identityType=alumni', 'POST', histories);
+    const uploadHistories = () => appendWorkbook('/v2/import?identityType=alumni', histories);
     const listHistories = () =>
       api(`/v2?identityType=alumni&search=${encodeURIComponent(alumniName)}`);
     const enrollment = (educationLevel, entryYear) => ({

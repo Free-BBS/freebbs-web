@@ -405,6 +405,8 @@ function prepareImport(
     reviewed = false,
     token,
     rowNumbers = [],
+    workbookDigest,
+    singleEntry = false,
   } = {},
 ) {
   const type = listType(identityType);
@@ -415,12 +417,30 @@ function prepareImport(
   if (reviewed && (!Number.isSafeInteger(actorId) || actorId < 1))
     throw new RegistrationWhitelistError('已核实导入需要管理员身份', { status: 403 });
   if (!identities?.length) throw new RegistrationWhitelistError('名单不能为空');
+  // Only the JSON entry route can select this path. One-row workbooks still
+  // require the same preview as a multi-row upload.
+  if (
+    singleEntry &&
+    (identities.length !== 1 || reviewed || preview || rowNumbers.length || workbookDigest)
+  )
+    throw new RegistrationWhitelistError('单条录入不能用于批量导入');
   const values = identities.map((data) => {
     if (data.identityType !== undefined && data.identityType !== type)
       throw new RegistrationWhitelistError('请选择与记录相同的白名单类别');
     return validateIdentity({ ...data, identityType: type });
   });
-  return { type, mode, actorId, preview, reviewed, token, rowNumbers, values };
+  return {
+    type,
+    mode,
+    actorId,
+    preview,
+    reviewed,
+    token,
+    rowNumbers,
+    values,
+    workbookDigest,
+    singleEntry,
+  };
 }
 
 // A map built in reverse order retains the first row for each key, including
@@ -471,7 +491,18 @@ function duplicateFields(values, records = null) {
 }
 
 function planImport(input, records) {
-  const { type, mode, actorId, preview, reviewed, token, rowNumbers, values } = input;
+  const {
+    type,
+    mode,
+    actorId,
+    preview,
+    reviewed,
+    token,
+    rowNumbers,
+    values,
+    workbookDigest,
+    singleEntry,
+  } = input;
   const candidates = candidateIndex(records);
   const repeats = duplicateFields(values, records);
   const decisions = values.map((data, i) => {
@@ -489,13 +520,13 @@ function planImport(input, records) {
       // An existing row retains its own metadata. Validate it before changing only its status.
       if (activate) validateIdentity(entryFromRow(duplicate));
       return {
-        retained: duplicate?.id,
         snapshot: [
           duplicate?.id,
           duplicate?.revision,
           duplicate?.status,
           duplicate?.source,
           duplicate?.claimed_user_id,
+          duplicate?.alumni_group_id,
           existingUser,
         ],
         activation: activate ? { id: duplicate.id, existingUser } : null,
@@ -521,11 +552,24 @@ function planImport(input, records) {
   const additions = decisions.map((item) => item.addition).filter(Boolean);
   const updates = decisions.map((item) => item.update).filter(Boolean);
   const activations = decisions.map((item) => item.activation).filter(Boolean);
-  const snapshots = decisions.map((item) => item.snapshot);
-  const signature = reviewed
-    ? hash('sha256', JSON.stringify([type, mode, reviewed, actorId, values, snapshots]))
-    : undefined;
-  if (!preview && signature !== token)
+  // Recompute under the whitelist lock. Bind each write and its source rows,
+  // not just totals. The physical row also determines alumni enrollment groups.
+  const signature = singleEntry
+    ? undefined
+    : hash(
+        'sha256',
+        JSON.stringify([
+          type,
+          mode,
+          reviewed,
+          actorId,
+          workbookDigest,
+          rowNumbers,
+          values,
+          decisions,
+        ]),
+      );
+  if (!singleEntry && !preview && signature !== token)
     throw conflict('名单、文件或导入选项发生变化，请重新预检并确认导入范围');
   return {
     updates,

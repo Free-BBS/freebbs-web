@@ -746,6 +746,8 @@
 
   const hasActivationCount = (result) =>
     Number.isSafeInteger(result.activated) && result.activated >= 0;
+  const hasPreviewToken = (preview) =>
+    typeof preview?.token === 'string' && preview.token.trim().length > 0;
 
   function importSummary(result, reviewed) {
     const additions = reviewed
@@ -763,14 +765,11 @@
   function importPreview(s, { version, file, reviewed = false, result }) {
     if (version !== s.dialog.version) return s;
     if (reviewed !== s.dialog.reviewed) return modal(s, { busy: false, preview: null });
-    if (
-      reviewed &&
-      (!hasActivationCount(result) || typeof result.token !== 'string' || !result.token.trim())
-    )
+    if (!hasPreviewToken(result) || (reviewed && !hasActivationCount(result)))
       return modal(s, {
         busy: false,
         preview: null,
-        error: '白名单服务暂不支持导入已核实名单，请在服务更新后刷新页面并重新预检。',
+        error: '白名单服务未返回完整的预检结果，请刷新页面并重新预检。',
       });
     return modal(s, {
       busy: false,
@@ -802,7 +801,7 @@
       allowReviewed: canImportReviewed(type),
       reviewed,
       help: preview ? `${source}预检通过。\n${preview.summary}。\n${reminder}` : reminder,
-      ready: Boolean(preview),
+      ready: hasPreviewToken(preview),
       label: reviewed ? '确认追加已核实名单' : '确认追加',
     };
   }
@@ -815,13 +814,9 @@
       return { error: '核实选项已变化，请重新预检本次文件。' };
     if (
       commit &&
-      (!preview ||
-        preview.file !== file ||
-        preview.reviewed !== reviewed ||
-        (reviewed && !preview.token))
+      (!hasPreviewToken(preview) || preview.file !== file || preview.reviewed !== reviewed)
     )
       return { error: '请重新预检本次文件。' };
-    const token = reviewed && commit ? { token: preview.token } : {};
     return {
       path: '/import',
       method: 'POST',
@@ -829,7 +824,7 @@
         identityType: type,
         mode: 'append',
         ...(reviewed ? { reviewed: '1' } : {}),
-        ...(commit ? token : { preview: '1' }),
+        ...(commit ? { token: preview.token } : { preview: '1' }),
       },
       contentType: xlsx,
       body: file,

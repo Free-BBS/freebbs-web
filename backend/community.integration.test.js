@@ -515,14 +515,20 @@ test(
         await api('/auth/send-email-code', { method: 'POST', body: identity, expected: 403 });
         await api('/auth/register', { method: 'POST', body: identity, expected: 403 });
         const raw = await workbook([[identity.studentId, identity.fullName, identity.email]]);
-        const upload = await fetch(`${base}/admin/registration-whitelist/import`, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${admin.token}`,
-            'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-          },
-          body: raw,
-        });
+        const sendWorkbook = (query) =>
+          fetch(`${base}/admin/registration-whitelist/import?${query}`, {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${admin.token}`,
+              'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            },
+            body: raw,
+          });
+        const preview = await sendWorkbook('preview=1');
+        assert.equal(preview.status, 200);
+        const { token: previewToken } = await preview.json();
+        assert.ok(previewToken);
+        const upload = await sendWorkbook(`token=${previewToken}`);
         assert.equal(upload.status, 200, await upload.text());
         const pending = await api(`/admin/registration-whitelist?search=${identity.studentId}`, {
           token: admin.token,
